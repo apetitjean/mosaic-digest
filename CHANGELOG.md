@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
+
+## [1.0.0] - 2026-12-17 — first public release
+
+Mosaic ran privately every day from April 2026 before this release.
+
+### Newsletter
+- Personal daily newsletter per reader: RSS and YouTube feeds of the last 48 hours, scored by an LLM against the reader's profile, filtered and capped by category **by the code** (not the LLM), then summarised.
+- "Highlights" block: one-line takeaways of the best articles.
+- Daily info block: weather, sunrise/sunset, moon, name day, tides with official coefficients (French coast, api-maree.fr).
+- Weekly digest on Sunday for daily readers, or a weekly newsletter on a chosen day.
+- **Any language**: texts in `i18n/newsletter.<lang>.json` (English and French included); other languages use the English texts and ask the LLM to write in theirs. Prompts per language in `prompts/<lang>/`.
+- Category names translated per newsletter language (`labels` in `feeds.json`, editable on the Feeds page; French names included in the example list).
+- E-mail through direct SMTP or msmtp; optional open tracking with a Cloudflare Worker.
+
+### LLM providers
+- **Ollama** (default, public models `gemma4:e4b` / `gemma4:e2b`, context size sent with each call), **any OpenAI-compatible server** (LM Studio, llama.cpp, vLLM, LocalAI, OpenAI, Mistral, Groq…) and **OpenRouter**, chosen per pass (scoring, summaries).
+- Per-reader models, instead of the global ones or in addition to compare them.
+- Unattended install: account from `UI_USERNAME` + `UI_PASSWORD_HASH` or `UI_PASSWORD_FILE` (Docker secret), wizard skipped with `SETUP_COMPLETED=true`; `ui/manage.py set-password` (forgotten password) and `hash-password`.
+- Subscriber page simplified: one form and one Save (the description was a second form), description first with writing tips and three examples to start from (also on the new-subscriber page, which now asks for it, and in the wizard); delivery, categories, content, then folded **Advanced settings** (other models for this reader, explained, with an "active" badge; article memory) and the follow-up. "Save and generate now" no longer loses unsaved changes.
+- Settings page with classic tabs (General, AI settings, E-mails, Security). **AI settings** gathers the server, the model and fast mode of each pass and the thresholds; the prompts (per language) and the context sizes sit in a folded **Advanced settings** block with a warning (setting `0` on a model whose Modelfile has no `num_ctx` is flagged). The wizard no longer asks for the context sizes.
+- "Test the connection" button on the Settings page; a fast mode per pass (no reasoning, `OLLAMA_THINK_*`; off by default) with `SCORE_OFFSET` for scoring; CPU threads of Ollama (`OLLAMA_NUM_THREAD`).
+- Robust JSON handling: three attempts, then a title-only fallback.
+
+### Web interface
+- **Setup wizard on the first run**, after the administrator account (created on the first page, without a password printed in the log; it stays open 30 minutes after the start, `FIRST_RUN_WINDOW_MINUTES`), in 6 steps: languages and time zone (list by continent), AI engine (where it runs first, then a connection test that lists the models of the server, one box per pass, recommended models marked, install of a missing Ollama model with a progress bar, after a confirmation that gives the download size and a warning when the model or a variant of it is already there, the models already on the server with their size, and a plain message when the disk of the Ollama server is full; a warning when a QAT variant is chosen with the fast mode), SMTP with test e-mail or skip, feeds, first subscriber, summary (with the account). Each step has Previous and Next buttons (Next saves). Every test uses the values typed in the form, saved or not. Every answer is written to `.env` and stays editable in Settings (General, AI settings, E-mails, Security) or by hand, without a restart.
+- Interface language: the EN/FR switch works on every page, the first-run page included (no sign-in needed); while `UI_LANGUAGE` is not set, the interface follows the language of the browser. Two leftover English labels translated (back to the dashboard, provider).
+- Run history of a subscriber: scoring report and logs of that run (from its start to its end) to download, next to 📖 Read (the separate HTML download is gone: Read shows the same file).
+- Protection against cross-site forms: a write request coming from another site is refused (the browser would re-send the HTTP Basic credentials by itself); works behind a reverse proxy (`X-Forwarded-Host`).
+- Works without e-mail settings: newsletters (and digests) are then only archived; the dashboard and the subscriber page show the latest newsletter (📖) with a "not sent" badge.
+- A single `.env` for the generator and the interface (`ui/.env` is no longer needed; still read when present).
+- Subscribers can be renamed (their folders and archives follow).
+- The categories of a subscriber are always stored as an explicit list, even when all are ticked: a category added later stays off until it is ticked (an empty list sends nothing, and the dashboard says so).
+- Bilingual (English / French) admin interface: readers, feeds and categories, YouTube channel import, prompts per language, models, filtering thresholds, logs, scoring reports, open statistics.
+- Scheduler in PowerShell (`tools/Invoke-MosaicScheduler.ps1`, every minute) with a global queue (one generation at a time) and a "Generate now" button.
+
+### Install and quality
+- README: installing a model from the interface (Ollama only; the Ollama server downloads it, Mosaic never deletes one) and why Ollama must stay off the Internet (no authentication).
+- README: screenshots in English and French (demo data, newsletters with the weather header) and the clone address of the public repository.
+- README: Ollama on the same machine, Docker Desktop versus Linux (`OLLAMA_HOST=0.0.0.0` through `systemctl edit ollama`).
+- README Security section: keep the interface on the local network or behind HTTPS, Ollama off the Internet, `.env` readable by its owner only.
+- `LOG_LEVEL`: `INFO` by default; `DEBUG` adds the raw LLM answers and the scoring details.
+- Current dependencies: FastAPI 0.168, Starlette 1.10, Uvicorn 0.58, Jinja2 3.1.6, HTTPX 0.29, python-multipart 0.0.36, feedparser 6.0.14.
+- `docker compose up -d`: interface + worker (scheduler and YouTube cache, no cron), optional Ollama container (`--profile ollama`). Docker Compose is the only supported install.
+- Example feed list to start from (`feeds.example.json`): 12 categories and about 100 international feeds, YouTube channels included, all checked as live.
+- Demo in a minute, without LLM or e-mail: `tools/Invoke-Demo.ps1` shows the real layout with the real feeds and weather; scores and summaries are placeholders. Its temporary reader and archive folder are removed afterwards.
+- YouTube feed cache against the night-time 404s of YouTube.
+- Tests without network or LLM (`tests/`), interface smoke test, CI (PowerShell AST, tests, Docker builds, secret scan).

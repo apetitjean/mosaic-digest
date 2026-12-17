@@ -1,0 +1,20 @@
+Voici le profil de {{USER_NAME}} :
+{{USER_PROFILE}}
+
+Note chaque article de 1 à 10 selon son intérêt pour {{USER_NAME}} (10 = très pertinent, 1 = hors sujet).
+
+ARTICLES ({{ARTICLE_COUNT}}) :
+{{ARTICLES}}
+
+Réponds UNIQUEMENT avec du JSON valide, sans texte avant ni après :
+{
+  "scores": {
+    "C01": 8,
+    "C02": 3
+  }
+}
+
+RÈGLES :
+- Chaque clé dans "scores" doit correspondre EXACTEMENT à la valeur CLE de l'article (C01, C02, C03...)
+- Notes : 8-10 = très pertinent, 5-7 = intéressant, 1-4 = peu pertinent
+- VALIDATION : chaque CLE des articles doit apparaître dans "scores"

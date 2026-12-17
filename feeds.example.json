@@ -1,0 +1,508 @@
+{
+  "categories": [
+    {
+      "name": "AI & Agentic AI",
+      "labels": {
+        "fr": "IA & IA agentique"
+      },
+      "emoji": "🤖",
+      "color": "#7c3aed",
+      "feeds": [
+        {
+          "name": "GitHub Blog",
+          "url": "https://github.blog/feed/"
+        },
+        {
+          "name": "HuggingFace Blog",
+          "url": "https://huggingface.co/blog/feed.xml"
+        },
+        {
+          "name": "Simon Willison",
+          "url": "https://simonwillison.net/atom/everything/"
+        },
+        {
+          "name": "Google News - AI",
+          "url": "https://news.google.com/rss/search?q=LLM+OR+%22agentic+AI%22&hl=en-US&gl=US&ceid=US:en"
+        },
+        {
+          "name": "MIT News - Artificial intelligence",
+          "url": "https://news.mit.edu/rss/topic/artificial-intelligence2"
+        },
+        {
+          "name": "Towards Data Science",
+          "url": "https://towardsdatascience.com/feed/"
+        },
+        {
+          "name": "Import AI - Jack Clark",
+          "url": "https://jack-clark.net/feed/"
+        },
+        {
+          "name": "OpenAI Blog",
+          "url": "https://openai.com/news/rss.xml"
+        },
+        {
+          "name": "Lilian Weng",
+          "url": "https://lilianweng.github.io/index.xml"
+        },
+        {
+          "name": "Sebastian Raschka - Ahead of AI",
+          "url": "https://magazine.sebastianraschka.com/feed"
+        },
+        {
+          "name": "Eugene Yan",
+          "url": "https://eugeneyan.com/rss/"
+        },
+        {
+          "name": "Two Minute Papers",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbfYPyITQ-7l4upoX8nvctg"
+        },
+        {
+          "name": "Google DeepMind Blog",
+          "url": "https://deepmind.google/blog/rss.xml"
+        },
+        {
+          "name": "Latent Space",
+          "url": "https://www.latent.space/feed"
+        }
+      ]
+    },
+    {
+      "name": "Tech",
+      "labels": {
+        "fr": "Tech"
+      },
+      "emoji": "💻",
+      "color": "#0ea5e9",
+      "feeds": [
+        {
+          "name": "The Verge",
+          "url": "https://www.theverge.com/rss/index.xml"
+        },
+        {
+          "name": "Ars Technica",
+          "url": "https://arstechnica.com/feed/"
+        },
+        {
+          "name": "The Register",
+          "url": "https://www.theregister.com/headlines.atom"
+        },
+        {
+          "name": "Hacker News - Front page",
+          "url": "https://hnrss.org/frontpage"
+        },
+        {
+          "name": "Marques Brownlee",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCBJycsmduvYEL83R_U4JriQ"
+        },
+        {
+          "name": "Fireship",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsBjURrPoezykLs9EqgamOA"
+        },
+        {
+          "name": "TechCrunch",
+          "url": "https://techcrunch.com/feed/"
+        },
+        {
+          "name": "Engadget",
+          "url": "https://www.engadget.com/rss.xml"
+        }
+      ]
+    },
+    {
+      "name": "Cybersecurity",
+      "labels": {
+        "fr": "Cybersécurité"
+      },
+      "emoji": "🔐",
+      "color": "#dc2626",
+      "feeds": [
+        {
+          "name": "The Hacker News",
+          "url": "https://feeds.feedburner.com/TheHackersNews"
+        },
+        {
+          "name": "Krebs on Security",
+          "url": "https://krebsonsecurity.com/feed/"
+        },
+        {
+          "name": "BleepingComputer",
+          "url": "https://www.bleepingcomputer.com/feed/"
+        },
+        {
+          "name": "Schneier on Security",
+          "url": "https://www.schneier.com/feed/atom/"
+        },
+        {
+          "name": "SANS Internet Storm Center",
+          "url": "https://isc.sans.edu/rssfeed.xml"
+        },
+        {
+          "name": "Dark Reading",
+          "url": "https://www.darkreading.com/rss.xml"
+        },
+        {
+          "name": "Troy Hunt",
+          "url": "https://www.troyhunt.com/rss/"
+        },
+        {
+          "name": "CISA Cybersecurity Advisories",
+          "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml"
+        }
+      ]
+    },
+    {
+      "name": "Open Source & Linux",
+      "labels": {
+        "fr": "Open source & Linux"
+      },
+      "emoji": "🐧",
+      "color": "#f59e0b",
+      "feeds": [
+        {
+          "name": "LWN.net",
+          "url": "https://lwn.net/headlines/rss"
+        },
+        {
+          "name": "Phoronix",
+          "url": "https://www.phoronix.com/rss.php"
+        },
+        {
+          "name": "It's FOSS",
+          "url": "https://itsfoss.com/rss/"
+        },
+        {
+          "name": "OMG! Ubuntu",
+          "url": "https://www.omgubuntu.co.uk/feed"
+        },
+        {
+          "name": "9to5Linux",
+          "url": "https://9to5linux.com/feed"
+        },
+        {
+          "name": "GamingOnLinux",
+          "url": "https://www.gamingonlinux.com/article_rss.php"
+        },
+        {
+          "name": "The Linux Experiment",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC5UAwBUum7CPN5buc-_N1Fw"
+        },
+        {
+          "name": "Planet KDE",
+          "url": "https://planet.kde.org/global/atom.xml"
+        }
+      ]
+    },
+    {
+      "name": "Science",
+      "labels": {
+        "fr": "Sciences"
+      },
+      "emoji": "🔬",
+      "color": "#0d9488",
+      "feeds": [
+        {
+          "name": "ScienceDaily",
+          "url": "https://www.sciencedaily.com/rss/top/science.xml"
+        },
+        {
+          "name": "Nature News",
+          "url": "https://www.nature.com/nature.rss"
+        },
+        {
+          "name": "New Scientist",
+          "url": "https://www.newscientist.com/feed/home/"
+        },
+        {
+          "name": "Quanta Magazine",
+          "url": "https://www.quantamagazine.org/feed/"
+        },
+        {
+          "name": "Phys.org",
+          "url": "https://phys.org/rss-feed/"
+        },
+        {
+          "name": "Ars Technica Science",
+          "url": "https://feeds.arstechnica.com/arstechnica/science"
+        },
+        {
+          "name": "Veritasium",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA"
+        },
+        {
+          "name": "Kurzgesagt",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q"
+        }
+      ]
+    },
+    {
+      "name": "Space",
+      "labels": {
+        "fr": "Espace"
+      },
+      "emoji": "🚀",
+      "color": "#1e3a8a",
+      "feeds": [
+        {
+          "name": "NASA News",
+          "url": "https://www.nasa.gov/news-release/feed/"
+        },
+        {
+          "name": "Space.com",
+          "url": "https://www.space.com/feeds/all"
+        },
+        {
+          "name": "SpaceNews",
+          "url": "https://spacenews.com/feed/"
+        },
+        {
+          "name": "NASASpaceflight",
+          "url": "https://www.nasaspaceflight.com/feed/"
+        },
+        {
+          "name": "Scott Manley",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxzC4EngIsMrPmbm6Nxvb-A"
+        },
+        {
+          "name": "Everyday Astronaut",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC6uKrU_WqJ1R2HMTY3LIx5Q"
+        }
+      ]
+    },
+    {
+      "name": "Robotics & Humanoids",
+      "labels": {
+        "fr": "Robotique & humanoïdes"
+      },
+      "emoji": "🦾",
+      "color": "#f97316",
+      "feeds": [
+        {
+          "name": "IEEE Spectrum Robotics",
+          "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss"
+        },
+        {
+          "name": "The Robot Report",
+          "url": "https://www.therobotreport.com/feed/"
+        },
+        {
+          "name": "Robohub",
+          "url": "https://robohub.org/feed/"
+        },
+        {
+          "name": "MIT News - Robotics",
+          "url": "https://news.mit.edu/topic/mitrobotics-rss.xml"
+        },
+        {
+          "name": "Boston Dynamics",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC7vVhkEfw4nOGp8TyDk7RcQ"
+        },
+        {
+          "name": "Unitree Robotics",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsMbp4V8oxzHCMdOUP-3oWw"
+        },
+        {
+          "name": "Weekly Robotics",
+          "url": "https://www.weeklyrobotics.com/feed.xml"
+        }
+      ]
+    },
+    {
+      "name": "Makers & 3D Printing",
+      "labels": {
+        "fr": "Makers & impression 3D"
+      },
+      "emoji": "🛠️",
+      "color": "#db2777",
+      "feeds": [
+        {
+          "name": "Hackaday",
+          "url": "https://hackaday.com/feed/"
+        },
+        {
+          "name": "Make:",
+          "url": "https://makezine.com/feed/"
+        },
+        {
+          "name": "Adafruit Blog",
+          "url": "https://blog.adafruit.com/feed/"
+        },
+        {
+          "name": "Raspberry Pi News",
+          "url": "https://www.raspberrypi.com/news/feed/"
+        },
+        {
+          "name": "Prusa Blog",
+          "url": "https://blog.prusa3d.com/feed/"
+        },
+        {
+          "name": "CNC Kitchen",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCiczXOhGpvoQGhOL16EZiTg"
+        }
+      ]
+    },
+    {
+      "name": "Home Automation",
+      "labels": {
+        "fr": "Domotique"
+      },
+      "emoji": "🏡",
+      "color": "#16a34a",
+      "feeds": [
+        {
+          "name": "Home Assistant Blog",
+          "url": "https://www.home-assistant.io/atom.xml"
+        },
+        {
+          "name": "Everything Smart Home",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCrVLgIniVg6jW38uVqDRIiQ"
+        },
+        {
+          "name": "Smart Home Junkie",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCVtQ4AOSmCFUuvixddYiSxw"
+        },
+        {
+          "name": "ESPHome Blog",
+          "url": "https://esphome.io/blog/rss.xml"
+        },
+        {
+          "name": "Zigbee2MQTT Releases",
+          "url": "https://github.com/Koenkk/zigbee2mqtt/releases.atom"
+        },
+        {
+          "name": "Home Assistant (YouTube)",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbX3YkedQunLt7EQAdVxh7w"
+        },
+        {
+          "name": "ESPHome Releases",
+          "url": "https://github.com/esphome/esphome/releases.atom"
+        }
+      ]
+    },
+    {
+      "name": "Climate & Energy",
+      "labels": {
+        "fr": "Climat & énergie"
+      },
+      "emoji": "🌍",
+      "color": "#92400e",
+      "feeds": [
+        {
+          "name": "Carbon Brief",
+          "url": "https://www.carbonbrief.org/feed/"
+        },
+        {
+          "name": "Electrek",
+          "url": "https://electrek.co/feed/"
+        },
+        {
+          "name": "CleanTechnica",
+          "url": "https://cleantechnica.com/feed/"
+        },
+        {
+          "name": "Inside Climate News",
+          "url": "https://insideclimatenews.org/feed/"
+        },
+        {
+          "name": "Canary Media",
+          "url": "https://www.canarymedia.com/rss"
+        },
+        {
+          "name": "Grist",
+          "url": "https://grist.org/feed/"
+        }
+      ]
+    },
+    {
+      "name": "Video Games",
+      "labels": {
+        "fr": "Jeux vidéo"
+      },
+      "emoji": "🎮",
+      "color": "#475569",
+      "feeds": [
+        {
+          "name": "Eurogamer",
+          "url": "https://www.eurogamer.net/feed"
+        },
+        {
+          "name": "Rock Paper Shotgun",
+          "url": "https://www.rockpapershotgun.com/feed"
+        },
+        {
+          "name": "PC Gamer",
+          "url": "https://www.pcgamer.com/rss/"
+        },
+        {
+          "name": "Polygon",
+          "url": "https://www.polygon.com/rss/index.xml"
+        },
+        {
+          "name": "Time Extension (retro)",
+          "url": "https://www.timeextension.com/feeds/latest"
+        },
+        {
+          "name": "Nintendo Life",
+          "url": "https://www.nintendolife.com/feeds/latest"
+        }
+      ]
+    },
+    {
+      "name": "PowerShell & DSC v3",
+      "labels": {
+        "fr": "PowerShell & DSC v3"
+      },
+      "emoji": "⚡",
+      "color": "#2563eb",
+      "feeds": [
+        {
+          "name": "Microsoft PowerShell Blog",
+          "url": "https://devblogs.microsoft.com/powershell/feed/"
+        },
+        {
+          "name": "Gijs Reijn - Medium",
+          "url": "https://medium.com/feed/@gijsreijn"
+        },
+        {
+          "name": "Gijs Reijn - Blog",
+          "url": "https://www.idontlikeai.dev/rss/"
+        },
+        {
+          "name": "Mike F Robbins",
+          "url": "https://mikefrobbins.com/feed/"
+        },
+        {
+          "name": "Adam the Automator",
+          "url": "https://adamtheautomator.com/feed/"
+        },
+        {
+          "name": "PowerShell GitHub Releases",
+          "url": "https://github.com/PowerShell/PowerShell/releases.atom"
+        },
+        {
+          "name": "DSC v3 GitHub Releases",
+          "url": "https://github.com/PowerShell/DSC/releases.atom"
+        },
+        {
+          "name": "PowerShell and DSC Team Channel",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCMhQH-yJlr4_XHkwNunfMog"
+        },
+        {
+          "name": "Doug Finke",
+          "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCP47ZkO5EDkoI2sr-3P4ShQ"
+        },
+        {
+          "name": "PowerShell.org",
+          "url": "https://powershell.org/index.xml"
+        },
+        {
+          "name": "Evotec - Przemek Klys",
+          "url": "https://evotec.xyz/feed/"
+        },
+        {
+          "name": "Oh My Posh - Jan De Dobbeleer",
+          "url": "https://ohmyposh.dev/blog/rss.xml"
+        }
+      ]
+    }
+  ]
+}

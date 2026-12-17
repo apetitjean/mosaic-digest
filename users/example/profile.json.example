@@ -1,0 +1,21 @@
+{
+  "name": "John",
+  "email": "john@example.com",
+  "enabled": true,
+  "language": "en",
+  "delivery_time": "07:00",
+  "categories": [
+    "AI & Agentic AI",
+    "Tech"
+  ],
+  "category_order": [
+    "AI & Agentic AI",
+    "Tech"
+  ],
+  "max_per_cat": 4,
+  "max_videos_per_cat": 2,
+  "score_threshold": 7,
+  "min_articles_kept": 3,
+  "feed_overrides": {},
+  "description": "Software developer (Python, PowerShell) and AI enthusiast. Interested in LLMs, agents, home automation and robotics. Prefers practical, hands-on articles over business news."
+}

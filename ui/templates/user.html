@@ -1,0 +1,669 @@
+{% extends "base.html" %}
+{% import "_settings_forms.html" as forms with context %}
+{% block title %} — {{ profile.name }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="/" class="btn btn-sm btn-outline-secondary">{{ _("← Dashboard") }}</a>
+  <h4 class="mb-0">{{ _("Profile:") }} <strong>{{ profile.name }}</strong></h4>
+  <button type="button" class="btn btn-sm btn-link text-decoration-none" id="renameBtn"
+          onclick="document.getElementById('renameForm').classList.toggle('d-none')">✏️ {{ _("Rename") }}</button>
+</div>
+<form method="post" action="/users/{{ dirname }}/rename" id="renameForm" class="d-none card p-3 mb-3">
+  <div class="d-flex flex-wrap align-items-end gap-2">
+    <div>
+      <label class="form-label small fw-semibold mb-1" for="new_name">{{ _("New name") }}</label>
+      <input type="text" name="new_name" id="new_name" class="form-control form-control-sm" value="{{ profile.name }}" maxlength="60" required>
+    </div>
+    <button type="submit" class="btn btn-sm btn-primary">{{ _("Rename") }}</button>
+  </div>
+  <div class="text-muted small mt-2">{{ _("The folders users/{dir} and archives/{dir} are renamed with it (history and archives are kept). Opens recorded by delivery tracking stay under the old name.", dir=dirname) }}</div>
+</form>
+
+<form method="post" action="/users/{{ dirname }}" id="profileForm">
+  <input type="hidden" name="from_page" value="user">
+
+  <!-- ── Who is this reader? ─────────────────────────────────────────── -->
+  <div class="card p-4 border-primary-subtle" id="description">
+    <h5 class="fw-bold mb-1">📝 {{ _("Who is this reader?") }}</h5>
+    <p class="text-muted small mb-2">
+      {{ _("The most important setting: the AI reads this description to score every article for this reader. The more precise it is, the better the choice. Any language works.") }}
+      {{ _("It is injected into the prompts through") }} <code>{{ '{{USER_PROFILE}}' }}</code>.
+    </p>
+    {{ forms.description_help("profileDesc") }}
+    <textarea id="profileDesc" name="profile_description"
+              class="form-control" rows="8"
+              maxlength="{{ profile_description_max }}"
+              style="resize:vertical"
+              placeholder="{{ _('Describe the reader: job, topics followed closely, topics to leave out, kind of articles preferred…') }}">{{ profile_description | e }}</textarea>
+    <div class="text-end mt-1"><small id="descCounter" class="text-muted">0 / {{ profile_description_max }}</small></div>
+  </div>
+
+  <div class="row g-4 mt-0">
+    <!-- ── Delivery ─────────────────────────────────────────────────── -->
+    <div class="col-md-6">
+      <div class="card p-4 h-100">
+        <h6 class="fw-bold mb-3">📬 {{ _("Delivery") }}</h6>
+        <div class="mb-3">
+          <label class="form-label">{{ _("E-mail") }}</label>
+          <input type="email" name="email" class="form-control" value="{{ profile.email }}" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Newsletter language") }}</label>
+          <select name="language" class="form-select">
+            {% for code, label in languages.items() %}
+            <option value="{{ code }}" {% if profile.language == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Delivery time") }}</label>
+          <input type="time" name="delivery_time" class="form-control"
+                 id="deliveryTimeInput"
+                 value="{{ profile.delivery_time or '' }}"
+                 oninput="updateStartTime(this.value)">
+          <div class="form-text" id="startTimeInfo">
+            {% if start_time_display %}
+            {{ _("Generation starts at") }} <strong>{{ start_time_display }}</strong>
+            ({{ _('{n} min before delivery', n=generation_buffer) }})
+            {% else %}
+            {{ _("No automatic generation scheduled") }}
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Frequency") }}</label>
+          <select name="frequency" id="frequencySelect" class="form-select"
+                  onchange="updateFrequencyUI(this.value)">
+            <option value="daily" {% if profile.frequency != 'weekly' %}selected{% endif %}>{{ _("Daily (Mon–Sat · digest on Sun)") }}</option>
+            <option value="weekly" {% if profile.frequency == 'weekly' %}selected{% endif %}>{{ _("Weekly") }}</option>
+          </select>
+          <div class="form-text" id="freqHint">
+            {% if profile.frequency == 'weekly' %}
+            {{ _("Newsletter sent once a week on the chosen day.") }}
+            {% else %}
+            {{ _("Newsletter every day from Monday to Saturday. On Sunday: a digest of the best articles of the week.") }}
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="mb-3" id="weeklyDayBlock" {% if profile.frequency != 'weekly' %}style="display:none"{% endif %}>
+          <label class="form-label">{{ _("Sending day") }}</label>
+          <select name="weekly_day" class="form-select">
+            {% set days = [('0',_('Monday')),('1',_('Tuesday')),('2',_('Wednesday')),('3',_('Thursday')),('4',_('Friday')),('5',_('Saturday')),('6',_('Sunday'))] %}
+            {% for val, label in days %}
+            <option value="{{ val }}" {% if (profile.weekly_day | default(5)) | string == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" name="enabled" id="enabledCheck"
+                 {% if profile.enabled %}checked{% endif %}>
+          <label class="form-check-label" for="enabledCheck">{{ _("Newsletter enabled") }}</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Categories & feeds ───────────────────────────────────────── -->
+    <div class="col-md-6">
+      <div class="card p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h6 class="fw-bold mb-0">{{ _("Categories & feeds") }}</h6>
+          <span class="text-muted small">
+            <a href="#" onclick="setAllFeeds(true);return false;">{{ _("All") }}</a> /
+            <a href="#" onclick="setAllFeeds(false);return false;">{{ _("None") }}</a>
+          </span>
+        </div>
+
+        <style>
+          .accordion-button { display: flex; align-items: center; }
+          .accordion-button::after { flex-shrink: 0; margin-left: 6px; }
+          .feed-badge { flex-shrink: 0; min-width: 3.2rem; text-align: center; font-size: .72rem; }
+          .cat-disabled { opacity: .45; }
+          .feed-yt-icon { height: 12px; vertical-align: middle; margin-right: 4px; flex-shrink: 0; }
+        </style>
+        <div class="accordion accordion-flush" id="feedsAccordion">
+          {% for cat in cats_state %}
+          {% set loop_id = "cat-" ~ loop.index %}
+          <div class="accordion-item border-bottom {% if cat.selected == 0 %}cat-disabled{% endif %}" id="item-{{ loop_id }}">
+            <h2 class="accordion-header">
+              <button class="accordion-button collapsed py-2 px-0 bg-transparent shadow-none"
+                      type="button" data-bs-toggle="collapse" data-bs-target="#{{ loop_id }}"
+                      aria-expanded="false">
+                <span class="me-2">{{ cat.emoji }}</span>
+                <span class="flex-grow-1">{{ cat.name }}</span>
+                <span id="badge-{{ loop_id }}"
+                      class="badge feed-badge {% if cat.selected == cat.total %}bg-success{% elif cat.selected == 0 %}bg-secondary{% else %}bg-warning text-dark{% endif %}">
+                  {{ cat.selected }}/{{ cat.total }}
+                </span>
+              </button>
+            </h2>
+            <div id="{{ loop_id }}" class="accordion-collapse collapse">
+              <div class="accordion-body py-2 px-0">
+                <div class="d-flex justify-content-end mb-1">
+                  <a href="#" class="small text-muted me-2"
+                     onclick="setCatFeeds('{{ loop_id }}', {{ cat.total }}, true);return false;">{{ _("All") }}</a>
+                  <a href="#" class="small text-muted"
+                     onclick="setCatFeeds('{{ loop_id }}', {{ cat.total }}, false);return false;">{{ _("None") }}</a>
+                </div>
+                {% for feed in cat.feeds %}
+                {% set is_yt = 'youtube.com' in feed.url %}
+                <div class="form-check ms-1 mb-1 d-flex align-items-center gap-1">
+                  <input class="form-check-input feed-check flex-shrink-0" type="checkbox"
+                         name="feeds_selected"
+                         value="{{ cat.name }}||{{ feed.url }}"
+                         id="feed-{{ loop_id }}-{{ loop.index }}"
+                         data-cat-id="{{ loop_id }}"
+                         data-cat-total="{{ cat.total }}"
+                         {% if feed.checked %}checked{% endif %}
+                         onchange="updateBadge('{{ loop_id }}', {{ cat.total }})">
+                  {% if is_yt %}
+                  <svg class="feed-yt-icon" viewBox="0 0 24 24"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>
+                  {% else %}
+                  <svg class="feed-yt-icon" viewBox="0 0 16 16" fill="currentColor" style="color:#6c757d"><path d="M14 1H2a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h4v1H4v1h8v-1h-2v-1h4a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zm0 11H2V2h12v10z"/><path d="M3 4h7v1H3zm0 2h7v1H3zm0 2h4v1H3z"/></svg>
+                  {% endif %}
+                  <label class="form-check-label small mb-0" for="feed-{{ loop_id }}-{{ loop.index }}">
+                    {{ feed.name }}
+                  </label>
+                </div>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Newsletter content ─────────────────────────────────────────── -->
+  <div class="card p-4 mt-4">
+    <h6 class="fw-bold mb-3">📰 {{ _("Newsletter content") }}</h6>
+    <div class="row g-4">
+        <div class="col-md-4">
+          <label class="form-label">{{ _("Max articles per category:") }} <strong id="maxVal">{{ profile.max_per_cat }}</strong></label>
+          <input type="range" name="max_per_cat" class="form-range" min="1" max="20"
+                 value="{{ profile.max_per_cat }}" oninput="document.getElementById('maxVal').textContent=this.value">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">{{ _("Highlights:") }} <strong id="aRetenirVal">{{ profile.a_retenir_max }}</strong></label>
+          <input type="range" name="a_retenir_max" class="form-range" min="{{ a_retenir_min }}" max="{{ a_retenir_max_allowed }}"
+                 value="{{ profile.a_retenir_max }}" oninput="document.getElementById('aRetenirVal').textContent=this.value">
+          <div class="form-text">{{ _("Number of key takeaways shown at the top of the newsletter (the best-scored articles, with a score of 7 or more).") }}</div>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">
+            <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg> {{ _("Max YouTube videos per category:") }}
+            <strong id="maxVidsVal">{{ profile.max_videos_per_cat if profile.max_videos_per_cat is not none else 3 }}</strong>
+            {% if (profile.max_videos_per_cat or 3) == 0 %}
+            <span class="badge bg-secondary ms-1">{{ _("disabled") }}</span>
+            {% endif %}
+          </label>
+          <input type="range" name="max_videos_per_cat" class="form-range" min="0" max="10"
+                 value="{{ profile.max_videos_per_cat if profile.max_videos_per_cat is not none else 3 }}"
+                 oninput="updateVidSlider(this.value)">
+          <div class="form-text">{{ _("0 = videos section disabled") }}</div>
+        </div>
+    </div>
+    <hr class="my-4">
+    <h6 class="fw-semibold mb-2">🌤️ {{ _("Weather & daily info") }}</h6>
+    <p class="text-muted small mb-3">
+      {{ _("Block shown in the newsletter just before the highlights. Geocoding through Open-Meteo (free, no API key).") }}
+    </p>
+
+    <div class="form-check form-switch mb-3">
+      <input class="form-check-input" type="checkbox" name="weather_enabled" id="weatherEnabled"
+             {% if profile.weather_enabled %}checked{% endif %}
+             onchange="toggleWeatherOptions(this.checked)">
+      <label class="form-check-label fw-semibold" for="weatherEnabled">{{ _("Enable the weather block") }}</label>
+    </div>
+
+    <div id="weatherOptions" {% if not profile.weather_enabled %}style="display:none"{% endif %}>
+
+      <div class="row g-3 mb-3">
+        <div class="col-sm-8">
+          <label class="form-label small mb-1">{{ _("City (weather)") }}</label>
+          <input type="text" name="weather_city" class="form-control form-control-sm"
+                 value="{{ profile.weather_city or '' }}"
+                 placeholder="{{ _('e.g. London, Paris, Berlin…') }}">
+        </div>
+        <div class="col-sm-4">
+          <label class="form-label small mb-1">{{ _("Country code") }} <span class="text-muted">(ISO-2)</span></label>
+          <input type="text" name="weather_country_code" class="form-control form-control-sm"
+                 value="{{ profile.weather_country_code or 'FR' }}"
+                 maxlength="2" placeholder="FR" style="text-transform:uppercase">
+        </div>
+      </div>
+
+      <p class="small fw-semibold mb-1">{{ _("Display options") }}</p>
+      <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" name="weather_ephemeris" id="weatherEphemeris"
+               {% if profile.weather_ephemeris %}checked{% endif %}>
+        <label class="form-check-label small" for="weatherEphemeris">
+          🌅 {{ _("Ephemeris (sunrise/sunset · moon phase)") }}
+        </label>
+      </div>
+      <div class="form-check form-switch mb-1">
+        <input class="form-check-input" type="checkbox" name="weather_nameday" id="weatherNameday"
+               {% if profile.weather_nameday %}checked{% endif %}>
+        <label class="form-check-label small" for="weatherNameday">
+          🌸 {{ _("Name day (French Catholic calendar — French newsletters only)") }}
+        </label>
+      </div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" name="weather_tides" id="weatherTides"
+               {% if profile.weather_tides %}checked{% endif %}
+               onchange="toggleTidesCity(this.checked)">
+        <label class="form-check-label small" for="weatherTides">
+          🌊 {{ _("Tide times") }}
+          <span class="text-muted">({{ _("French coast only; needs") }} <code>API_TIDES_KEY</code> {{ _("in") }} <code>.env</code>)</span>
+        </label>
+      </div>
+
+      <div id="tidesCityBlock" {% if not profile.weather_tides %}style="display:none"{% endif %} class="ms-4 mb-2">
+        <label class="form-label small mb-1">{{ _("Reference coastal town") }}</label>
+        <input type="text" name="weather_tides_city" class="form-control form-control-sm"
+               value="{{ profile.weather_tides_city or '' }}"
+               placeholder="{{ _('e.g. Brest, La Rochelle, Saint-Malo…') }}">
+        <div class="form-text">{{ _("Empty = the port closest to your weather city is found automatically.") }}<br>{{ _("When set, this port wins (e.g. Brest, Arcachon, Saint-Malo).") }}</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── Advanced settings (folded) ─────────────────────────────────── -->
+  {% set or_active = or_enabled and (or_scoring_model or or_resumes_model) %}
+  <div class="card p-4 mt-4">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#userAdvanced" aria-expanded="false" aria-controls="userAdvanced">
+        🧪 {{ _("Advanced settings") }} ▾
+      </button>
+      {% if or_active %}<span class="badge bg-warning text-dark">{{ _("active: other models") }}{% if or_mode == 'compare' %} — {{ _("two newsletters") }}{% endif %}</span>{% endif %}
+      <span class="text-muted small">{{ _("Other models for this reader, article memory") }}</span>
+    </div>
+    <div class="collapse mt-3" id="userAdvanced">
+      <h6 class="fw-semibold mb-1">🔀 {{ _("Other models for this subscriber") }} <span class="text-muted fw-normal">({{ _("optional") }})</span></h6>
+      <div class="alert alert-light border small mb-3">
+        {{ _("For special cases. Two uses:") }}
+        <ul class="mb-1 mt-1">
+          <li><strong>{{ _("Instead of the global models") }}</strong> — {{ _("this reader gets one newsletter made with other models (e.g. a cloud model for a demanding reader, while the others stay on the local server).") }}</li>
+          <li><strong>{{ _("In addition, to compare") }}</strong> — {{ _("this reader gets two newsletters each day, one with the global models and one with these: a way to judge a model on real content before adopting it for everyone. Remember to turn it off afterwards.") }}</li>
+        </ul>
+        {{ _("The switch at the bottom pauses it without losing the models chosen.") }}
+      </div>
+
+        <div class="mb-2">
+          <label class="form-label small mb-1">{{ _("Provider") }}</label>
+          <select name="or_provider" id="orProviderSelect" class="form-select form-select-sm" onchange="updateOrProvider(this.value)">
+            <option value="openrouter" {% if or_provider == 'openrouter' %}selected{% endif %}>☁️ OpenRouter</option>
+            <option value="openai" {% if or_provider == 'openai' %}selected{% endif %}>🔌 {{ _("OpenAI-compatible") }}{% if openai_base_url %} — {{ openai_base_url }}{% endif %}</option>
+          </select>
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label small mb-1">
+            <span class="badge bg-primary me-1" style="font-size:.65rem">{{ _("Pass 1") }}</span> {{ _("Scoring") }}
+          </label>
+          <select id="orScoringPicker" class="form-select form-select-sm mb-1 or-presets"
+                  onchange="pickOrModel('scoring', this.value)" {% if or_provider != 'openrouter' %}style="display:none"{% endif %}>
+            <option value="">{{ _("— No override (global model) —") }}</option>
+            <option value="google/gemini-2.5-flash">Google — Gemini 2.5 Flash</option>
+            <option value="anthropic/claude-haiku-4.5">Anthropic — Claude Haiku 4.5</option>
+            <option value="__custom__">{{ _("— Free input —") }}</option>
+          </select>
+          <input type="text" id="orScoringInput" name="or_scoring_model"
+                 class="form-control form-control-sm font-monospace"
+                 placeholder="{{ _('e.g.') }} mistralai/mistral-7b-instruct"
+                 value="{{ or_scoring_model or '' }}"
+                 oninput="syncOrPicker('scoring')">
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label small mb-1">
+            <span class="badge bg-success me-1" style="font-size:.65rem">{{ _("Pass 2") }}</span> {{ _("Summaries") }}
+          </label>
+          <select id="orResumesPicker" class="form-select form-select-sm mb-1 or-presets"
+                  onchange="pickOrModel('resumes', this.value)" {% if or_provider != 'openrouter' %}style="display:none"{% endif %}>
+            <option value="">{{ _("— No override (global model) —") }}</option>
+            <option value="google/gemini-2.5-flash">Google — Gemini 2.5 Flash</option>
+            <option value="anthropic/claude-haiku-4.5">Anthropic — Claude Haiku 4.5</option>
+            <option value="__custom__">{{ _("— Free input —") }}</option>
+          </select>
+          <input type="text" id="orResumesInput" name="or_resumes_model"
+                 class="form-control form-control-sm font-monospace"
+                 placeholder="{{ _('e.g.') }} mistralai/mistral-7b-instruct"
+                 value="{{ or_resumes_model or '' }}"
+                 oninput="syncOrPicker('resumes')">
+          <div class="text-muted" style="font-size:.75rem">{{ _("Empty: same model as pass 1.") }}</div>
+        </div>
+
+        <div class="mb-2">
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="or_mode" id="orModeReplace" value="replace" {% if or_mode != 'compare' %}checked{% endif %}>
+            <label class="form-check-label small" for="orModeReplace">{{ _("Instead of the global models (one newsletter)") }}</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="or_mode" id="orModeCompare" value="compare" {% if or_mode == 'compare' %}checked{% endif %}>
+            <label class="form-check-label small" for="orModeCompare">{{ _("In addition, to compare (two newsletters: global models + these)") }}</label>
+          </div>
+        </div>
+
+        <div class="form-check form-switch mb-1 d-flex align-items-center gap-2">
+          <input class="form-check-input" type="checkbox" name="or_enabled" id="orEnabledCheck"
+                 {% if or_enabled %}checked{% endif %}
+                 onchange="saveOrEnabled(this)">
+          <label class="form-check-label small" for="orEnabledCheck">
+            {{ _("Use these models") }} <span class="text-muted">({{ _("unticked: the models above are kept but ignored") }})</span>
+          </label>
+          <span id="orEnabledStatus" class="small text-muted ms-1" style="display:none"></span>
+        </div>
+
+<div class="border rounded p-3 mt-3" id="seen-memory">
+  <h6 class="fw-semibold mb-1">🧠 {{ _("Article memory") }}</h6>
+  <p class="text-muted small mb-3">
+    {{ _("Each article sent is remembered for 7 days to avoid duplicates. If a newsletter failed, clear today's memory to generate it again with the same articles.") }}
+  </p>
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <div class="small">
+      <span class="text-muted">{{ _('Today ({d}):', d=today_str) }}</span>
+      <span id="seen-today-count" class="fw-semibold
+        {% if seen_today_count > 0 %}text-warning{% else %}text-success{% endif %}">
+        {{ _('{n} article(s)', n=seen_today_count) }}
+      </span>
+      <span class="text-muted mx-2">·</span>
+      <span class="text-muted">{{ _("Total remembered:") }}</span>
+      <span class="fw-semibold">{{ seen_total_count }}</span>
+    </div>
+    {% if seen_today_count > 0 %}
+    <button type="button" class="btn btn-outline-warning btn-sm"
+            onclick="clearTodaySeen('{{ dirname }}', {{ seen_today_count }})">
+      🗑 {{ _('Clear the {n} articles of today', n=seen_today_count) }}
+    </button>
+    {% else %}
+    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">✓ {{ _("No article remembered today") }}</span>
+    {% endif %}
+  </div>
+</div>
+    </div>
+  </div>
+
+  <!-- ── Actions: one Save for the whole page ───────────────────────── -->
+  <div class="position-sticky bottom-0 bg-body border-top mt-4 py-2 d-flex align-items-center gap-2 flex-wrap" style="z-index:20">
+    <button type="submit" class="btn btn-primary px-4">💾 {{ _("Save") }}</button>
+    <a href="/" class="btn btn-outline-secondary">{{ _("Cancel") }}</a>
+    <div class="vr mx-1"></div>
+    <button type="submit" class="btn btn-warning" name="then" value="generate" title="{{ _('Saves the changes, then generates') }}">⚡ {{ _("Save and generate now") }}</button>
+    {% if latest %}
+    <a href="/users/{{ dirname }}/archives/{{ latest.file }}" target="_blank" class="btn btn-outline-success">📖 {{ _("Read the latest newsletter ({date})", date=latest.date) }}</a>
+    {% if latest.status == 'archived' %}<span class="badge bg-warning text-dark">{{ _("not sent: no e-mail settings") }}</span>
+    {% elif latest.status == 'failed' %}<span class="badge bg-danger">{{ _("sending failed") }}</span>{% endif %}
+    {% endif %}
+  </div>
+</form>
+
+<!-- ── Follow-up ──────────────────────────────────────────────────────── -->
+<h6 class="fw-bold mt-5 mb-0">📊 {{ _("Follow-up") }}</h6>
+<!-- ── E-mail opens ───────────────────────────────────────────────────────── -->
+{% if opens_stats %}
+<div class="card p-4 mt-4">
+  <h6 class="fw-bold mb-2">👁️ {{ _("Opens — last 7 days") }}</h6>
+  <table class="table table-sm table-hover mb-0">
+    <thead>
+      <tr><th>{{ _("Date") }}</th><th>{{ _("Opens") }}</th><th>{{ _("First open (UTC)") }}</th></tr>
+    </thead>
+    <tbody>
+    {% for date in opens_stats.keys() | sort(reverse=true) %}
+    <tr>
+      <td class="font-monospace small">{{ date }}</td>
+      <td><span class="badge bg-success">✓ {{ opens_stats[date].count }}×</span></td>
+      <td class="text-muted small">{{ opens_stats[date].first }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- ── Run history (merged) ──────────────────────────────────────── -->
+{% if execution_history %}
+<div class="card p-4 mt-4" id="execution-history">
+  <h6 class="fw-bold mb-3">📊 {{ _("Generation history") }}</h6>
+  <p class="text-muted small mb-3">
+    {{ _("All runs — with scoring reports, generation logs and HTML archives.") }}
+  </p>
+  <style>
+    .exec-table { width: 100%; border-collapse: collapse; }
+    .exec-table th, .exec-table td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #dee2e6; }
+    .exec-table th { background-color: #f8f9fa; font-weight: 600; font-size: 0.875rem; position: sticky; top: 0; }
+    .exec-table tbody tr:hover { background-color: #f8f9fa; }
+    .exec-time { font-family: monospace; white-space: nowrap; }
+    .download-group { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .download-group a { font-size: 0.875rem; padding: 0.25rem 0.5rem; }
+    #exec-container { max-height: 500px; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 4px; }
+  </style>
+  <div id="exec-container" style="overflow-x: auto;">
+    <table class="exec-table">
+      <thead>
+        <tr>
+          <th>{{ _("Date & time") }}</th>
+          <th>{{ _("Downloads") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for exec in execution_history %}
+        <tr>
+          <td class="exec-time">{{ exec.display_time }}</td>
+          <td>
+            <div class="download-group">
+              {% if exec.has_report %}
+              <a href="/users/{{ dirname }}/execution/{{ exec.timestamp }}/report"
+                 download class="btn btn-sm btn-outline-primary">
+                📋 {{ _("Scoring report") }}
+              </a>
+              {% else %}
+              <span class="text-muted small">—</span>
+              {% endif %}
+              
+              <a href="/users/{{ dirname }}/execution/{{ exec.timestamp }}/logs"
+                 download class="btn btn-sm btn-outline-secondary">
+                📝 {{ _("Logs") }}
+              </a>
+              
+              {% if exec.has_archive %}
+              <a href="/users/{{ dirname }}/archives/{{ exec.archive_filename }}" target="_blank" class="btn btn-sm btn-outline-success">
+                📖 {{ _("Read") }}
+              </a>
+              {% if exec.delivery == 'archived' %}<span class="badge bg-warning text-dark">{{ _("not sent") }}</span>
+              {% elif exec.delivery == 'failed' %}<span class="badge bg-danger">{{ _("sending failed") }}</span>{% endif %}
+              {% else %}
+              <span class="text-muted small">— (HTML)</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="text-muted small mt-3">
+    {{ _('Total: {n} recorded generation(s)', n=execution_history|length) }}
+  </p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const GENERATION_BUFFER = {{ generation_buffer }};
+const OR_KNOWN_MODELS = ['google/gemini-2.5-flash', 'anthropic/claude-haiku-4.5'];
+
+function pickOrModel(pass, val) {
+  const input = document.getElementById('or' + pass.charAt(0).toUpperCase() + pass.slice(1) + 'Input');
+  if (val === '__custom__') {
+    input.value = '';
+    input.focus();
+  } else {
+    input.value = val;
+  }
+}
+
+function updateOrProvider(v) {
+  document.querySelectorAll('.or-presets').forEach(function(el) { el.style.display = v === 'openrouter' ? '' : 'none'; });
+}
+
+function syncOrPicker(pass) {
+  const input = document.getElementById('or' + pass.charAt(0).toUpperCase() + pass.slice(1) + 'Input');
+  const picker = document.getElementById('or' + pass.charAt(0).toUpperCase() + pass.slice(1) + 'Picker');
+  const val = input.value.trim();
+  if (!val) { picker.value = ''; }
+  else if (OR_KNOWN_MODELS.includes(val)) { picker.value = val; }
+  else { picker.value = '__custom__'; }
+}
+
+function updateFrequencyUI(val) {
+  const isWeekly = (val === 'weekly');
+  document.getElementById('weeklyDayBlock').style.display = isWeekly ? '' : 'none';
+  const hint = document.getElementById('freqHint');
+  if (hint) hint.innerHTML = isWeekly
+    ? {{ _("Newsletter sent once a week on the chosen day.")|tojson }}
+    : {{ _("Newsletter every day from Monday to Saturday. On Sunday: a digest of the best articles of the week.")|tojson }};
+}
+
+function updateStartTime(val) {
+  const info = document.getElementById('startTimeInfo');
+  if (!val) {
+    info.innerHTML = {{ _('No automatic generation scheduled')|tojson }};
+    return;
+  }
+  const [h, m] = val.split(':').map(Number);
+  const totalMin = ((h * 60 + m - GENERATION_BUFFER) % 1440 + 1440) % 1440;
+  const sh = String(Math.floor(totalMin / 60));
+  const sm = String(totalMin % 60).padStart(2, '0');
+  info.innerHTML = {{ _('Generation starts at')|tojson }} + ` <strong>${sh.padStart(2, '0')}:${sm}</strong> (` + {{ _('{n} min before delivery')|tojson }}.replace('{n}', GENERATION_BUFFER) + ')';
+}
+
+function updateVidSlider(val) {
+  const n = parseInt(val);
+  const el = document.getElementById('maxVidsVal');
+  el.textContent = n;
+  const badge = el.nextElementSibling;
+  if (badge) badge.remove();
+  if (n === 0) {
+    const b = document.createElement('span');
+    b.className = 'badge bg-secondary ms-1';
+    b.textContent = {{ _('disabled')|tojson }};
+    el.after(b);
+  }
+}
+
+// ── Feed accordion helpers ────────────────────────────────────────────────────
+function updateBadge(catId, total) {
+  const checks = document.querySelectorAll(`.feed-check[data-cat-id="${catId}"]`);
+  const selected = Array.from(checks).filter(c => c.checked).length;
+  const badge = document.getElementById('badge-' + catId);
+  badge.textContent = selected + '/' + total;
+  badge.className = 'badge feed-badge ' + (
+    selected === total ? 'bg-success' :
+    selected === 0    ? 'bg-secondary' :
+                        'bg-warning text-dark'
+  );
+  // Dim the accordion item when nothing selected
+  const item = document.getElementById('item-' + catId);
+  if (item) item.classList.toggle('cat-disabled', selected === 0);
+}
+
+function setCatFeeds(catId, total, state) {
+  document.querySelectorAll(`.feed-check[data-cat-id="${catId}"]`).forEach(c => c.checked = state);
+  updateBadge(catId, total);
+}
+
+function setAllFeeds(state) {
+  document.querySelectorAll('.feed-check').forEach(c => c.checked = state);
+  const seen = new Set();
+  document.querySelectorAll('.feed-check').forEach(c => {
+    const cid = c.dataset.catId;
+    if (!seen.has(cid)) {
+      seen.add(cid);
+      updateBadge(cid, parseInt(c.dataset.catTotal));
+    }
+  });
+}
+
+(function() {
+  const ta      = document.getElementById('profileDesc');
+  const counter = document.getElementById('descCounter');
+  const MAX     = {{ profile_description_max }};
+
+  function update() {
+    const len = ta.value.length;
+    counter.textContent = len + ' / ' + MAX;
+    counter.className = len > MAX * 0.9
+      ? (len >= MAX ? 'text-danger fw-semibold' : 'text-warning')
+      : 'text-muted';
+  }
+
+  ta.addEventListener('input', update);
+  update();
+})();
+
+// ── Clear today's seen articles ───────────────────────────────────────────────
+function clearTodaySeen(dirname, count) {
+  confirmThen({{ _("Clear the {n} articles remembered today? The next generation will pick them up again.")|tojson }}.replace('{n}', count), function() {
+    fetch('/users/' + dirname + '/seen/clear-today', {method: 'POST'})
+      .then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function(d) {
+        showToast({{ _("{n} article(s) cleared — {r} article(s) left in memory.")|tojson }}.replace('{n}', d.cleared).replace('{r}', d.remaining), 'success');
+        var el = document.getElementById('seen-today-count');
+        if (el) { el.textContent = {{ _('{n} article(s)')|tojson }}.replace('{n}', 0); el.className = 'fw-semibold text-success'; }
+        var btn = document.querySelector('#seen-memory button');
+        if (btn) btn.replaceWith(Object.assign(document.createElement('span'), {
+          className: 'badge bg-success-subtle text-success-emphasis border border-success-subtle',
+          textContent: '✓ ' + {{ _("No article remembered today")|tojson }}
+        }));
+      })
+      .catch(function(e) { showToast({{ _('Error:')|tojson }} + ' ' + e.message, 'danger'); });
+  });
+}
+function toggleWeatherOptions(v) {
+  document.getElementById('weatherOptions').style.display = v ? '' : 'none';
+}
+function toggleTidesCity(v) {
+  document.getElementById('tidesCityBlock').style.display = v ? '' : 'none';
+}
+
+// Init OR pickers on load
+['scoring', 'resumes'].forEach(function(p) { syncOrPicker(p); });
+
+function saveOrEnabled(checkbox) {
+  const status = document.getElementById('orEnabledStatus');
+  const form = new FormData();
+  if (checkbox.checked) form.append('or_enabled', 'on');
+  fetch('/users/{{ dirname }}/or_enabled', { method: 'POST', body: form })
+    .then(function(r) {
+      if (r.ok) {
+        status.textContent = '✓ ' + (checkbox.checked ? {{ _('Models enabled')|tojson }} : {{ _('Models disabled')|tojson }});
+        status.className = 'small ms-1 ' + (checkbox.checked ? 'text-success' : 'text-secondary');
+        status.style.display = '';
+        setTimeout(function() { status.style.display = 'none'; }, 2500);
+      } else {
+        status.textContent = '⚠ ' + {{ _('Error')|tojson }};
+        status.className = 'small ms-1 text-danger';
+        status.style.display = '';
+      }
+    })
+    .catch(function() {
+      status.textContent = '⚠ ' + {{ _('Network error.')|tojson }};
+      status.className = 'small ms-1 text-danger';
+      status.style.display = '';
+    });
+}
+</script>
+{% endblock %}

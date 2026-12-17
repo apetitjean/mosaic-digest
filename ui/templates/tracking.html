@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Delivery tracking") }}{% endblock %}
+
+{% block content %}
+<style>
+  /* ── Layout ─────────────────────────────────────────────────────────────── */
+  .tracking-card {
+    border: none; border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    transition: box-shadow .18s;
+  }
+  .tracking-card:hover { box-shadow: 0 4px 18px rgba(0,0,0,.13); }
+
+  /* ── Avatar ─────────────────────────────────────────────────────────────── */
+  .av { width:44px; height:44px; border-radius:50%; display:flex;
+        align-items:center; justify-content:center;
+        font-size:1.1rem; font-weight:700; color:#fff; flex-shrink:0; }
+  .av-sm { width:28px; height:28px; font-size:.8rem; border-radius:50%;
+           display:flex; align-items:center; justify-content:center;
+           color:#fff; font-weight:700; margin:0 auto 4px; }
+
+  /* ── Heatmap cells ───────────────────────────────────────────────────────── */
+  .hc { width:34px; height:34px; border-radius:7px; display:flex;
+        align-items:center; justify-content:center;
+        font-size:.73rem; font-weight:600; margin:0 auto;
+        transition:transform .12s, box-shadow .12s; }
+  .hc:hover { transform:scale(1.28); box-shadow:0 2px 8px rgba(0,0,0,.18); z-index:5; position:relative; }
+  .hc.has-data { cursor:pointer; }
+  .h0 { background:#f1f3f5; color:#ced4da; }
+  .h1 { background:#d3f9d8; color:#2b8a3e; }
+  .h2 { background:#8ce99a; color:#155727; }
+  .h3 { background:#51cf66; color:#fff; }
+  .h4 { background:#2f9e44; color:#fff; }
+
+  /* ── Table ───────────────────────────────────────────────────────────────── */
+  .tbl-track th, .tbl-track td { vertical-align:middle; white-space:nowrap; padding:.45rem .6rem; }
+  .tbl-track thead th { font-size:.72rem; font-weight:700; letter-spacing:.05em;
+                        text-transform:uppercase; color:#6c757d;
+                        border-bottom:2px solid #dee2e6; background:#fff; }
+  .tbl-track tbody tr.we { background:#fafbfc; }
+  .tbl-track tbody tr:hover { background:#f0f4ff; }
+  .date-main { font-size:.8rem; font-weight:600; color:#343a40; }
+  .date-sub  { font-size:.68rem; color:#adb5bd; margin-top:1px; }
+
+  /* ── Stats ───────────────────────────────────────────────────────────────── */
+  .stat-num   { font-size:1.55rem; font-weight:800; line-height:1.1; }
+  .stat-label { font-size:.68rem; color:#6c757d; margin-top:3px; }
+
+  /* ── Period buttons ──────────────────────────────────────────────────────── */
+  .period-btn { font-size:.78rem; padding:.22rem .65rem; }
+
+  /* ── Legend ──────────────────────────────────────────────────────────────── */
+  .leg { width:14px; height:14px; border-radius:3px; display:inline-block; }
+
+  /* ── Offcanvas detail ────────────────────────────────────────────────────── */
+  .time-entry { font-size:.82rem; font-family:monospace; }
+</style>
+
+{# ── Page header ─────────────────────────────────────────────────────────── #}
+<div class="d-flex align-items-start justify-content-between mb-4 flex-wrap gap-2">
+  <div>
+    <h4 class="mb-0 fw-bold">{{ _("Delivery tracking") }}</h4>
+    <p class="text-muted small mb-0">{{ _('Newsletter opens — last {n} days', n=days) }}</p>
+  </div>
+  <div class="btn-group" role="group">
+    <a href="/tracking?days=7"  class="btn btn-outline-secondary period-btn {% if days == 7  %}active{% endif %}">{{ _('{n} d', n=7) }}</a>
+    <a href="/tracking?days=30" class="btn btn-outline-secondary period-btn {% if days == 30 %}active{% endif %}">{{ _('{n} d', n=30) }}</a>
+    <a href="/tracking?days=90" class="btn btn-outline-secondary period-btn {% if days == 90 %}active{% endif %}">{{ _('{n} d', n=90) }}</a>
+  </div>
+</div>
+
+{# ── Summary cards ────────────────────────────────────────────────────────── #}
+{% if not users %}
+  <div class="alert alert-info">{{ _("No user set up.") }}</div>
+{% else %}
+<div class="row g-3 mb-4">
+  {% for u in users %}
+  <div class="col-sm-6 col-lg-4 col-xl-3">
+    <div class="tracking-card card p-3 h-100">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="av" style="background:{{ u.color }}">{{ u.name[0]|upper }}</div>
+        <div class="overflow-hidden">
+          <div class="fw-semibold text-truncate">{{ u.name }}</div>
+          <div class="small text-muted text-truncate">{{ u.email if u.email else "—" }}</div>
+        </div>
+      </div>
+      <div class="row g-0 text-center">
+        <div class="col-4 border-end">
+          <div class="stat-num" style="color:{{ u.color }}">{{ u.total_opens }}</div>
+          <div class="stat-label">{{ _('Total') }}<br>{{ _('{n} d', n=days) }}</div>
+        </div>
+        <div class="col-4 border-end">
+          <div class="stat-num {{ 'text-success' if u.opens_7d > 0 else 'text-muted' }}">{{ u.opens_7d }}</div>
+          <div class="stat-label">{{ _('Last') }}<br>{{ _('7 days') }}</div>
+        </div>
+        <div class="col-4">
+          {% if u.last_open %}
+            <div class="stat-num" style="font-size:.95rem; padding-top:6px; color:#495057">{{ u.last_open[5:] }}</div>
+            <div class="stat-label">{{ _('Last') }}<br>{{ _('open') }}</div>
+          {% else %}
+            <div class="stat-num text-muted" style="font-size:1.1rem; padding-top:6px">—</div>
+            <div class="stat-label">{{ _('No') }}<br>{{ _('open') }}</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ── Heatmap table ────────────────────────────────────────────────────────── #}
+<div class="tracking-card card p-0 overflow-hidden">
+  <div class="px-4 py-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <span class="fw-semibold">{{ _("Opens calendar") }}</span>
+    <div class="d-flex align-items-center gap-2 small text-muted">
+      <span>0</span>
+      <span class="leg h0"></span>
+      <span class="leg h1"></span>
+      <span class="leg h2"></span>
+      <span class="leg h3"></span>
+      <span class="leg h4"></span>
+      <span>4+</span>
+      &nbsp;{{ _("opens") }}
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table tbl-track mb-0">
+      <thead>
+        <tr>
+          <th style="min-width:105px">{{ _("Date") }}</th>
+          {% for u in users %}
+          <th class="text-center" style="min-width:80px">
+            <div class="av-sm" style="background:{{ u.color }}">{{ u.name[0]|upper }}</div>
+            {{ u.name }}
+          </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+      {% for date in date_list %}
+        <tr class="{{ 'we' if date.is_weekend else '' }}">
+          <td>
+            <div class="date-main">{{ date.str }}</div>
+            <div class="date-sub">{{ date.dow_name }}{{ " · WE" if date.is_weekend else "" }}</div>
+          </td>
+          {% for u in users %}
+            {% set uname = u.name.lower() %}
+            {% set cell = tracking.get(uname, {}).get(date.str) %}
+            <td class="text-center">
+              {% if cell %}
+                {% set cnt = cell.count %}
+                {% set hcls = "h4" if cnt >= 4 else ("h3" if cnt == 3 else ("h2" if cnt == 2 else "h1")) %}
+                <div class="hc {{ hcls }} has-data"
+                     data-user="{{ u.name }}"
+                     data-date="{{ date.str }}"
+                     data-bs-toggle="tooltip"
+                     data-bs-placement="top"
+                     title="{{ _('{n} open(s) · first: {t}', n=cnt, t=cell.first) }}">
+                  {{ cnt }}
+                </div>
+              {% else %}
+                <div class="hc h0">—</div>
+              {% endif %}
+            </td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{# ── Opens detail offcanvas ──────────────────────────────────────────── #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="detailPanel" style="width:300px">
+  <div class="offcanvas-header border-bottom">
+    <h6 class="offcanvas-title fw-bold mb-0" id="detailTitle">{{ _("Detail") }}</h6>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+  </div>
+  <div class="offcanvas-body p-3" id="detailBody"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TRACKING = {{ tracking | tojson }};
+
+document.addEventListener('DOMContentLoaded', function() {
+  // Tooltips
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(el) {
+    new bootstrap.Tooltip(el, { trigger: 'hover' });
+  });
+
+  // Offcanvas detail on click
+  var oc = new bootstrap.Offcanvas(document.getElementById('detailPanel'));
+  document.querySelectorAll('.hc.has-data').forEach(function(cell) {
+    cell.addEventListener('click', function() {
+      var user  = this.dataset.user;
+      var date  = this.dataset.date;
+      var uname = user.toLowerCase();
+      var data  = (TRACKING[uname] || {})[date] || {};
+      document.getElementById('detailTitle').textContent = user + ' — ' + date;
+      var html = '<p class="text-muted small mb-3">'
+               + '<strong>' + (data.count || 0) + '</strong> ' + {{ _('open(s)')|tojson }} + '</p>';
+      html += '<ol class="list-group list-group-numbered list-group-flush">';
+      (data.times || []).forEach(function(t) {
+        html += '<li class="list-group-item px-0 py-2 time-entry">' + t + '</li>';
+      });
+      html += '</ol>';
+      document.getElementById('detailBody').innerHTML = html;
+      oc.show();
+    });
+  });
+});
+</script>
+{% endblock %}

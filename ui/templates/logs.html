@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Logs") }}{% endblock %}
+
+{% block content %}
+<h4 class="mb-4">📋 {{ _("System logs") }}</h4>
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="d-flex align-items-center gap-3">
+      <strong>{{ _("Live log") }}</strong>
+      <span id="log-status" class="badge bg-success">{{ _("Live") }}</span>
+      <span id="log-info" class="text-muted small"></span>
+    </div>
+    <div class="d-flex gap-2">
+      <button id="btn-pause" class="btn btn-outline-warning btn-sm" onclick="togglePause()">⏸ {{ _("Pause") }}</button>
+      <button class="btn btn-outline-secondary btn-sm" onclick="clearView()">🗑 {{ _("Clear the view") }}</button>
+      <button class="btn btn-outline-danger btn-sm" onclick="archiveLogs()">📦 {{ _("Archive the file") }}</button>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <pre id="log-output" style="height:620px;overflow-y:auto;margin:0;padding:14px 16px;background:#0d1117;color:#c9d1d9;font-size:12px;font-family:'SFMono-Regular',Consolas,monospace;border-radius:0 0 4px 4px;white-space:pre-wrap;word-break:break-all;line-height:1.55;"></pre>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><strong>ℹ️ {{ _("Legend") }}</strong></div>
+  <div class="card-body py-2">
+    <div class="d-flex gap-4 flex-wrap small">
+      <span><span style="color:#58a6ff;">■</span> INFO — {{ _("normal event") }}</span>
+      <span><span style="color:#e3b341;">■</span> WARN — {{ _("warning") }}</span>
+      <span><span style="color:#f85149;">■</span> ERROR — {{ _("error") }}</span>
+      <span><span style="color:#3fb950;">■</span> DEBUG — {{ _("technical detail") }}</span>
+      <span><span style="color:#8b949e;">■</span> {{ _("Timestamp / user name") }}</span>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var _paused       = false;
+var _clearCursor  = 0;
+var _lastTotal    = 0;
+var _interval     = null;
+var _allLines     = [];
+
+function togglePause() {
+  _paused = !_paused;
+  var btn = document.getElementById('btn-pause');
+  var badge = document.getElementById('log-status');
+  if (_paused) {
+    btn.textContent = '▶ ' + {{ _('Resume')|tojson }};
+    btn.className = 'btn btn-warning btn-sm';
+    badge.textContent = {{ _('Paused')|tojson }};
+    badge.className = 'badge bg-warning text-dark';
+  } else {
+    btn.textContent = '⏸ ' + {{ _('Pause')|tojson }};
+    btn.className = 'btn btn-outline-warning btn-sm';
+    badge.textContent = {{ _('Live')|tojson }};
+    badge.className = 'badge bg-success';
+    refreshLogs();
+  }
+}
+
+function clearView() {
+  _clearCursor = _lastTotal;
+  _allLines = [];
+  document.getElementById('log-output').innerHTML = '';
+  document.getElementById('log-info').textContent = '';
+}
+
+function archiveLogs() {
+  confirmThen({{ _('Archive the log file and start a new empty one?')|tojson }}, function() {
+    fetch('/api/logs/archive', {method: 'POST'}).then(function(r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function(d) {
+      showToast({{ _('Archived:')|tojson }} + ' ' + d.file + ' (' + d.lines + ' ' + {{ _('lines')|tojson }} + ')', 'success');
+      _clearCursor = 0;
+      _lastTotal = 0;
+      _allLines = [];
+      document.getElementById('log-output').innerHTML = '';
+      document.getElementById('log-info').textContent = '';
+    }).catch(function(e) { showToast({{ _('Error:')|tojson }} + ' ' + e.message, 'danger'); });
+  });
+}
+
+// ── Colouring ──────────────────────────────────────────────────────────────
+function colorize(line) {
+  var escaped = line
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // Timestamp (2026-04-29 07:12:04)
+  escaped = escaped.replace(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/,
+    '<span style="color:#8b949e">$1</span>');
+
+  // Level tags
+  if (/\[ERROR\]/.test(escaped)) {
+    escaped = escaped.replace(/\[ERROR\]/, '<span style="color:#f85149;font-weight:bold">[ERROR]</span>');
+  } else if (/\[WARN\]/.test(escaped)) {
+    escaped = escaped.replace(/\[WARN\]/, '<span style="color:#e3b341;font-weight:bold">[WARN]</span>');
+  } else if (/\[DEBUG\]/.test(escaped)) {
+    escaped = escaped.replace(/\[DEBUG\]/, '<span style="color:#3fb950">[DEBUG]</span>');
+  } else if (/\[INFO\]/.test(escaped)) {
+    escaped = escaped.replace(/\[INFO\]/, '<span style="color:#58a6ff">[INFO]</span>');
+  }
+
+  // Username in brackets e.g. [Alice]
+  escaped = escaped.replace(/(\[(?!INFO|WARN|ERROR|DEBUG)[A-Z][^\]]{1,30}\])/g,
+    '<span style="color:#d2a8ff">$1</span>');
+
+  // ════ section separators
+  if (/^[═─▶]{4,}/.test(line) || /════/.test(line)) {
+    return '<span style="color:#388bfd">' + escaped + '</span>';
+  }
+
+  return escaped;
+}
+
+// ── Polling ───────────────────────────────────────────────────────────────────
+function refreshLogs() {
+  if (_paused) return;
+  fetch('/api/logs?n=300').then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function(data) {
+    _lastTotal = data.total;
+    var visible = [];
+    for (var i = 0; i < data.lines.length; i++) {
+      if ((data.cursor + i) >= _clearCursor) visible.push(data.lines[i]);
+    }
+    if (visible.length === 0) return;
+    _allLines = visible;
+
+    var el = document.getElementById('log-output');
+    var atBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 30;
+
+    el.innerHTML = visible.map(colorize).join('\n');
+    document.getElementById('log-info').textContent = visible.length + ' ' + {{ _('line(s)')|tojson }};
+
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  }).catch(function() {});
+}
+
+refreshLogs();
+_interval = setInterval(refreshLogs, 3000);
+</script>
+{% endblock %}

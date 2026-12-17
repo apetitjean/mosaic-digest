@@ -1,0 +1,20 @@
+Here is the profile of {{USER_NAME}}:
+{{USER_PROFILE}}
+
+Rate each article from 1 to 10 according to how interesting it is for {{USER_NAME}} (10 = highly relevant, 1 = off-topic).
+
+ARTICLES ({{ARTICLE_COUNT}}):
+{{ARTICLES}}
+
+Answer ONLY with valid JSON, with no text before or after:
+{
+  "scores": {
+    "C01": 8,
+    "C02": 3
+  }
+}
+
+RULES:
+- Each key in "scores" must match EXACTLY the KEY value of the article (C01, C02, C03...)
+- Scores: 8-10 = highly relevant, 5-7 = interesting, 1-4 = not very relevant
+- VALIDATION: every article KEY must appear in "scores"

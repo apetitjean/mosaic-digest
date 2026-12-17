@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Import YouTube subscriptions") }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="/feeds" class="btn btn-sm btn-outline-secondary">{{ _("← RSS feeds") }}</a>
+  <h4 class="mb-0">{{ _("Import YouTube channels") }}</h4>
+</div>
+
+<div class="row g-4">
+
+  <!-- Instructions -->
+  <div class="col-md-6">
+    <div class="card p-4 h-100">
+      <h6 class="fw-bold mb-3">
+        <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg> {{ _("How to export from Google Takeout") }}
+      </h6>
+      <ol class="small mb-0" style="line-height:2">
+        <li>{{ _("Go to") }} <strong>takeout.google.com</strong></li>
+        <li>{{ _("Click") }} <em>{{ _("Deselect all") }}</em></li>
+        <li>{{ _("Tick only") }} <strong>{{ _("YouTube and YouTube Music") }}</strong></li>
+        <li>{{ _("In the YouTube options, keep only") }} <strong>{{ _("Subscriptions") }}</strong></li>
+        <li>{{ _("File type:") }} <strong>ZIP</strong>, {{ _("frequency: export once") }}</li>
+        <li>{{ _("Download the ZIP received by e-mail") }}</li>
+      </ol>
+      <hr class="my-3">
+      <p class="text-muted small mb-0">
+        {{ _("The ZIP holds a subscriptions CSV file (subscriptions.csv or abonnements.csv) with the id, URL and name of each channel. You can also upload this CSV file directly if you already extracted it from the ZIP.") }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Upload form -->
+  <div class="col-md-6">
+    <div class="card p-4 h-100">
+      <h6 class="fw-bold mb-3">
+        <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg> {{ _("Upload the export file") }}
+      </h6>
+      <form method="post" enctype="multipart/form-data" action="/feeds/import-youtube">
+        <div class="mb-4">
+          <label class="form-label" for="ytFile">{{ _("YouTube export file") }}</label>
+          {# Native file inputs show "Choose file / No file chosen" in the browser's language:
+             the input is hidden and replaced by a translated button and file name. #}
+          <input type="file" id="ytFile" name="file" class="visually-hidden"
+                 accept=".zip,.csv,.xml,.opml" required
+                 onchange="var n = document.getElementById('ytFileName'); n.textContent = this.files.length ? this.files[0].name : n.dataset.empty; n.classList.toggle('text-muted', !this.files.length);">
+          <div class="input-group">
+            <label class="btn btn-outline-secondary" for="ytFile">{{ _("Choose a file") }}</label>
+            <span class="form-control text-muted text-truncate" id="ytFileName" data-empty="{{ _('No file chosen') }}">{{ _("No file chosen") }}</span>
+          </div>
+          <div class="form-text">{{ _("Accepted formats:") }} <strong>.zip</strong> (Google Takeout), <strong>.csv</strong> ({{ _("extracted subscriptions") }}), <strong>.xml</strong> {{ _("or") }} <strong>.opml</strong></div>
+        </div>
+
+        {% if categories %}
+        <div class="alert alert-info small py-2 mb-4">
+          <strong>{{ _('{n} category(ies) available', n=categories|length) }}</strong> {{ _('for the assignment:') }}
+          {{ categories | join(', ') }}
+        </div>
+        {% else %}
+        <div class="alert alert-warning small py-2 mb-4">
+          {{ _("No category set up.") }} <a href="/feeds">{{ _("Create one") }}</a> {{ _("before importing.") }}
+        </div>
+        {% endif %}
+
+        <button type="submit" class="btn btn-danger w-100" {% if not categories %}disabled{% endif %}>
+          <span style="color:white">▶</span> {{ _("Analyse the file") }}
+        </button>
+      </form>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

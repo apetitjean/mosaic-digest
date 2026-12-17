@@ -1,0 +1,11 @@
+# Optional custom Ollama model. Mosaic works with the public models as they are
+# (ollama pull gemma4:e4b / gemma4:e2b) and sends the context size with each call
+# (OLLAMA_NUM_CTX_SCORING / OLLAMA_NUM_CTX_RESUMES in .env).
+#
+# A Modelfile is useful to pin other parameters, e.g. num_thread when Ollama runs in a
+# container that sees more CPU cores than it may use:
+#   ollama create mosaic-scoring -f modelfiles/Modelfile.example
+# then OLLAMA_MODEL_SCORING=mosaic-scoring and OLLAMA_NUM_CTX_SCORING=0 (keep the model's num_ctx).
+FROM gemma4:e4b
+PARAMETER num_ctx 48000
+PARAMETER num_thread 8

@@ -1,0 +1,59 @@
+# Mosaic — complete install with Docker:
+#   docker compose up -d                    (web interface on http://<server>:8080)
+#   docker compose --profile ollama up -d   (same, plus a local Ollama)
+# Then open the web interface: its first page creates the administrator account (within 30 minutes of
+# the start), and a setup wizard writes .env (all settings, editable later in Settings or by hand).
+# The Mosaic folder (this repository) holds the code AND the data (feeds.json, users/, archives/):
+# it is mounted in both containers. Variables below come from .env (Compose reads it).
+name: mosaic
+
+services:
+  ui:
+    build: ./ui
+    ports:
+      - "${UI_PORT:-8080}:8080"
+    volumes:
+      - .:/data
+      - logs:/var/log/mosaic
+    # Optional ui/.env: its values apply when .env leaves them empty
+    env_file:
+      - path: ui/.env
+        required: false
+    environment:
+      MOSAIC_LOG_FILE: /var/log/mosaic/newsletter.log
+      TZ: ${MOSAIC_TIMEZONE:-Europe/Paris}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    init: true
+    volumes:
+      - .:/opt/mosaic
+      - logs:/var/log/mosaic
+    environment:
+      MOSAIC_DIR: /opt/mosaic
+      MOSAIC_LOG_FILE: /var/log/mosaic/newsletter.log
+      # Time zone of the log timestamps (the scheduler itself re-reads MOSAIC_TIMEZONE in .env)
+      TZ: ${MOSAIC_TIMEZONE:-Europe/Paris}
+      YT_CACHE_REFRESH_UTC: ${YT_CACHE_REFRESH_UTC:-11:00,20:30}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # Optional local Ollama: docker compose --profile ollama up -d
+  # then: docker compose exec ollama ollama pull gemma4:e4b && docker compose exec ollama ollama pull gemma4:e2b
+  # and choose http://ollama:11434 as the Ollama address (setup wizard or Settings). CPU only as written; see the Ollama docs for GPUs.
+  ollama:
+    image: ollama/ollama:0.35.0
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  logs:
+  ollama:

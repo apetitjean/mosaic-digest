@@ -1,0 +1,518 @@
+{# Settings forms shared by the setup wizard (setup.html) and the Settings page (settings.html).
+   Each form posts to /settings/<part>; "next" says where to go after saving. #}
+
+{% macro general_form(s, next, submit_label) %}
+<form method="post" action="/settings/general">
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="ui_language">{{ _("Interface language") }}</label>
+      <select name="ui_language" id="ui_language" class="form-select">
+        {% for code, label in ui_languages.items() %}
+        <option value="{{ code }}" {% if s.ui_language == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="form-text">{{ _("Default for everyone; each browser can switch with EN/FR in the menu bar.") }}</div>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="default_language">{{ _("Default newsletter language") }}</label>
+      <select name="default_language" id="default_language" class="form-select">
+        {% for code, label in s.languages.items() %}
+        <option value="{{ code }}" {% if s.default_language == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <div class="form-text">{{ _("Proposed for new subscribers; each subscriber can have their own.") }}</div>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="timezone">{{ _("Time zone") }}</label>
+      <select name="timezone" id="timezone" class="form-select" required
+              data-browser-default="{{ 'yes' if s.timezone_default else '' }}">
+        {% for area, zones in s.timezone_groups %}
+        <optgroup label="{{ area }}">
+          {% for tz, label in zones %}<option value="{{ tz }}" {% if tz == s.timezone %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+      <div class="form-text">{{ _("Delivery times of the subscribers are in this time zone.") }}</div>
+    </div>
+  </div>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-primary mt-3">{{ submit_label }}</button>
+</form>
+<script>
+// First run: select the browser's time zone (when the list has it)
+(function() {
+  var el = document.getElementById('timezone');
+  if (el && el.dataset.browserDefault) {
+    try {
+      var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && el.querySelector('option[value="' + tz + '"]')) el.value = tz;
+    } catch (e) {}
+  }
+})();
+</script>
+{% endmacro %}
+
+
+{% macro security_form(s, next, submit_label, required, prev="") %}
+<form method="post" action="/settings/security" autocomplete="off">
+  {% if s.password_mode == 'file' %}
+  <div class="alert alert-info small">{{ _("The current password comes from UI_PASSWORD_FILE. Saving a new one here stores it hashed in .env (UI_PASSWORD_HASH), which then wins over the file.") }}</div>
+  {% elif s.password_mode == 'plain' %}
+  <div class="alert alert-info small">{{ _("The current password is stored in clear text (UI_PASSWORD). Saving a new one stores it hashed and removes UI_PASSWORD from .env.") }}</div>
+  {% endif %}
+  <div class="row g-3">
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="admin_user">{{ _("User name") }}</label>
+      <input name="username" id="admin_user" class="form-control" value="{{ s.username }}" required maxlength="40" autocomplete="username">
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="admin_pw">{{ _("New password") }}</label>
+      <input type="password" name="password" id="admin_pw" class="form-control" minlength="10" {% if required %}required{% endif %} autocomplete="new-password">
+      <div class="form-text">{{ _("10 characters at least.") }}{% if not required %} {{ _("Empty: unchanged.") }}{% endif %}</div>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label fw-semibold" for="admin_pw2">{{ _("Confirm the password") }}</label>
+      <input type="password" name="password2" id="admin_pw2" class="form-control" minlength="10" {% if required %}required{% endif %} autocomplete="new-password">
+    </div>
+  </div>
+  <div class="form-text">{{ _("After saving, your browser asks for the new credentials. Forgotten password: docker compose exec ui python manage.py set-password") }}</div>
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="d-flex gap-2 mt-3">
+    {% if prev %}<a href="{{ prev }}" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>{% endif %}
+    <button type="submit" class="btn btn-primary">{{ submit_label }}</button>
+  </div>
+</form>
+{% endmacro %}
+
+
+{% macro secret_input(name, label, is_set, placeholder) %}
+<label class="form-label small fw-semibold mb-1" for="{{ name }}">{{ label }}</label>
+<input type="password" name="{{ name }}" id="{{ name }}" class="form-control form-control-sm font-monospace" autocomplete="off"
+       placeholder="{% if is_set %}•••••••• {{ _('(set — leave empty to keep)') }}{% else %}{{ placeholder }}{% endif %}">
+{% if is_set %}
+<div class="form-check small mt-1">
+  <input class="form-check-input" type="checkbox" name="clear_{{ name }}" id="clear_{{ name }}" value="1">
+  <label class="form-check-label" for="clear_{{ name }}">{{ _("Remove") }}</label>
+</div>
+{% endif %}
+{% endmacro %}
+
+
+{# Fast mode of one pass: no reasoning (default off = reasoning on) #}
+{% macro fast_switch(s, key) %}
+<div class="form-check form-switch">
+  <input class="form-check-input" type="checkbox" name="fast_{{ key }}" id="fast_{{ key }}" value="1" {% if s['fast_' ~ key] %}checked{% endif %} onchange="checkQat()">
+  <label class="form-check-label small fw-semibold" for="fast_{{ key }}">{{ _("Fast mode, scoring") if key == 'scoring' else _("Fast mode, summaries") }}</label>
+</div>
+<div class="form-text">
+  {% if key == 'scoring' %}{{ _("Scoring about twice as fast, without the model's reasoning. How reliable the marks stay depends on the model: better with some, clearly worse with others. The marks, stricter, are raised by 2 points to compensate. Compare a few newsletters before keeping it.") }}
+  {% else %}{{ _("Summaries about 40 % faster, without the model's reasoning, but a few articles may be left without a summary (only their title is shown).") }}{% endif %}
+</div>
+{% endmacro %}
+
+
+{% macro ai_form(s, next, with_models) %}
+<form method="post" action="/settings/ai-engine" id="aiForm" data-wizard="{{ 'yes' if with_models else '' }}" data-saved-provider="{{ s.provider }}">
+  {% if with_models %}<input type="hidden" name="fast_fields" value="1">{% endif %}
+  {% if with_models %}
+  <label class="form-label fw-semibold">{{ _("Where does the AI run?") }}</label>
+  <div class="row g-2 mb-3">
+    {% for pv, title, help in [
+      ("ollama", "🖥 " ~ _("Ollama (local)"), _("Free and private: the models run on your own machine (8 GB of RAM at least, CPU is enough; a generation takes 10 to 30 minutes).")),
+      ("openai", "🔌 " ~ _("OpenAI-compatible server"), _("LM Studio, llama.cpp, vLLM, LocalAI… on your network, or a cloud API (OpenAI, Mistral, Groq…).")),
+      ("openrouter", "☁️ OpenRouter", _("Hundreds of cloud models with one key; fast, paid per use (often a few cents per newsletter).")),
+    ] %}
+    <div class="col-md-4">
+      <label class="card p-3 h-100 provider-card" style="cursor:pointer">
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="provider" value="{{ pv }}" {% if s.provider_chosen and s.provider == pv %}checked{% endif %} onchange="showProvider(true)">
+          <strong>{{ title }}</strong>
+        </div>
+        <div class="text-muted small mt-1">{{ help }}</div>
+      </label>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div id="aiDetails">
+  {# ── Connection: address / key, tested at once with the typed values ── #}
+  <div class="card p-3 mb-3">
+    <div class="fw-semibold mb-2">🔗 {{ _("Connection") }}</div>
+    <div class="row g-3">
+      <div class="col-md-8 provider-ollama">
+        <label class="form-label small fw-semibold mb-1" for="ollama_url">{{ _("Ollama address") }}</label>
+        <div class="input-group input-group-sm">
+          <input name="ollama_url" id="ollama_url" class="form-control font-monospace" value="{{ s.ollama_url }}" onchange="testServer('ollama')">
+          <button type="button" class="btn btn-outline-secondary" onclick="testServer('ollama', this)">🔎 {{ _("Test the connection") }}</button>
+        </div>
+        <div class="form-text">{{ _("Ollama on the Docker host: http://host.docker.internal:11434 · Ollama container (--profile ollama): http://ollama:11434 · another machine: http://<ip>:11434") }}</div>
+        <div id="server_ollama" class="small"></div>
+      </div>
+      <div class="col-md-6 provider-openai">
+        <label class="form-label small fw-semibold mb-1" for="openai_base_url">{{ _("Server address (OpenAI-compatible)") }}</label>
+        <input name="openai_base_url" id="openai_base_url" class="form-control form-control-sm font-monospace" value="{{ s.openai_base_url }}" placeholder="http://192.168.1.50:1234/v1">
+        <div class="form-text">LM Studio …:1234/v1 · llama.cpp …:8080/v1 · vLLM …:8000/v1 · OpenAI https://api.openai.com/v1</div>
+      </div>
+      <div class="col-md-6 provider-openai">
+        {{ secret_input("openai_api_key", _("API key (empty for local servers without authentication)"), s.openai_key_set, "sk-…") }}
+      </div>
+      <div class="col-12 provider-openai">
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="testServer('openai', this)">🔎 {{ _("Test the connection") }}</button>
+        <span id="server_openai" class="small ms-2"></span>
+      </div>
+      <div class="col-md-8 provider-openrouter">
+        {{ secret_input("openrouter_api_key", _("OpenRouter key (openrouter.ai/keys)"), s.openrouter_key_set, "sk-or-…") }}
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="testServer('openrouter', this)">🔎 {{ _("Test the connection") }}</button>
+        <span id="server_openrouter" class="small ms-2"></span>
+      </div>
+    </div>
+
+    {# Ollama only: install a model on the server #}
+    <div class="provider-ollama border-top pt-3 mt-3">
+      <div class="small fw-semibold mb-1">📥 {{ _("Install a model on this Ollama server") }}</div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input id="pull_model" class="form-control form-control-sm font-monospace" style="max-width:16rem" list="pull_suggestions" value="{{ s.install_suggestions[0] }}" oninput="checkPullName()">
+        <datalist id="pull_suggestions">{% for m in s.install_suggestions %}<option value="{{ m }}">{% endfor %}</datalist>
+        <button type="button" class="btn btn-sm btn-outline-success" id="pull_btn" onclick="installModel(this)">📥 {{ _("Install") }}</button>
+        <span id="pull_result" class="small"></span>
+      </div>
+      <div id="pull_check" class="small mt-1"></div>
+      <div id="pull_installed" class="small text-muted mt-1"></div>
+      <div class="progress mt-2 d-none" id="pull_progress" style="height:1.1rem"><div class="progress-bar" style="width:0%"></div></div>
+      <div class="form-text">{{ _("Suggested: gemma4:e4b (scoring) and gemma4:e2b (summaries), light and good at it. A model weighs several GB: the download takes a few minutes and needs as much free disk space on the Ollama server. Other names: ollama.com/library.") }}</div>
+    </div>
+  </div>
+
+  {% if with_models %}
+  {# ── One box per pass ── #}
+  <div class="row g-3 mb-3">
+    {% for key, num, title, guide, value in [
+      ("scoring", "1", _("Pass 1 — scoring"), _("Reads and scores every collected article (often 100 to 300 a day): the most demanding pass. On a CPU, a model of about 4 billion parameters is a good balance; a larger one scores a little better but is slower."), s.model_scoring),
+      ("resumes", "2", _("Pass 2 — summaries"), _("Summarises only the articles kept (about fifteen): a lighter model, about 2 billion parameters, is enough and keeps the generation short."), s.model_resumes)] %}
+    <div class="col-md-6">
+      <div class="card p-3 h-100 border-primary-subtle">
+        <div class="fw-semibold mb-1">{{ num }}️⃣ {{ title }}</div>
+        <div class="text-muted small mb-2">{{ guide }}
+          <span class="provider-ollama">{{ _("Recommended:") }} <code>{{ s.model_reco[key] }}</code> ★</span></div>
+        <label class="form-label small fw-semibold mb-1" for="model_{{ key }}">{{ _("Model") }}</label>
+        <select name="model_{{ key }}" id="model_{{ key }}" class="form-select form-select-sm font-monospace model-select" data-pass="{{ key }}" data-current="{{ value }}" required onchange="checkQat()">
+          {% set names = s.server_models | map(attribute='name') | list %}
+          {% if value and value not in names %}<option value="{{ value }}" selected>{{ value }}{% if s.server_models %} — {{ _("not on the server") }}{% endif %}</option>{% endif %}
+          {% for m in s.server_models %}
+          <option value="{{ m.name }}" {% if m.name == value %}selected{% endif %}>{% if key in m.reco %}★ {% endif %}{{ m.label }}</option>
+          {% endfor %}
+        </select>
+        <div id="qat_{{ key }}" class="small text-warning-emphasis mt-1" style="display:none">⚠️ {{ _("QAT variant with the fast mode: in our measurements it scored clearly worse and its summaries were unstable. Prefer the standard model, or turn the fast mode off.") }}</div>
+        <div class="d-flex align-items-start gap-2 mt-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" onclick="testModel('{{ key }}', this)">🔎 {{ _("Test") }}</button>
+          <span id="test_{{ key }}" class="small"></span>
+        </div>
+        <div class="provider-ollama mt-3">
+          {{ fast_switch(s, key) }}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="small text-muted mb-3" id="models_hint">{{ _("The lists show the models of the server: test the connection above to fill them. ★ = recommended.") }}</div>
+  {% endif %}
+
+  {# ── Shared by both passes ── #}
+  <div class="provider-ollama card p-3">
+    <div class="fw-semibold small mb-2">⚙️ {{ _("Shared by both passes (Ollama)") }}</div>
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="num_thread">{{ _("CPU threads") }}</label>
+        <input type="number" name="num_thread" id="num_thread" class="form-control form-control-sm" min="0" max="256" value="{{ s.num_thread }}">
+        <div class="form-text">{{ _("0 = Ollama's choice (about the number of physical cores). Set the number of cores given to Ollama when its machine or container has more threads than that.") }}</div>
+      </div>
+    </div>
+  </div>
+
+  {% if with_models %}
+  <div class="d-flex gap-2 mt-4">
+    <a href="{{ next.prev }}" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>
+    <button type="submit" name="next" value="{{ next.go }}" class="btn btn-primary">{{ _("Next →") }}</button>
+  </div>
+  {% else %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-primary mt-3">💾 {{ _("Save") }}</button>
+  {% endif %}
+  </div>
+</form>
+<script>
+var AI_TXT = {
+  testing: {{ _("Testing…")|tojson }}, error: {{ _("Error")|tojson }},
+  already: {{ _("{model} is already installed on this server.")|tojson }},
+  variant: {{ _("Already on this server, under another name: {names}. {model} is a different model: installing it downloads it in addition.")|tojson }},
+  confirm: {{ _("Download {model} ({size}) to the Ollama server? It needs as much free disk space, and takes a few minutes.")|tojson }},
+  severalGb: {{ _("several GB")|tojson }},
+  notOnServer: {{ _("not on the server")|tojson }}, pick: {{ _("Test the connection above to list the models.")|tojson }},
+  installed: {{ _("{model} is installed.")|tojson }}, downloading: {{ _("Downloading…")|tojson }},
+  onServer: {{ _("Already on this server (variants of one model share its files on the disk):")|tojson }}
+};
+var aiSavedOptions = {};
+// Models installed on the Ollama server (from the page, then from each connection test)
+var aiInstalled = {{ (s.server_models | map(attribute='name') | list if s.provider == 'ollama' else []) | tojson }};
+var aiInstalledSizes = {{ (s.server_models | map(attribute='size') | list if s.provider == 'ollama' else []) | tojson }};
+document.querySelectorAll('#aiForm .model-select').forEach(function(sel) { aiSavedOptions[sel.id] = sel.innerHTML; });
+
+function aiProvider() {
+  var checked = document.querySelector('#aiForm input[name="provider"]:checked');
+  return checked ? checked.value : null;
+}
+function aiServerFields(provider) {
+  if (provider === 'ollama') return { url: document.getElementById('ollama_url').value.trim(), key: '' };
+  if (provider === 'openai') return { url: document.getElementById('openai_base_url').value.trim(), key: document.getElementById('openai_api_key').value.trim() };
+  return { url: '', key: document.getElementById('openrouter_api_key').value.trim() };
+}
+function showProvider(changed) {
+  var form = document.getElementById('aiForm');
+  var p = aiProvider();
+  var details = document.getElementById('aiDetails');
+  if (!form.dataset.wizard) return;            // Settings page: every block stays visible
+  details.style.display = p ? '' : 'none';     // Wizard: nothing more until the user says where the AI runs
+  if (!p) return;
+  ['ollama', 'openai', 'openrouter'].forEach(function(x) {
+    form.querySelectorAll('.provider-' + x).forEach(function(el) { el.style.display = x === p ? '' : 'none'; });
+  });
+  if (changed) {
+    // Another kind of server: the saved lists only fit the saved one
+    document.querySelectorAll('#aiForm .model-select').forEach(function(sel) {
+      if (p === form.dataset.savedProvider) { sel.innerHTML = aiSavedOptions[sel.id]; }
+      else { sel.innerHTML = '<option value="">— ' + AI_TXT.pick + ' —</option>'; }
+    });
+    if (p === 'ollama' || (p === 'openai' && aiServerFields('openai').url)) testServer(p);
+  }
+}
+function fillModels(models) {
+  document.querySelectorAll('#aiForm .model-select').forEach(function(sel) {
+    var pass = sel.dataset.pass, current = sel.value || sel.dataset.current, names = models.map(function(m) { return m.name; });
+    sel.innerHTML = '';
+    if (!models.length) { sel.innerHTML = '<option value="">— ' + AI_TXT.pick + ' —</option>'; return; }
+    var reco = models.filter(function(m) { return m.reco.indexOf(pass) >= 0; });
+    var chosen = names.indexOf(current) >= 0 ? current : (reco.length ? reco[0].name : '');
+    if (!chosen) sel.add(new Option('—', '', true, true));
+    models.forEach(function(m) {
+      sel.add(new Option((m.reco.indexOf(pass) >= 0 ? '★ ' : '') + m.label, m.name, false, m.name === chosen));
+    });
+  });
+}
+function aiResult(el, ok, msg) {
+  el.className = 'small ' + (ok === null ? 'text-muted' : ok ? 'text-success' : 'text-danger');
+  el.textContent = (ok === null ? '' : ok ? '✓ ' : '✗ ') + msg;
+}
+function testServer(provider, btn) {
+  var out = document.getElementById('server_' + provider);
+  var f = aiServerFields(provider), form = new FormData();
+  form.append('provider', provider); form.append('url', f.url); form.append('key', f.key);
+  if (btn) btn.disabled = true;
+  aiResult(out, null, AI_TXT.testing);
+  return fetch('/settings/test-server', { method: 'POST', body: form })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      aiResult(out, d.ok, d.message);
+      if (d.ok && provider === 'ollama') {
+        aiInstalled = (d.models || []).map(function(m) { return m.name; });
+        aiInstalledSizes = (d.models || []).map(function(m) { return m.size || 0; });
+        checkPullName();
+      }
+      if (d.ok && document.getElementById('aiForm').dataset.wizard) { fillModels(d.models || []); checkQat(); }
+    })
+    .catch(function() { aiResult(out, false, AI_TXT.error); })
+    .finally(function() { if (btn) btn.disabled = false; });
+}
+function testModel(key, btn) {
+  var out = document.getElementById('test_' + key);
+  var p = aiProvider() || document.getElementById('aiForm').dataset.savedProvider;
+  var f = aiServerFields(p), form = new FormData();
+  form.append('provider', p); form.append('model', document.getElementById('model_' + key).value.trim());
+  form.append('url', f.url); form.append('key', f.key);
+  btn.disabled = true; aiResult(out, null, AI_TXT.testing);
+  fetch('/settings/test-llm', { method: 'POST', body: form })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { aiResult(out, d.ok, d.message); })
+    .catch(function() { aiResult(out, false, AI_TXT.error); })
+    .finally(function() { btn.disabled = false; });
+}
+// Before an install: already there under this exact name (nothing to do), or a variant under another name
+function checkPullName() {
+  var model = document.getElementById('pull_model').value.trim(), out = document.getElementById('pull_check');
+  var btn = document.getElementById('pull_btn');
+  if (!out || !btn) return;
+  var exact = aiInstalled.indexOf(model) >= 0 || aiInstalled.indexOf(model + ':latest') >= 0;
+  var base = model.indexOf(':') >= 0 ? model : model + ':';
+  var variants = aiInstalled.filter(function(n) { return n !== model && n.indexOf(base + (model.indexOf(':') >= 0 ? '-' : '')) === 0; });
+  btn.disabled = exact;
+  showInstalled();
+  if (exact) { out.className = 'small mt-1 text-success'; out.textContent = '✓ ' + AI_TXT.already.replace('{model}', model); }
+  else if (model && variants.length) { out.className = 'small mt-1 text-warning-emphasis'; out.textContent = 'ℹ️ ' + AI_TXT.variant.replace('{names}', variants.join(', ')).replace('{model}', model); }
+  else { out.textContent = ''; }
+}
+// The models already on the server with their size, next to the install box (variants of one model share their files)
+function showInstalled() {
+  var box = document.getElementById('pull_installed');
+  if (!box) return;
+  if (!aiInstalled.length) { box.textContent = ''; return; }
+  var gb = function(b) { return (b / 1e9).toFixed(1) + ' GB'; };
+  var items = aiInstalled.map(function(n, i) { return [n, aiInstalledSizes[i] || 0]; })
+    .sort(function(a, b) { return b[1] - a[1]; });
+  box.textContent = AI_TXT.onServer + ' ' +
+    items.map(function(x) { return x[0] + (x[1] ? ' (' + gb(x[1]) + ')' : ''); }).join(', ');
+}
+// The fast mode and a QAT variant do not go well together (mosaic-bench measurements): per pass
+function checkQat() {
+  document.querySelectorAll('#aiForm .model-select').forEach(function(sel) {
+    var fast = document.getElementById('fast_' + sel.dataset.pass);
+    var warn = document.getElementById('qat_' + sel.dataset.pass);
+    if (warn) warn.style.display = (fast && fast.checked && /qat/i.test(sel.value)) ? '' : 'none';
+  });
+}
+function installModel(btn) {
+  var model = document.getElementById('pull_model').value.trim();
+  if (!model) return;
+  btn.disabled = true;
+  fetch('/settings/ollama-pull/size?model=' + encodeURIComponent(model))
+    .then(function(r) { return r.json(); })
+    .catch(function() { return { size: null }; })
+    .then(function(d) {
+      btn.disabled = false;
+      var size = d.size ? '≈ ' + (d.size / 1e9).toFixed(1) + ' GB' : AI_TXT.severalGb;
+      var msg = AI_TXT.confirm.replace('{model}', model).replace('{size}', size);
+      if (typeof confirmThen === 'function') confirmThen(msg, function() { startInstall(btn, model); });
+      else if (window.confirm(msg)) startInstall(btn, model);
+    });
+}
+function startInstall(btn, model) {
+  var url = document.getElementById('ollama_url').value.trim();
+  var out = document.getElementById('pull_result'), bar = document.getElementById('pull_progress');
+  var form = new FormData(); form.append('url', url); form.append('model', model);
+  btn.disabled = true; aiResult(out, null, AI_TXT.downloading);
+  fetch('/settings/ollama-pull', { method: 'POST', body: form }).then(function(r) { return r.json(); }).then(function(d) {
+    if (!d.ok) { aiResult(out, false, d.message); btn.disabled = false; return; }
+    bar.classList.remove('d-none');
+    var poll = setInterval(function() {
+      fetch('/settings/ollama-pull/status?url=' + encodeURIComponent(url) + '&model=' + encodeURIComponent(model))
+        .then(function(r) { return r.json(); }).then(function(st) {
+          var pct = st.total ? Math.floor(100 * st.completed / st.total) : 0;
+          bar.firstElementChild.style.width = pct + '%';
+          bar.firstElementChild.textContent = st.total ? pct + ' % · ' + (st.completed / 1e9).toFixed(1) + ' / ' + (st.total / 1e9).toFixed(1) + ' GB' : '';
+          if (st.running) { aiResult(out, null, st.status || AI_TXT.downloading); return; }
+          clearInterval(poll); btn.disabled = false;
+          if (st.error) { aiResult(out, false, st.error); return; }
+          aiResult(out, true, AI_TXT.installed.replace('{model}', model));
+          bar.classList.add('d-none');
+          testServer('ollama');
+        });
+    }, 1500);
+  }).catch(function() { aiResult(out, false, AI_TXT.error); btn.disabled = false; });
+}
+showProvider(false);
+checkPullName();
+checkQat();
+</script>
+{% endmacro %}
+
+
+{% macro mail_form(s, next, with_skip) %}
+<form method="post" action="/settings/mail" id="mailForm">
+  <p class="text-muted small">{{ _("Any SMTP server works: your mail provider (Gmail with an app password, Outlook, OVH…) or a sending service (Brevo, Mailjet, SendGrid… often free for a few hundred e-mails a day).") }}</p>
+  <div class="row g-3">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1" for="smtp_host">{{ _("SMTP server") }}</label>
+      <input name="smtp_host" id="smtp_host" class="form-control form-control-sm font-monospace" value="{{ s.smtp_host }}" placeholder="smtp.example.com">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1" for="smtp_port">{{ _("Port") }}</label>
+      <input type="number" name="smtp_port" id="smtp_port" class="form-control form-control-sm" value="{{ s.smtp_port }}" min="1" max="65535">
+    </div>
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold mb-1" for="smtp_security">{{ _("Security") }}</label>
+      <select name="smtp_security" id="smtp_security" class="form-select form-select-sm">
+        {% for v, l in [("starttls", "STARTTLS (" ~ _("port") ~ " 587)"), ("ssl", "SSL/TLS (" ~ _("port") ~ " 465)"), ("none", _("None (local relay only)"))] %}
+        <option value="{{ v }}" {% if s.smtp_security == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold mb-1" for="smtp_user">{{ _("User name") }}</label>
+      <input name="smtp_user" id="smtp_user" class="form-control form-control-sm" value="{{ s.smtp_user }}" autocomplete="off">
+    </div>
+    <div class="col-md-6">
+      {{ secret_input("smtp_password", _("Password"), s.smtp_password_set, "") }}
+    </div>
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold mb-1" for="mail_from">{{ _("Sender address") }}</label>
+      <input type="email" name="mail_from" id="mail_from" class="form-control form-control-sm" value="{{ s.mail_from }}" placeholder="newsletter@example.com">
+      <div class="form-text">{{ _("Must be accepted by the SMTP server (often: a verified address or domain).") }}</div>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold mb-1" for="mail_from_name">{{ _("Sender name") }}</label>
+      <input name="mail_from_name" id="mail_from_name" class="form-control form-control-sm" value="{{ s.mail_from_name }}" placeholder="Mosaic">
+    </div>
+  </div>
+  {% if s.msmtp_account %}<div class="form-text">{{ _("msmtp account in use when the SMTP server is empty:") }} <code>{{ s.msmtp_account }}</code></div>{% endif %}
+
+  <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+    <input type="email" id="test_mail_to" class="form-control form-control-sm" style="max-width:18rem" placeholder="{{ _('Test recipient') }}">
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="testMail(this)">✉️ {{ _("Send a test e-mail") }}</button>
+    <span id="test_mail_result" class="small"></span>
+  </div>
+  <div class="form-text">{{ _("The test uses the values typed above, saved or not (an empty password field keeps the saved password).") }}</div>
+
+  {% if with_skip %}
+  <div class="d-flex flex-wrap gap-2 mt-4">
+    <a href="{{ next.prev }}" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>
+    <button type="submit" name="next" value="{{ next.go }}" class="btn btn-primary">{{ _("Next →") }}</button>
+    <a href="{{ next.go }}" class="btn btn-outline-secondary">⏭ {{ _("Skip this step (set up e-mails later)") }}</a>
+  </div>
+  <div class="form-text">{{ _("Without e-mail settings, newsletters are only archived: read them from the dashboard (📖 button) until e-mails are set up in Settings.") }}</div>
+  {% else %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-primary mt-3">💾 {{ _("Save") }}</button>
+  {% endif %}
+</form>
+<script>
+function testMail(btn) {
+  var out = document.getElementById('test_mail_result');
+  var form = new FormData(document.getElementById('mailForm'));
+  form.delete('next');
+  form.append('to', document.getElementById('test_mail_to').value.trim());
+  btn.disabled = true; out.className = 'small text-muted'; out.textContent = {{ _("Sending…")|tojson }};
+  fetch('/settings/test-mail', { method: 'POST', body: form })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { out.className = 'small ' + (d.ok ? 'text-success' : 'text-danger'); out.textContent = (d.ok ? '✓ ' : '✗ ') + d.message; })
+    .catch(function() { out.className = 'small text-danger'; out.textContent = '✗ ' + {{ _("Error")|tojson }}; })
+    .finally(function() { btn.disabled = false; });
+}
+</script>
+{% endmacro %}
+
+
+{# ── Help to write the description of a reader: tips + examples inserted with one click ── #}
+{% macro description_help(target) %}
+{% set examples = [
+  ("🖧", _("Network engineer"), _("Network engineer, follows self-hosting, Linux and home automation closely. Curious about space exploration. Not interested in cryptocurrencies or celebrity news. Prefers in-depth technical articles over product announcements.")),
+  ("🌱", _("Retired gardener"), _("Retired, keen on gardening, local history and cooking. Enjoys reports on nature and heritage. Avoids party politics and crime news.")),
+  ("🩺", _("Medical student"), _("Medical student, interested in medical research, sport and music. Wants short, accessible articles, without financial jargon.")),
+] %}
+<div class="small mb-2">
+  <span class="text-muted">{{ _("What helps: job or situation · topics followed closely · topics to leave out · kind of articles (in-depth or short news) · level of detail.") }}</span>
+  <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+    <span class="text-muted me-1">{{ _("Start from an example:") }}</span>
+    {% for icon, label, text in examples %}
+    <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-example="{{ text }}" onclick="useDescriptionExample('{{ target }}', this.dataset.example)">{{ icon }} {{ label }}</button>
+    {% endfor %}
+  </div>
+</div>
+<script>
+function useDescriptionExample(id, text) {
+  var ta = document.getElementById(id);
+  var put = function() { ta.value = text; ta.dispatchEvent(new Event('input')); ta.focus(); };
+  if (ta.value.trim() && ta.value.trim() !== text) {
+    confirmThen({{ _("Replace the current description with this example?")|tojson }}, put);
+  } else { put(); }
+}
+</script>
+{% endmacro %}

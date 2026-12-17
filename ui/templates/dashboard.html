@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Dashboard") }}{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card text-center p-3">
+      <div class="display-6 fw-bold text-primary">{{ users|length }}</div>
+      <div class="text-muted">{{ _("Subscriber(s)") }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card text-center p-3">
+      <div class="display-6 fw-bold text-success">{{ cat_count }}</div>
+      <div class="text-muted">{{ _("Categories") }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card text-center p-3">
+      <div class="display-6 fw-bold text-warning">{{ feed_count }}</div>
+      <div class="text-muted">{{ _("RSS feeds") }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong>{{ _("Subscribers") }}</strong>
+    <div class="d-flex gap-2">
+      <a href="/feeds" class="btn btn-sm btn-outline-secondary">{{ _("Manage RSS feeds →") }}</a>
+      <a href="/users/new" class="btn btn-sm btn-success">{{ _("+ User") }}</a>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0 align-middle">
+      <thead class="table-light">
+        <tr>
+          <th>{{ _("Name") }}</th>
+          <th>{{ _("E-mail") }}</th>
+          <th>{{ _("Status") }}</th>
+          <th>{{ _("Generation") }}</th>
+          <th>{{ _("Language") }}</th>
+          <th>Max/cat</th>
+          <th>{{ _("Highlights") }}</th>
+          <th>{{ _("Categories") }}</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><strong>{{ u.name }}</strong></td>
+          <td class="text-muted small">{{ u.email }}</td>
+          <td>
+            {% if u.enabled %}
+              <span class="badge bg-success">{{ _("Active") }}</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ _("Disabled") }}</span>
+            {% endif %}
+          </td>
+          <td><span class="gen-status" data-user="{{ u._dirname }}"></span></td>
+          <td><span class="badge bg-info text-dark badge-lang">{{ languages.get(u.language, u.language) }}</span></td>
+          <td>{{ u.max_per_cat }}</td>
+          <td>{{ u.a_retenir_max }}</td>
+          <td class="text-muted small">
+            {% if u.categories %}{{ u.categories | join(', ') }}{% else %}<span class="badge bg-warning text-dark">{{ _("No category: nothing to send") }}</span>{% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-2 justify-content-end">
+              {% if u._latest %}
+              <a href="/users/{{ u._dirname }}/archives/{{ u._latest.file }}" target="_blank" class="btn btn-sm btn-outline-success text-nowrap"
+                 title="{{ _('Read the latest newsletter ({date})', date=u._latest.date) }}">📖{% if u._latest.status in ('archived', 'failed') %} <span class="badge bg-warning text-dark">{{ _("not sent") }}</span>{% endif %}</a>
+              {% endif %}
+              <a href="/users/{{ u._dirname }}" class="btn btn-sm btn-outline-primary">{{ _("Edit") }}</a>
+              <form method="post" action="/users/{{ u._dirname }}/generate" class="d-inline">
+                <input type="hidden" name="from_page" value="dashboard">
+                <button type="submit" class="btn btn-sm btn-outline-warning" title="{{ _("Generate now") }}">⚡</button>
+              </form>
+              <form method="post" action="/users/{{ u._dirname }}/delete" class="d-inline">
+                <button type="button" class="btn btn-sm btn-outline-danger"
+                        data-msg="{{ _('Permanently delete “{name}”? This cannot be undone.', name=u.name) }}"
+                        onclick="confirmThen(this.dataset.msg, () => this.closest('form').submit())">✕</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<script>
+fetch('/api/status').then(function(r){return r.json();}).then(function(s){
+  document.querySelectorAll('.gen-status').forEach(function(el){
+    var u=el.dataset.user;
+    if(s.running===u){
+      el.innerHTML='<span class="badge bg-success">'+{{ _("Running")|tojson }}+'</span>';
+    } else if(s.queue&&s.queue.indexOf(u)!==-1){
+      el.innerHTML='<span class="badge bg-warning text-dark">'+{{ _("Queue #")|tojson }}+(s.queue.indexOf(u)+1)+'</span>';
+    }
+  });
+});
+</script>
+{% endblock %}

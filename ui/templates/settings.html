@@ -1,0 +1,395 @@
+{% extends "base.html" %}
+{% import "_settings_forms.html" as forms with context %}
+{% block title %} — {{ _("Settings") }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <h4 class="mb-0">{{ _("Global settings") }}</h4>
+  <a href="/setup" class="btn btn-sm btn-outline-secondary ms-auto">🧭 {{ _("Run the setup wizard") }}</a>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  {% for key, label in [("general", "🌍 " ~ _("General")), ("engine", "🤖 " ~ _("AI settings")), ("mail", "✉️ " ~ _("E-mails")), ("security", "🔐 " ~ _("Security"))] %}
+  <li class="nav-item" role="presentation">
+    <button class="nav-link {% if loop.first %}active{% endif %}" id="tab-{{ key }}-btn" data-bs-toggle="tab" data-bs-target="#pane-{{ key }}" type="button" role="tab">{{ label }}</button>
+  </li>
+  {% endfor %}
+</ul>
+<div class="tab-content card border-top-0 rounded-top-0 p-4 mb-4">
+  <div class="tab-pane show active" id="pane-general" role="tabpanel">
+    {{ forms.general_form(s, "", "💾 " ~ _("Save")) }}
+  </div>
+
+  <div class="tab-pane" id="pane-engine" role="tabpanel">
+    <p class="text-muted small">{{ _("Everything about the AI: the server, the model of each pass, the selection thresholds and, folded at the bottom, the advanced settings.") }}</p>
+
+    <h5 class="mt-2 mb-3" id="sec-engine">🖥 {{ _("AI server") }}</h5>
+    {{ forms.ai_form(s, "", false) }}
+
+    <hr class="my-4">
+    <h5 class="mb-3" id="sec-models">🤖 {{ _("Model of each pass") }}</h5>
+
+      <p class="text-muted small mb-3">
+        {{ _("Default LLM for each pass — applies to all subscribers. Subscribers can override these values in their profile.") }}
+        {{ _("The fast mode of a pass (Ollama) is set here too.") }}
+      </p>
+
+      <form method="post" action="/settings/models" id="modelsForm">
+        <input type="hidden" name="fast_fields" value="1">
+        <input type="hidden" name="scoring_provider" id="scoring_provider_hidden" value="{{ scoring_provider }}">
+        <input type="hidden" name="resumes_provider" id="resumes_provider_hidden" value="{{ resumes_provider }}">
+
+        <div class="row g-4">
+          {% set passes = [
+            {"key": "scoring", "badge": _("Pass 1"), "color": "primary", "title": _("Scoring"),
+             "help": _("Scores each article from 1 to 10. Needs reliable JSON output."),
+             "provider": scoring_provider, "model": model_scoring,
+             "reco": "gemma4:e4b", "reco_note": _("reliable JSON")},
+            {"key": "resumes", "badge": _("Pass 2"), "color": "success", "title": _("Summaries"),
+             "help": _("Writes the summaries and the highlights. Favours text quality."),
+             "provider": resumes_provider, "model": model_resumes,
+             "reco": "gemma4:e2b", "reco_note": _("fast, good writing")},
+          ] %}
+          {% for ps in passes %}
+          <div class="col-md-6">
+            <div class="card border-0 bg-light p-3">
+              <div class="d-flex align-items-start gap-2 mb-3">
+                <span class="badge bg-{{ ps.color }}">{{ ps.badge }}</span>
+                <div>
+                  <strong class="small">{{ ps.title }}</strong>
+                  <div class="text-muted small">{{ ps.help }}</div>
+                </div>
+              </div>
+
+              <label class="form-label small fw-semibold mb-1">{{ _("Provider") }}</label>
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                {% for pv, plabel in [("ollama", "🖥 Ollama (" ~ _("local") ~ ")"), ("openai", "🔌 " ~ _("OpenAI-compatible")), ("openrouter", "☁️ OpenRouter")] %}
+                <button type="button" class="btn btn-sm provider-btn {% if ps.provider == pv %}{{ 'btn-' ~ ps.color if pv == 'ollama' else 'btn-warning' }}{% else %}btn-outline-secondary{% endif %}"
+                        data-pass="{{ ps.key }}" data-provider="{{ pv }}" data-active="{{ 'btn-' ~ ps.color if pv == 'ollama' else 'btn-warning' }}"
+                        onclick="setProvider('{{ ps.key }}','{{ pv }}')">{{ plabel }}</button>
+                {% endfor %}
+              </div>
+
+              <label class="form-label small fw-semibold mb-1">{{ _("Model") }}</label>
+              <div id="{{ ps.key }}_ollama_box" {% if ps.provider != 'ollama' %}style="display:none"{% endif %}>
+                <select name="model_{{ ps.key }}_ollama" class="form-select form-select-sm">
+                  {% for m in available_models %}
+                  <option value="{{ m }}" {% if m == ps.model and ps.provider == 'ollama' %}selected{% endif %}>{{ m }}</option>
+                  {% endfor %}
+                  {% if ps.provider == 'ollama' and ps.model and ps.model not in available_models %}
+                  <option value="{{ ps.model }}" selected>{{ ps.model }} ({{ _("not found") }})</option>
+                  {% endif %}
+                </select>
+                <div class="text-success small mt-1">✓ {{ _("Recommended:") }} <strong>{{ ps.reco }}</strong> — {{ ps.reco_note }}</div>
+                <div class="mt-3">{{ forms.fast_switch(s, ps.key) }}</div>
+              </div>
+              <div id="{{ ps.key }}_openai_box" {% if ps.provider != 'openai' %}style="display:none"{% endif %}>
+                <input type="text" name="model_{{ ps.key }}_openai" list="openai_models_list"
+                       class="form-control form-control-sm font-monospace"
+                       placeholder="{{ _('e.g.') }} qwen3-8b"
+                       value="{% if ps.provider == 'openai' %}{{ ps.model }}{% endif %}">
+                <div class="text-muted small mt-1">
+                  {% if openai_base_url %}{{ _("Server:") }} <code>{{ openai_base_url }}</code>{% if not openai_models %} — {{ _("model list unavailable") }}{% endif %}
+                  {% else %}⚠ {{ _("Set OPENAI_BASE_URL (and OPENAI_API_KEY if needed) in .env: LM Studio, llama.cpp, vLLM, LocalAI, OpenAI, Mistral…") }}{% endif %}
+                </div>
+              </div>
+              <div id="{{ ps.key }}_openrouter_box" {% if ps.provider != 'openrouter' %}style="display:none"{% endif %}>
+                <input type="text" name="model_{{ ps.key }}_openrouter"
+                       class="form-control form-control-sm font-monospace"
+                       placeholder="{{ _('e.g.') }} google/gemini-2.5-flash"
+                       value="{% if ps.provider == 'openrouter' %}{{ ps.model }}{% endif %}">
+                <div class="text-muted small mt-1">{{ _("Format:") }} <code>provider/model-name</code> ({{ _("see") }} openrouter.ai/models)</div>
+              </div>
+
+              <div class="mt-3 d-flex align-items-start gap-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" onclick="testLlm('{{ ps.key }}', this)">🔎 {{ _("Test the connection") }}</button>
+                <span id="{{ ps.key }}_test_result" class="small"></span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <datalist id="openai_models_list">
+          {% for m in openai_models %}<option value="{{ m }}">{% endfor %}
+        </datalist>
+
+        <div class="mt-3">
+          <button type="submit" class="btn btn-primary" onclick="syncProviders()">💾 {{ _("Save the models and fast modes") }}</button>
+        </div>
+      </form>
+
+    <hr class="my-4">
+    <h5 class="mb-3" id="sec-thresholds">🎯 {{ _("Selection thresholds") }}</h5>
+
+      <p class="text-muted small mb-3">
+        {{ _("Controls which articles make it into the newsletter. The relevance threshold drops articles whose LLM score is lower. The guaranteed minimum keeps the N best ones even below the threshold, so the newsletter is never empty.") }}
+      </p>
+
+      <!-- Defaults -->
+      <div class="card border-0 bg-light p-3 mb-4">
+        <h6 class="fw-semibold mb-3">{{ _("Defaults") }} <span class="text-muted fw-normal small">— {{ _("used by every subscriber without an override") }}</span></h6>
+        <form method="post" action="/settings/thresholds">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold mb-1">
+                {{ _("Relevance threshold") }}
+                <span class="text-muted fw-normal">({{ _("minimum LLM score, 1–10") }})</span>
+              </label>
+              <div class="d-flex align-items-center gap-2">
+                <input type="range" class="form-range flex-grow-1" name="score_threshold"
+                       min="1" max="10" value="{{ default_score_threshold }}"
+                       id="default_score_slider"
+                       oninput="document.getElementById('default_score_val').textContent = this.value">
+                <span class="badge bg-primary fs-6 px-2" id="default_score_val">{{ default_score_threshold }}</span>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">
+                {{ _("Guaranteed minimum") }}
+                <span class="text-muted fw-normal">({{ _("articles kept, 1–10") }})</span>
+              </label>
+              <input type="number" class="form-control form-control-sm" name="min_articles_kept"
+                     min="1" max="10" value="{{ default_min_articles_kept }}" style="width:80px">
+            </div>
+            <div class="col-md-3">
+              <button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save the defaults") }}</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- Per-user overrides -->
+      <h6 class="fw-semibold mb-2">{{ _("Per-subscriber overrides") }} <span class="text-muted fw-normal small">— {{ _("leave empty to inherit the defaults") }}</span></h6>
+      {% if users_thresholds %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th class="small">{{ _("Subscriber") }}</th>
+              <th class="small">{{ _("Relevance threshold") }}</th>
+              <th class="small">{{ _("Guaranteed minimum") }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users_thresholds %}
+            <tr>
+              <td class="fw-semibold small">{{ u.name }}</td>
+              <td>
+                <form method="post" action="/settings/thresholds/{{ u.name }}" id="form-score-{{ u.name }}">
+                  <input type="hidden" name="min_articles_kept" value="">
+                  {% if u.score_threshold is not none %}
+                  <div class="d-flex align-items-center gap-2">
+                    <input type="range" class="form-range" name="score_threshold"
+                           min="1" max="10" value="{{ u.score_threshold }}"
+                           style="width:120px"
+                           oninput="document.getElementById('score-val-{{ u.name }}').textContent = this.value">
+                    <span class="badge bg-warning text-dark" id="score-val-{{ u.name }}">{{ u.score_threshold }}</span>
+                    <button type="submit" name="reset_score_threshold" value="1"
+                            class="btn btn-outline-secondary btn-sm py-0 px-1" title="{{ _("Reset to default") }}">✕</button>
+                  </div>
+                  {% else %}
+                  <span class="badge bg-secondary opacity-75">{{ _("Default") }} ({{ default_score_threshold }})</span>
+                  <button type="button" class="btn btn-link btn-sm p-0 ms-2 small"
+                          onclick="showOverride('score', '{{ u.name }}')">{{ _("Customise") }}</button>
+                  <div id="score-override-{{ u.name }}" style="display:none" class="mt-1 d-flex align-items-center gap-2">
+                    <input type="range" class="form-range" name="score_threshold"
+                           min="1" max="10" value="{{ default_score_threshold }}"
+                           style="width:120px"
+                           oninput="document.getElementById('score-val-new-{{ u.name }}').textContent = this.value">
+                    <span class="badge bg-warning text-dark" id="score-val-new-{{ u.name }}">{{ default_score_threshold }}</span>
+                    <button type="submit" class="btn btn-primary btn-sm py-0">✓</button>
+                  </div>
+                  {% endif %}
+                </form>
+              </td>
+              <td>
+                <form method="post" action="/settings/thresholds/{{ u.name }}" id="form-min-{{ u.name }}">
+                  <input type="hidden" name="score_threshold" value="">
+                  {% if u.min_articles_kept is not none %}
+                  <div class="d-flex align-items-center gap-2">
+                    <input type="number" name="min_articles_kept" class="form-control form-control-sm"
+                           min="1" max="10" value="{{ u.min_articles_kept }}" style="width:70px">
+                    <button type="submit" class="btn btn-primary btn-sm py-0 px-2">✓</button>
+                    <button type="submit" name="reset_min_articles_kept" value="1"
+                            class="btn btn-outline-secondary btn-sm py-0 px-1" title="{{ _("Reset to default") }}">✕</button>
+                  </div>
+                  {% else %}
+                  <span class="badge bg-secondary opacity-75">{{ _("Default") }} ({{ default_min_articles_kept }})</span>
+                  <button type="button" class="btn btn-link btn-sm p-0 ms-2 small"
+                          onclick="showOverride('min', '{{ u.name }}')">{{ _("Customise") }}</button>
+                  <div id="min-override-{{ u.name }}" style="display:none" class="mt-1 d-flex align-items-center gap-2">
+                    <input type="number" name="min_articles_kept" class="form-control form-control-sm"
+                           min="1" max="10" value="{{ default_min_articles_kept }}" style="width:70px">
+                    <button type="submit" class="btn btn-primary btn-sm py-0 px-2">✓</button>
+                  </div>
+                  {% endif %}
+                </form>
+              </td>
+              <td></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted small">{{ _("No subscriber set up.") }}</p>
+      {% endif %}
+
+    <hr class="my-4">
+    <div id="sec-advanced">
+      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#advancedBox" aria-expanded="false" aria-controls="advancedBox">
+        🧪 {{ _("Advanced settings") }} ▾
+      </button>
+      <span class="text-muted small ms-2">{{ _("Prompts and context sizes") }}</span>
+      <div class="collapse mt-3" id="advancedBox">
+        <div class="alert alert-warning small">⚠️ {{ _("For experienced users: a change here can degrade every newsletter. Change these values only if you know what they do.") }}</div>
+
+        <h6 class="fw-bold" id="sec-context">{{ _("Context size (Ollama)") }}</h6>
+        <form method="post" action="/settings/context" class="mb-4">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="ctx_scoring">{{ _("Context, scoring (tokens)") }}</label>
+              <input type="number" name="num_ctx_scoring" id="ctx_scoring" class="form-control form-control-sm" min="0" max="262144" value="{{ s.num_ctx_scoring }}">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="ctx_resumes">{{ _("Context, summaries (tokens)") }}</label>
+              <input type="number" name="num_ctx_resumes" id="ctx_resumes" class="form-control form-control-sm" min="0" max="262144" value="{{ s.num_ctx_resumes }}">
+            </div>
+            <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save") }}</button></div>
+          </div>
+          <div class="form-text">{{ _("Amount of text the model reads at once. Defaults: 48000 (scoring, every article of the day in one call) and 20480 (summaries). 0 = the model's own setting: only for a custom model whose Modelfile sets num_ctx; otherwise Ollama cuts the text without warning and the newsletter degrades.") }}</div>
+        </form>
+
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1" id="sec-prompts">
+          <h6 class="fw-bold mb-0">{{ _("Generation prompts") }}</h6>
+          <div class="btn-group btn-group-sm" role="group" aria-label="{{ _('Prompt language') }}">
+            {% for pl in prompt_languages %}
+            <a href="/settings?plang={{ pl }}#prompts" class="btn {% if pl == prompt_lang %}btn-dark{% else %}btn-outline-dark{% endif %}">{{ pl|upper }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <p class="text-muted small mb-3">
+          {{ _("These templates are shared by all subscribers. One set per language (prompts/<lang>/); a subscriber whose language has no set uses the English one.") }}
+          <code>{{ '{{USER_PROFILE}}' }}</code> {{ _("is replaced by the personal description of each subscriber.") }}
+        </p>
+        <ul class="nav nav-tabs mb-3" role="tablist">
+          {% for kind, label in [("scoring", _("Pass 1 — Scoring")), ("summaries", _("Pass 2 — Summaries")), ("highlights", _("Highlights"))] %}
+          <li class="nav-item" role="presentation">
+            <button class="nav-link {% if loop.first %}active{% endif %}" id="tab-{{ kind }}-btn" data-bs-toggle="tab" data-bs-target="#pane-{{ kind }}" type="button" role="tab">{{ label }}</button>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="tab-content">
+{% set prompt_panes = [
+  ("scoring", scoring_prompt, _("Sent to the LLM to score each article from 1 to 10 against the subscriber's profile."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "ARTICLES"]),
+  ("summaries", summaries_prompt, _("Sent to the LLM to write the summaries of the selected articles."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "MAX_PER_CAT", "ARTICLES"]),
+  ("highlights", highlights_prompt, _("Sent to the LLM to write the one-line takeaways of the “Highlights” block."), ["COUNT", "LANGUAGE", "ARTICLES"]),
+] %}
+{% for kind, text, help, placeholders in prompt_panes %}
+    <div class="tab-pane{% if loop.first %} show active{% endif %}" id="pane-{{ kind }}" role="tabpanel">
+      <p class="text-muted small mb-2">
+        {{ help }}<br>
+        {{ _("Placeholders:") }} {% for ph in placeholders %}<code>{{ '{{' ~ ph ~ '}}' }}</code> {% endfor %}
+      </p>
+      <form method="post" action="/settings/prompt/{{ kind }}">
+        <input type="hidden" name="plang" value="{{ prompt_lang }}">
+        <textarea name="content"
+                  class="form-control font-monospace small" rows="22"
+                  style="white-space:pre;overflow-x:auto;resize:vertical">{{ text | e }}</textarea>
+        <div class="mt-2">
+          <button type="submit" class="btn btn-primary">💾 {{ _("Save") }} ({{ prompt_lang|upper }})</button>
+        </div>
+      </form>
+    </div>
+{% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="pane-mail" role="tabpanel">
+    {{ forms.mail_form(s, "", false) }}
+  </div>
+  <div class="tab-pane" id="pane-security" role="tabpanel">
+    {{ forms.security_form(s, "", "💾 " ~ _("Save"), false) }}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Opens the tab (and section) named by the anchor: #general, #engine, #mail, #security,
+// #models, #thresholds, #advanced, #context, #prompts, #scoring, #summaries, #highlights
+(function() {
+  const name = window.location.hash.substring(1);
+  if (!name) return;
+  const tabs = ['general', 'engine', 'mail', 'security'];
+  const prompts = ['scoring', 'summaries', 'highlights'];
+  const tab = tabs.indexOf(name) >= 0 ? name : 'engine';
+  const btn = document.getElementById('tab-' + tab + '-btn');
+  if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+  if (['advanced', 'context', 'prompts'].concat(prompts).indexOf(name) >= 0) {
+    bootstrap.Collapse.getOrCreateInstance(document.getElementById('advancedBox'), { toggle: false }).show();
+    if (prompts.indexOf(name) >= 0) bootstrap.Tab.getOrCreateInstance(document.getElementById('tab-' + name + '-btn')).show();
+  }
+  const target = document.getElementById('sec-' + (prompts.indexOf(name) >= 0 ? 'prompts' : name));
+  if (target && tab === 'engine') setTimeout(function() { target.scrollIntoView({ block: 'start' }); }, 150);
+})();
+
+function showOverride(type, username) {
+  document.getElementById(type + '-override-' + username).style.display = '';
+}
+
+function setProvider(pass, provider) {
+  ['ollama', 'openai', 'openrouter'].forEach(function(p) {
+    document.getElementById(pass + '_' + p + '_box').style.display = p === provider ? '' : 'none';
+  });
+  document.getElementById(pass + '_provider_hidden').value = provider;
+  document.querySelectorAll('#modelsForm .provider-btn[data-pass="' + pass + '"]').forEach(function(btn) {
+    btn.className = 'btn btn-sm provider-btn ' + (btn.dataset.provider === provider ? btn.dataset.active : 'btn-outline-secondary');
+  });
+  document.getElementById(pass + '_test_result').textContent = '';
+}
+
+function currentModel(pass) {
+  const provider = document.getElementById(pass + '_provider_hidden').value;
+  const el = document.querySelector('[name="model_' + pass + '_' + provider + '"]');
+  return el ? el.value.trim() : '';
+}
+
+function testLlm(pass, btn) {
+  const out = document.getElementById(pass + '_test_result');
+  const form = new FormData();
+  form.append('provider', document.getElementById(pass + '_provider_hidden').value);
+  form.append('model', currentModel(pass));
+  btn.disabled = true;
+  out.className = 'small text-muted';
+  out.textContent = {{ _("Testing…")|tojson }};
+  fetch('/settings/test-llm', { method: 'POST', body: form })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      out.className = 'small ' + (d.ok ? 'text-success' : 'text-danger');
+      out.textContent = (d.ok ? '✓ ' : '✗ ') + d.message;
+    })
+    .catch(function() { out.className = 'small text-danger'; out.textContent = '✗ ' + {{ _("Error")|tojson }}; })
+    .finally(function() { btn.disabled = false; });
+}
+
+function syncProviders() {
+  // Before form submit, sync the visible model input to the hidden field used by the POST handler
+  ['scoring', 'resumes'].forEach(function(pass) {
+    const provider = document.getElementById(pass + '_provider_hidden').value;
+    const form = document.getElementById('modelsForm');
+    const modelVal = currentModel(pass);
+    // Inject into hidden input named "model_scoring" / "model_resumes"
+    let hidden = form.querySelector('[name="model_' + pass + '"]');
+    if (!hidden) {
+      hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'model_' + pass;
+      form.appendChild(hidden);
+    }
+    hidden.value = modelVal;
+  });
+}
+</script>
+{% endblock %}

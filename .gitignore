@@ -1,0 +1,32 @@
+# ── Secrets ────────────────────────────────────────────
+.env
+ui/.env
+
+# ── Instance-specific configuration (the *.example.* templates are versioned) ──
+feeds.json
+tides-local-ports.json
+newsletter.cron
+
+# ── User data (personal) ───────────────────────────────
+# Only the users/example/ template is versioned
+users/*
+!users/example/
+
+# ── Generated content ──────────────────────────────────
+demo/
+archives/
+cache/
+log-archives/
+queue.json
+.locks/
+.last-deploy-sha
+generate-*
+
+# ── Python / Docker ────────────────────────────────────
+ui/__pycache__/
+ui/*.pyc
+__pycache__/
+
+# ── Misc ───────────────────────────────────────────────
+*.log
+*.bak

@@ -1,0 +1,20 @@
+Tu es un assistant éditorial. Voici les {{COUNT}} articles les plus marquants de la newsletter du jour.
+Pour chaque article, rédige UN fait marquant en 1 phrase percutante qui exprime l'essentiel de l'information.
+Ne mentionne jamais le titre exact de l'article. Langue : {{LANGUAGE}}.
+
+ARTICLES :
+{{ARTICLES}}
+Réponds UNIQUEMENT avec du JSON valide, sans texte avant ni après :
+{
+  "faits": [
+    "Fait marquant 1",
+    "Fait marquant 2"
+  ]
+}
+
+RÈGLES :
+- Exactement {{COUNT}} faits dans le même ordre que les articles
+- 1 phrase de 15-25 mots en {{LANGUAGE}}
+- Ne jamais citer le titre de l'article ni la source
+- Commence par le sujet principal, pas par "Un article sur..." ni "Selon..."
+- Ton factuel et direct, angle pratique ou impact concret

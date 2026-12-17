@@ -1,0 +1,4 @@
+{
+  "_comment": "Copy to tides-local-ports.json (not versioned). One entry per town missing from the api-maree.fr API (French coast only): key = normalised town name (lower case, no accents, dashes), ref = site_id of the reference port in the API, offset_min = time offset in minutes (approximate, check it on site). Fictional example below.",
+  "my-village": { "label": "My-Village", "ref": "arcachon-jetee-d-eyrac", "offset_min": 10 }
+}

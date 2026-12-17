@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% import "_settings_forms.html" as forms with context %}
+{% block title %} — {{ _("Setup") }}{% endblock %}
+{% block content %}
+{% set steps = [_("Language"), _("AI engine"), _("E-mails"), _("Feeds"), _("Subscriber"), _("Summary")] %}
+<div class="mb-4">
+  <h4 class="mb-1">👋 {{ _("Welcome to Mosaic") }}</h4>
+  <p class="text-muted mb-3">{{ _("A few questions to get your first newsletter going. Every answer can be changed later in Settings, or in the .env file.") }}</p>
+  <div class="d-flex flex-wrap gap-1">
+    {% for name in steps %}
+    {% set n = loop.index %}
+    <a href="/setup/{{ n }}" class="badge rounded-pill text-decoration-none {% if n == step %}bg-primary{% elif n < step %}bg-success{% else %}bg-light text-secondary border{% endif %}">{{ n }}. {{ name }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card p-4">
+{% if step == 1 %}
+  <h5 class="mb-3">🌍 {{ _("Language and region") }}</h5>
+  {{ forms.general_form(s, "/setup/2", _("Next →")) }}
+
+{% elif step == 2 %}
+  <h5 class="mb-3">🤖 {{ _("AI engine") }}</h5>
+  <p class="text-muted small">{{ _("Mosaic asks a language model to score every article for each subscriber (pass 1), then to summarise the best ones (pass 2).") }}</p>
+  {{ forms.ai_form(s, {"prev": "/setup/1", "go": "/setup/3"}, true) }}
+
+{% elif step == 3 %}
+  <h5 class="mb-3">✉️ {{ _("Sending e-mails") }}</h5>
+  {{ forms.mail_form(s, {"prev": "/setup/2", "go": "/setup/4"}, true) }}
+
+{% elif step == 4 %}
+  <h5 class="mb-3">📰 {{ _("Feeds") }}</h5>
+  <p class="text-muted small">{{ _("Mosaic reads RSS feeds and YouTube channels, sorted into categories. Start from the example list ({f} checked feeds in {c} categories) and keep the categories you like, or start empty.", f=s.example_feed_count, c=s.example_categories|length) }}</p>
+  <form method="post" action="/setup/feeds">
+    {% if s.feeds_custom %}
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="radio" name="mode" value="keep" id="mode_keep" checked>
+      <label class="form-check-label" for="mode_keep">{{ _("Keep the current list ({c} categories, {f} feeds)", c=s.feeds_cat_count, f=s.feeds_count) }}</label>
+    </div>
+    {% endif %}
+    <div class="form-check mb-2">
+      <input class="form-check-input" type="radio" name="mode" value="example" id="mode_example" {% if not s.feeds_custom %}checked{% endif %}>
+      <label class="form-check-label" for="mode_example">{{ _("The example list, with these categories:") }}</label>
+    </div>
+    <div class="row g-1 ms-3 mb-2">
+      {% for c in s.example_categories %}
+      <div class="col-md-4">
+        <div class="form-check small">
+          <input class="form-check-input" type="checkbox" name="categories" value="{{ c.name }}" id="excat{{ loop.index }}" checked>
+          <label class="form-check-label" for="excat{{ loop.index }}">{{ c.emoji }} {{ c.label }} <span class="text-muted">({{ c.count }})</span></label>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="radio" name="mode" value="empty" id="mode_empty">
+      <label class="form-check-label" for="mode_empty">{{ _("An empty list: I add my own feeds") }}</label>
+    </div>
+    <div class="alert alert-light border small">
+      {{ _("Everything stays editable in the Feeds page: add a feed from a site address (the feed is detected), add a YouTube channel, rename or translate a category, or import your YouTube subscriptions.") }}
+      <a href="/feeds/import-youtube" target="_blank">{{ _("Import YouTube subscriptions now") }} ↗</a>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/setup/3" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>
+      <button type="submit" class="btn btn-primary">{{ _("Next →") }}</button>
+    </div>
+  </form>
+
+{% elif step == 5 %}
+  <h5 class="mb-3">👤 {{ _("First subscriber") }}</h5>
+  {% if s.subscribers %}
+  <p class="small text-success">✓ {{ _("Subscribers:") }} {{ s.subscribers|join(", ") }}</p>
+  <p class="text-muted small">{{ _("You can add another one here, or go on.") }}</p>
+  {% else %}
+  <p class="text-muted small">{{ _("Who receives the newsletter? The description tells the AI what interests this person: the more precise, the better the choice of articles. It can be written in any language.") }}</p>
+  {% endif %}
+  <form method="post" action="/users">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1" for="sub_name">{{ _("Name") }}</label>
+        <input name="name" id="sub_name" class="form-control form-control-sm" maxlength="60" required>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1" for="sub_email">{{ _("E-mail") }}</label>
+        <input type="email" name="email" id="sub_email" class="form-control form-control-sm" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="sub_lang">{{ _("Language") }}</label>
+        <select name="language" id="sub_lang" class="form-select form-select-sm">
+          {% for code, label in s.languages.items() %}<option value="{{ code }}" {% if code == s.default_language %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1" for="sub_time">{{ _("Delivery time") }}</label>
+        <input type="time" name="delivery_time" id="sub_time" class="form-control form-control-sm" value="07:00">
+      </div>
+      <div class="col-12">
+        <label class="form-label small fw-semibold mb-1" for="sub_desc">{{ _("Description of the reader") }}</label>
+        {{ forms.description_help("sub_desc") }}
+        <textarea name="description" id="sub_desc" class="form-control form-control-sm" rows="5" maxlength="{{ s.description_max }}"
+                  placeholder="{{ _('e.g. Network engineer, follows self-hosting, Linux and home automation closely. Interested in space exploration and climate science. Not interested in cryptocurrencies or celebrity news. Prefers in-depth technical articles over product announcements.') }}"></textarea>
+      </div>
+      <div class="col-12">
+        <div class="small fw-semibold mb-1">{{ _("Categories") }}</div>
+        <div class="row g-1">
+          {% for c in s.categories %}
+          <div class="col-md-4"><div class="form-check small">
+            <input class="form-check-input" type="checkbox" name="categories" value="{{ c }}" id="subcat{{ loop.index }}" checked>
+            <label class="form-check-label" for="subcat{{ loop.index }}">{{ c }}</label>
+          </div></div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="col-12">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="send_now" value="1" id="send_now">
+          <label class="form-check-label small" for="send_now">{% if s.mail_ready %}{{ _("Generate and send a first newsletter right away") }}
+            {% else %}{{ _("Generate a first newsletter right away (no e-mail settings: it is only archived, readable from the dashboard with the 📖 button)") }}{% endif %}</label>
+        </div>
+      </div>
+    </div>
+    <input type="hidden" name="enabled" value="on">
+    <input type="hidden" name="next" value="/setup/6">
+    <div class="d-flex flex-wrap gap-2 mt-4">
+      <a href="/setup/4" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>
+      <button type="submit" class="btn btn-primary">{{ _("Create and go on →") }}</button>
+      <a href="/setup/6" class="btn btn-outline-secondary">⏭ {{ _("Skip this step") }}</a>
+    </div>
+  </form>
+
+{% elif step == 6 %}
+  <h5 class="mb-3">✅ {{ _("Summary") }}</h5>
+  <table class="table table-sm align-middle">
+    <tbody>
+      {% for ok, label, value, link in s.summary %}
+      <tr>
+        <td style="width:2rem">{{ "✅" if ok else "⚠️" }}</td>
+        <td class="fw-semibold small">{{ label }}</td>
+        <td class="small">{{ value }}</td>
+        <td class="text-end"><a href="{{ link }}" class="small">{{ _("Change") }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="alert alert-light border small">
+    <strong>{{ _("Good to know") }}</strong><br>
+    {{ _("The newsletter of each subscriber is generated 25 minutes before its delivery time; the “Generate now” button of the dashboard starts one at once. On Sundays, daily subscribers receive a digest of their week.") }}<br>
+    {{ _("Optional services are in Settings: tides (French coast), delivery tracking (Cloudflare). This wizard stays available in Settings.") }}
+  </div>
+  <form method="post" action="/setup/finish" class="d-flex gap-2">
+    <a href="/setup/5" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>
+    <button type="submit" class="btn btn-success">{{ _("Finish and open the dashboard") }}</button>
+  </form>
+{% endif %}
+</div>
+{% endblock %}

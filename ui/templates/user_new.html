@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_settings_forms.html" as forms with context %}
+{% block title %} — {{ _("New user") }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <a href="/" class="btn btn-sm btn-outline-secondary">{{ _("← Dashboard") }}</a>
+  <h4 class="mb-0">{{ _("New user") }}</h4>
+</div>
+
+<form method="post" action="/users">
+  <div class="card p-4 mb-4 border-primary-subtle">
+    <h5 class="fw-bold mb-1">📝 {{ _("Who is this reader?") }}</h5>
+    <p class="text-muted small mb-2">{{ _("The most important setting: the AI reads this description to score every article for this reader. The more precise it is, the better the choice. Any language works.") }}</p>
+    {{ forms.description_help("newDesc") }}
+    <textarea name="description" id="newDesc" class="form-control" rows="6" maxlength="{{ description_max }}" style="resize:vertical"
+              placeholder="{{ _('Describe the reader: job, topics followed closely, topics to leave out, kind of articles preferred…') }}"></textarea>
+  </div>
+  <div class="row g-4">
+
+    <!-- Left column -->
+    <div class="col-md-6">
+      <div class="card p-4">
+        <h6 class="fw-bold mb-3">{{ _("General settings") }}</h6>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Name") }} <span class="text-muted small">({{ _("identifier, no spaces or accents") }})</span></label>
+          <input type="text" name="name" class="form-control" placeholder="{{ _('e.g. Alice') }}"
+                 required pattern="[A-Za-z0-9_\- ]+" maxlength="50"
+                 oninput="previewDir(this.value)">
+          <div class="form-text">{{ _("Folder created:") }} <code id="dirPreview">—</code></div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("E-mail") }}</label>
+          <input type="email" name="email" class="form-control" placeholder="{{ _('firstname@example.com') }}" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Newsletter language") }}</label>
+          <select name="language" class="form-select">
+            {% for code, label in languages.items() %}
+            <option value="{{ code }}" {% if code == ui_lang() %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">{{ _("Max articles per category:") }} <strong id="maxVal">6</strong></label>
+          <input type="range" name="max_per_cat" class="form-range" min="1" max="20" value="6"
+                 oninput="document.getElementById('maxVal').textContent=this.value">
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">
+            <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>
+            {{ _("Max YouTube videos per category:") }} <strong id="maxVidsVal">3</strong>
+          </label>
+          <input type="range" name="max_videos_per_cat" class="form-range" min="0" max="10" value="3"
+                 oninput="document.getElementById('maxVidsVal').textContent=this.value">
+          <div class="form-text">{{ _("0 = videos section disabled") }}</div>
+        </div>
+
+        <div class="form-check form-switch mb-2">
+          <input class="form-check-input" type="checkbox" name="enabled" id="enabledCheck" checked>
+          <label class="form-check-label" for="enabledCheck">{{ _("Newsletter enabled") }}</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column -->
+    <div class="col-md-6">
+      <div class="card p-4">
+        <div class="d-flex justify-content-between mb-3">
+          <h6 class="fw-bold mb-0">{{ _("Active categories") }}</h6>
+          <span class="text-muted small">
+            <a href="#" onclick="setAll(true);return false;">{{ _("All") }}</a> /
+            <a href="#" onclick="setAll(false);return false;">{{ _("None") }}</a>
+          </span>
+        </div>
+        {% for cat in all_cats %}
+        <div class="form-check">
+          <input class="form-check-input cat-check" type="checkbox" name="categories"
+                 value="{{ cat }}" id="cat_{{ loop.index }}" checked>
+          <label class="form-check-label" for="cat_{{ loop.index }}">{{ cat }}</label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+
+  <div class="mt-4">
+    <button type="submit" class="btn btn-success px-4">✚ {{ _("Create the user") }}</button>
+    <a href="/" class="btn btn-outline-secondary ms-2">{{ _("Cancel") }}</a>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+function setAll(state) {
+  document.querySelectorAll('.cat-check').forEach(c => c.checked = state);
+}
+
+function previewDir(val) {
+  const dir = val.toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || '—';
+  document.getElementById('dirPreview').textContent = dir;
+}
+</script>
+{% endblock %}

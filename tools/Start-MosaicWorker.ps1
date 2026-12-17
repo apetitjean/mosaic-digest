@@ -1,0 +1,52 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+    Mosaic worker loop: replaces cron in the Docker image.
+.DESCRIPTION
+    Every minute, runs one pass of the scheduler (tools/Invoke-MosaicScheduler.ps1, loaded once:
+    scheduled generations, "generate now" button, queue). At the UTC times of YT_CACHE_REFRESH_UTC (default "11:00,20:30"), refreshes
+    the YouTube feed cache in the background (Update-YoutubeCache.ps1).
+    Started by docker-compose.yml (service "worker").
+#>
+$ErrorActionPreference = 'Continue'
+$Root    = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { Split-Path $PSScriptRoot -Parent }
+$LogFile = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else { '/var/log/newsletter.log' }
+$YtTimes = @(($(if ($env:YT_CACHE_REFRESH_UTC) { $env:YT_CACHE_REFRESH_UTC } else { '11:00,20:30' }) -split ',') |
+             ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d{2}:\d{2}$' })
+
+$logDir = Split-Path $LogFile -Parent
+if ($logDir -and -not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+
+function Write-WorkerLog([string]$Message, [string]$Level = 'INFO') {
+    $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Level] [worker] $Message"
+    try { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } catch { }
+    Write-Host $line
+}
+
+. "$Root/tools/Invoke-MosaicScheduler.ps1" -NoRun
+
+if (-not (Test-Path "$Root/.env")) {
+    Write-WorkerLog "No $Root/.env yet: open the web interface, the setup wizard creates it." 'WARN'
+}
+Write-WorkerLog "Started (root $Root, time zone $(Get-SchedTimeZone), YouTube cache refresh at $($YtTimes -join ', ') UTC)"
+
+$lastMinute = ''
+while ($true) {
+    $now    = Get-Date
+    $minute = $now.ToString('yyyy-MM-dd HH:mm')
+    if ($minute -ne $lastMinute) {
+        $lastMinute = $minute
+        try {
+            Invoke-SchedulerTick *>> $LogFile
+        } catch {
+            Write-WorkerLog "Scheduler failed: $($_.Exception.Message)" 'ERROR'
+        }
+        $utc = $now.ToUniversalTime().ToString('HH:mm')
+        if ($YtTimes -contains $utc) {
+            Write-WorkerLog 'YouTube cache refresh started'
+            $null = Start-Job -ScriptBlock { param($s) pwsh -NoProfile -File $s *> $null } -ArgumentList "$Root/Update-YoutubeCache.ps1"
+        }
+        Get-Job -State Completed, Failed -ErrorAction SilentlyContinue | Remove-Job -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Seconds ([Math]::Max(1, 60 - (Get-Date).Second))
+}

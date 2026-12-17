@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    name: PowerShell syntax and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: AST check of every script
+        shell: pwsh
+        run: |
+          $failed = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            pwsh -NoProfile -File tools/ast_check.ps1 -FilePath $_.FullName
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed) { throw "$failed script(s) with syntax errors" }
+      - name: Unit tests (no network, no LLM)
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($t in 'Test-ARetenir', 'Test-LlmProviders', 'Test-Resumes', 'Test-Scheduler', 'Test-Tides', 'Test-Youtube') {
+            pwsh -NoProfile -File "tests/$t.ps1"
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed) { throw "$failed test file(s) failed" }
+
+  ui:
+    name: Web interface
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install the UI requirements
+        run: pip install -r ui/requirements.txt
+      - name: Python syntax
+        run: python -m py_compile ui/*.py
+      - name: Smoke test (every page, English and French)
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Test-UiSmoke.ps1 -Require
+      - name: Setup wizard, settings, renaming
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Test-Setup.ps1 -Require
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build
+        run: docker compose build
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
