@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Give feedback") }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h4 class="mb-2">💬 {{ _("Give feedback") }}</h4>
+    <p class="text-muted">
+      {{ _("What works, what does not, an idea: everything helps to improve Mosaic. The button opens a new issue on GitHub, filled in with your text; Mosaic sends nothing itself, and you can read and change everything before submitting it (a free GitHub account is needed).") }}
+    </p>
+    <form method="post" action="/feedback" target="_blank" class="card p-4">
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="fbKind">{{ _("Kind") }}</label>
+        <select name="kind" id="fbKind" class="form-select w-auto">
+          <option value="feedback"{% if kind == 'feedback' %} selected{% endif %}>{{ _("Feedback or idea") }}</option>
+          <option value="bug"{% if kind == 'bug' %} selected{% endif %}>{{ _("Bug report") }}</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="fbWorks">{{ _("What works well") }}</label>
+        <textarea name="works" id="fbWorks" class="form-control" rows="3"></textarea>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="fbNotWorking">{{ _("What does not work") }}</label>
+        <textarea name="not_working" id="fbNotWorking" class="form-control" rows="3"
+                  placeholder="{{ _('For a bug: what happened, what you expected, and when') }}"></textarea>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold" for="fbIdea">{{ _("An idea") }}</label>
+        <textarea name="idea" id="fbIdea" class="form-control" rows="2"></textarea>
+      </div>
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="include_details" id="fbDetails" checked>
+        <label class="form-check-label" for="fbDetails">{{ _("Add these details, which help to understand a report:") }}</label>
+      </div>
+      <ul class="small text-muted mb-1">
+        {% for line in details %}<li><code>{{ line }}</code></li>{% endfor %}
+      </ul>
+      <div class="form-text mb-3">{{ _("Never added: your readers, their addresses, your feeds or descriptions.") }}</div>
+      <div>
+        <button type="submit" class="btn btn-primary">{{ _("Continue on GitHub") }} ↗</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

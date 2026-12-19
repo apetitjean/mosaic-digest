@@ -6,6 +6,7 @@ This file covers issues, pull requests and releases. Each rule of the project is
 
 ## Ways to contribute
 
+- **Give feedback**: *Give feedback* at the bottom of every page of the interface opens a new issue filled in with your text and, if you leave the box checked, your version, AI providers and models, and whether Ollama runs on CPU or GPU. You read and edit it on GitHub before submitting. The *Feedback* and *Bug report* templates (`.github/ISSUE_TEMPLATE/`) ask for the same details.
 - **Report a bug**: open an issue with what happened, what you expected, the steps to reproduce, your Mosaic version (shown in the interface footer) and the relevant lines of the log (Logs page). Remove any personal data: e-mail addresses, reader descriptions, server addresses.
 - **Suggest an improvement**: open an issue describing the need before writing code, so we can agree on the approach.
 - **Suggest a source** (RSS feed or YouTube channel) for the starting catalogue: open an issue with its name, address, language and topic.

@@ -59,7 +59,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
   - Functions of a script: `. (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Name1', 'Name2')` in `BeforeAll` (taken from the syntax tree; the script never runs).
   - Test doubles: a function of the same name (`Write-Log`, `Invoke-RestMethod`, `Invoke-LLMCall`…) defined in the `BeforeAll` of a `Describe`/`Context` replaces the real one for the code called from that block only. State shared between blocks lives in `$script:` variables.
   - Files that must outlive a block go in a folder of your own (removed in `AfterAll`): Pester empties `$TestDrive` at the end of each `Describe`/`Context`.
-  - Interface tests: `Start-MosaicUi` / `Stop-MosaicUi` (real uvicorn; `-Environment` gives variables to the server only, never to the test session, which all test files share), `Invoke-MosaicUi` (never follows redirects), `Send-RawHttp` (paths sent byte for byte), `Start-MockLlmServer`; `PYTHON` names the Python that has the interface requirements (default `python3`); skip with `-Skip:$skipUi -Because '…'` where `$skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)`.
+  - Interface tests: `Start-MosaicUi` / `Stop-MosaicUi` (real uvicorn; `-Environment` gives variables to the server only, never to the test session, which all test files share; the new release check is off unless `-Environment` sets `UPDATE_CHECK`), `Invoke-MosaicUi` (never follows redirects), `Send-RawHttp` (paths sent byte for byte), `Start-MockLlmServer`; `PYTHON` names the Python that has the interface requirements (default `python3`); skip with `-Skip:$skipUi -Because '…'` where `$skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)`.
   - Report: JUnit (`test-results/`, not versioned); in GitHub Actions, a summary table on the page of the run.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
 - Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax, Python syntax, the Pester unit and interface tests (JUnit reports kept as artifacts, summary on the page of the run), the Docker builds (no Pester in the production worker image; the unit tests run in its test image) and a secret scan (gitleaks).
@@ -223,6 +223,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/main.py`, `ui/settings_store.py`, `ui/config.py` | Web interface, `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
+| `ui/feedback.py` | *Give feedback*: details added to the pre-filled GitHub issue (Ollama `/api/ps` for CPU or GPU), issue address, dashboard invitation (`archives/*/delivery.json`) |
 | `ui/manage.py` | Password commands (`set-password`, `hash-password`) |
 | `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama; `worker-test`: worker image + Pester, profile `test`) |
 | `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
