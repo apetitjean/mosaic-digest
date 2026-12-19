@@ -1,5 +1,12 @@
 # Changelog — Mosaic website
 
+## [1.1.1] - 2026-12-19 — New screenshot of Léa's newsletter
+
+- `assets/screens/fr-newsletter.png` replaced: the old one showed three ESPHome release entries
+  (one a beta) in the Home Automation section. The new one comes from Mosaic 1.1.0 (no release
+  feeds, videos held to the score threshold, no duplicates) and shows a YouTube video; for the
+  framing, the Home Automation section was moved first and the capture is cropped.
+
 ## [1.1.0] - 2026-12-19 — French version, reworked texts, FAQ
 
 - French page at `/fr/`, adapted rather than translated word for word: Léa's profile first,
