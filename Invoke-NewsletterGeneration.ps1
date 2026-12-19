@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.1.8"
+$ScriptVersion = "1.2.0"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -93,6 +93,26 @@ function Get-EffectiveThink {
     param($Profile, [string]$Field, $GlobalValue)
     if ($Profile -and $Profile.PSObject.Properties[$Field] -and $Profile.$Field -is [bool]) { return [bool]$Profile.$Field }
     return $GlobalValue
+}
+# Reasoning setting of a pass as shown in the footer (issue #3). Only Ollama receives "think":
+# nothing is shown for the other providers.
+function Get-ThinkLabel {
+    param([string]$Provider, $Think)
+    if ($Provider -ne 'ollama') { return '' }
+    if ($Think -is [bool]) { if ($Think) { return (Tr 'footer.think.on') } else { return (Tr 'footer.think.fast') } }
+    return (Tr 'footer.think.default')
+}
+# Footer line: model, provider and reasoning setting of each pass of a variant
+function Get-ModelsFooterText {
+    param($Variant, $Profile, $GlobalThinkScoring, $GlobalThinkResumes)
+    $passes = foreach ($p in @(
+            @{ Provider = $Variant.ScoringProvider; Think = (Get-EffectiveThink $Profile 'think_scoring' $GlobalThinkScoring) },
+            @{ Provider = $Variant.ResumesProvider; Think = (Get-EffectiveThink $Profile 'think_resumes' $GlobalThinkResumes) })) {
+        $provider = Tr "provider.$($p.Provider)"
+        $think = Get-ThinkLabel -Provider $p.Provider -Think $p.Think
+        if ($think) { Tr 'footer.provider_think' $provider $think } else { $provider }
+    }
+    Tr 'footer.models' $Variant.ScoringModel $passes[0] $Variant.ResumesModel $passes[1]
 }
 function Get-EffectiveScoreOffset {
     param($Profile)
@@ -2439,7 +2459,7 @@ foreach ($userDir in $userDirs) {
         $effModelResumes = $variant.ResumesModel
         $labelScoring = if ($variant.ScoringProvider -eq 'ollama') { Get-OllamaModelLabel -ModelName $effModelScoring -EffectiveTemp 0.2 } else { $effModelScoring }
         $labelResumes = if ($variant.ResumesProvider -eq 'ollama') { Get-OllamaModelLabel -ModelName $effModelResumes -EffectiveTemp 0.3 } else { $effModelResumes }
-        $modelInfo  = Tr 'footer.models' $variant.ScoringModel (Tr "provider.$($variant.ScoringProvider)") $variant.ResumesModel (Tr "provider.$($variant.ResumesProvider)")
+        $modelInfo  = Get-ModelsFooterText -Variant $variant -Profile $profile -GlobalThinkScoring $script:OllamaThinkScoring -GlobalThinkResumes $script:OllamaThinkResumes
 
         # ── Daily info block (weather / ephemeris) ──────────────────────
         $dailyInfoIconHtml = ''

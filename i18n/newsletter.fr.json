@@ -24,6 +24,10 @@
   "provider.ollama": "Ollama local",
   "provider.openrouter": "OpenRouter",
   "provider.openai": "API compatible OpenAI",
+  "footer.provider_think": "{0}, {1}",
+  "footer.think.fast": "mode rapide",
+  "footer.think.on": "raisonnement activé",
+  "footer.think.default": "raisonnement par défaut du modèle",
 
   "weather.temps": "Températures",
   "weather.wind": "Vent max",

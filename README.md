@@ -220,7 +220,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `OLLAMA_MODEL_RESUMES` | Summaries model (same) | `gemma4:e2b` |
 | `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_RESUMES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
 | `MOSAIC_TIMEZONE` | Time zone of the delivery times | `Europe/Paris` |
-| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_RESUMES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default) | — |
+| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_RESUMES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default). The newsletter footer names the setting used by each pass (fast mode, reasoning on, or model default) | — |
 | `SCORE_OFFSET` | Integer added to the scores (kept within 1-10): `2` makes up for a model without reasoning, which scores about 2 points lower | `0` |
 | `DEFAULT_SCORING_PROVIDER` / `DEFAULT_RESUMES_PROVIDER` | `ollama`, `openai` or `openrouter` | `ollama` |
 | `OPENROUTER_API_KEY` | OpenRouter API key (optional) | — |

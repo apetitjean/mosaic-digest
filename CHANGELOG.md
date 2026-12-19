@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.2.0] - 2026-12-19
+
+### Added
+- The newsletter footer says, for each pass run on Ollama, whether reasoning was off (fast mode), on, or left to the model default, next to its model: two newsletters, or the two of a reader in "compare" mode, can now be told apart (#3). Nothing is shown for OpenRouter and OpenAI-compatible servers, which do not receive this setting.
+
 ## [1.1.8] - 2026-12-19
 
 ### Fixed
