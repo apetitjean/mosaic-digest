@@ -26,6 +26,7 @@ import cron_utils
 import git_utils
 import i18n
 import settings_store
+import update_check
 from i18n import t
 
 def announce_first_run():
@@ -43,6 +44,7 @@ def announce_first_run():
 @asynccontextmanager
 async def lifespan(_app):
     announce_first_run()
+    update_check.refresh_if_due()   # new release check, in the background (issue #9)
     yield
 
 
@@ -67,6 +69,8 @@ async def same_origin_writes(request: Request, call_next):
 LOG_FILE = Path(os.environ.get("MOSAIC_LOG_FILE", "/var/log/newsletter.log"))
 
 templates = Jinja2Templates(directory="templates")
+# Newer Mosaic release, for the footer badge and the dashboard banner (issue #9); reads a cache, never waits
+templates.env.globals["update_info"] = update_check.status
 i18n.install(templates)
 security = HTTPBasic(auto_error=False)
 
@@ -2250,6 +2254,7 @@ def current_settings(request: Request) -> dict:
         "timezone": get("MOSAIC_TIMEZONE", "Europe/Paris"),
         "timezone_default": not settings_store.read_all().get("MOSAIC_TIMEZONE"),
         "timezone_groups": timezone_groups(request, get("MOSAIC_TIMEZONE", "Europe/Paris")),
+        "update_check": update_check.enabled(),
         "username": settings_store.username(),
         "password_mode": settings_store.password_mode(),
         "provider": provider if provider in LLM_PROVIDERS else "ollama",
@@ -2392,6 +2397,8 @@ def save_settings_general(
     ui_language: str = Form("en"),
     default_language: str = Form("en"),
     timezone: str = Form("Europe/Paris"),
+    update_check_field: str = Form(""),
+    update_check: Optional[str] = Form(None),
     next: str = Form(""),
     _=Depends(verify),
 ):
@@ -2399,16 +2406,27 @@ def save_settings_general(
     timezone = timezone.strip()
     if timezone not in zoneinfo.available_timezones():
         return _back_with_error(request, next, "general", t(request, "Unknown time zone: {tz}", tz=timezone), "/setup/1")
-    settings_store.set_values({
+    values = {
         "UI_LANGUAGE": ui_language if ui_language in i18n.SUPPORTED else "en",
         "DEFAULT_LANGUAGE": default_language if default_language in config.LANGUAGES else "en",
         "MOSAIC_TIMEZONE": timezone,
-    })
+    }
+    # The check box is only read from a form that has it (an unticked box sends nothing)
+    if update_check_field:
+        values["UPDATE_CHECK"] = "true" if update_check == "on" else "false"
+    settings_store.set_values(values)
     resp = _after_save(request, next, "general", t(request, "Settings saved."))
     # The browser follows the language just chosen (the EN/FR selector can still switch it)
     if ui_language in i18n.SUPPORTED:
         resp.set_cookie(i18n.COOKIE, ui_language, max_age=365 * 86400, samesite="lax")
     return resp
+
+
+@app.post("/update/dismiss")
+def dismiss_update(version: str = Form(""), _=Depends(verify)):
+    """Hides the new release banner of the dashboard until the next release (issue #9)."""
+    update_check.dismiss(version)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.post("/settings/security")

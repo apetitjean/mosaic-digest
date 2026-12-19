@@ -221,6 +221,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `prompts/<lang>/highlights.txt` | Highlights prompt |
 | `ui/main.py`, `ui/settings_store.py`, `ui/config.py` | Web interface, `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
+| `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
 | `ui/manage.py` | Password commands (`set-password`, `hash-password`) |
 | `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama; `worker-test`: worker image + Pester, profile `test`) |
 | `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |

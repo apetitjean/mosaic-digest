@@ -23,7 +23,7 @@ LANGUAGES = {
     "zh": "中文",
 }
 
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 # Maximum length of the user description (characters): enforced by the page AND by the server
 PROFILE_DESCRIPTION_MAX = 4000
 # Newsletter highlights: default and bounds (the generation script applies the same default)

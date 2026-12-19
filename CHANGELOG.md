@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.5.0] - 2026-12-19
+
+### Added
+- The interface tells the administrator when a new version of Mosaic is published (#9): a banner on the dashboard, with the release notes link and the update command, and a badge next to the version in the footer. The banner can be dismissed until the next version. The latest release is read from the GitHub API once a day in the background (pages never wait for it); drafts and pre-releases are ignored, errors are only logged. Nothing about the install is sent. On by default; *Tell me when a new version of Mosaic is available* in Settings > General (`UPDATE_CHECK=false`) turns it off.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

@@ -1,6 +1,20 @@
 {% extends "base.html" %}
 {% block title %} — {{ _("Dashboard") }}{% endblock %}
 {% block content %}
+{% set upd = update_info() %}
+{% if upd and not upd.dismissed %}
+<div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-4">
+  <div class="me-auto">
+    <strong>{{ _("Mosaic {latest} is available (you have {current}).", latest=upd.latest, current=upd.current) }}</strong>
+    {% if upd.url %}<a href="{{ upd.url }}" target="_blank" rel="noopener">{{ _("Release notes") }}</a>{% endif %}
+    <div class="small mt-1">{{ _("To update, run in the Mosaic folder:") }} <code>{{ upd.command }}</code></div>
+  </div>
+  <form method="post" action="/update/dismiss" class="d-inline">
+    <input type="hidden" name="version" value="{{ upd.latest }}">
+    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _("Dismiss") }}</button>
+  </form>
+</div>
+{% endif %}
 <div class="row g-3 mb-4">
   <div class="col-md-4">
     <div class="card text-center p-3">

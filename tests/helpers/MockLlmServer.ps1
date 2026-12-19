@@ -3,6 +3,7 @@
 .SYNOPSIS
     Fake LLM server for the tests (dot-source it): answers like Ollama (/api/tags, /api/generate, /api/pull)
     and like an OpenAI-compatible API (/v1/models, /v1/chat/completions), and records each request.
+    $mock.Routes[<path>] = <JSON> adds an answer at run time; a value "!<code>" answers that HTTP status.
 .EXAMPLE
     . ./tests/helpers/MockLlmServer.ps1
     $mock = Start-MockLlmServer -Port 18434
@@ -11,17 +12,18 @@
 #>
 function Start-MockLlmServer([int]$Port = 18434) {
     $requests = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    $routes = [System.Collections.Concurrent.ConcurrentDictionary[string, string]]::new()
     $listener = [System.Net.HttpListener]::new()
     $listener.Prefixes.Add("http://127.0.0.1:$Port/")
     $listener.Start()
     $ps = [powershell]::Create()
     $null = $ps.AddScript({
-        param($listener, $requests)
+        param($listener, $requests, $routes)
         while ($listener.IsListening) {
             try { $ctx = $listener.GetContext() } catch { break }
             $req  = $ctx.Request
             $body = [System.IO.StreamReader]::new($req.InputStream).ReadToEnd()
-            $requests.Enqueue([pscustomobject]@{ Path = $req.Url.AbsolutePath; Auth = $req.Headers['Authorization']; Body = $body })
+            $requests.Enqueue([pscustomobject]@{ Path = $req.Url.AbsolutePath; Query = $req.Url.Query; Auth = $req.Headers['Authorization']; UserAgent = $req.UserAgent; Body = $body })
             $status = 200
             $json = switch ($req.Url.AbsolutePath) {
                 '/api/tags'            { '{"models":[{"name":"mock-model:latest","size":4600000000},{"name":"other:7b"}]}' }
@@ -38,7 +40,12 @@ function Start-MockLlmServer([int]$Port = 18434) {
                     if ($body -match '"model"\s*:\s*"missing-model"') { $status = 404; '{"error":{"message":"model missing-model not found"}}' }
                     else { '{"choices":[{"index":0,"message":{"role":"assistant","content":"openai-ok"}}]}' }
                 }
-                default                { $status = 404; '{"error":"not found"}' }
+                default                {
+                    $answer = $null
+                    if ($routes.TryGetValue($req.Url.AbsolutePath, [ref]$answer)) {
+                        if ($answer.StartsWith('!')) { $status = [int]$answer.Substring(1); '{"message":"error"}' } else { $answer }
+                    } else { $status = 404; '{"error":"not found"}' }
+                }
             }
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
             $ctx.Response.StatusCode = $status
@@ -46,9 +53,9 @@ function Start-MockLlmServer([int]$Port = 18434) {
             $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
             $ctx.Response.Close()
         }
-    }).AddArgument($listener).AddArgument($requests)
+    }).AddArgument($listener).AddArgument($requests).AddArgument($routes)
     $handle = $ps.BeginInvoke()
-    [pscustomobject]@{ Listener = $listener; PowerShell = $ps; Handle = $handle; Requests = $requests; Url = "http://127.0.0.1:$Port" }
+    [pscustomobject]@{ Listener = $listener; PowerShell = $ps; Handle = $handle; Requests = $requests; Routes = $routes; Url = "http://127.0.0.1:$Port" }
 }
 
 function Stop-MockLlmServer($Mock) {

@@ -34,6 +34,14 @@
       </select>
       <div class="form-text">{{ _("Delivery times of the subscribers are in this time zone.") }}</div>
     </div>
+    <div class="col-12">
+      <input type="hidden" name="update_check_field" value="1">
+      <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" name="update_check" id="update_check" {% if s.update_check %}checked{% endif %}>
+        <label class="form-check-label fw-semibold" for="update_check">{{ _("Tell me when a new version of Mosaic is available") }}</label>
+      </div>
+      <div class="form-text">{{ _("Once a day, the interface reads the latest release from GitHub: nothing about this install is sent (GitHub sees the address of the server, as for any download).") }}</div>
+    </div>
   </div>
   <input type="hidden" name="next" value="{{ next }}">
   <button type="submit" class="btn btn-primary mt-3">{{ submit_label }}</button>

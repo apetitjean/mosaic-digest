@@ -183,6 +183,7 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): the interface writes it readable by its owner only, and `.gitignore` keeps it out of git.
+- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off.
 
 ---
 
@@ -212,6 +213,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `UI_USERNAME` / `UI_PASSWORD_HASH` | Administrator of the web interface; the hash is written by the first page, Settings > Security or `python manage.py set-password`. Also read: `UI_PASSWORD_FILE` (a file holding the password or its hash, e.g. a Docker secret) and a plain `UI_PASSWORD` (not recommended). Without any, the first visitor creates the account in the browser | `admin` / — |
 | `FIRST_RUN_WINDOW_MINUTES` | Minutes after the start during which the account can be created in the browser (`0` = no limit) | `30` |
 | `SETUP_COMPLETED` | `true` once the setup wizard is finished. The wizard opens while it is not `true` and no subscriber exists (an instance set up by hand, with subscribers, is not interrupted) | `false` |
+| `UPDATE_CHECK` | Daily check of the latest Mosaic release on GitHub (Settings > General): a banner on the dashboard and a badge in the footer when a newer version exists, with its release notes and the update command. Only downloads public information: nothing about the install is sent, GitHub sees the IP address of the server as for any download. `false` = no outgoing request | `true` |
 | `GIT_AUTOCOMMIT` | Commit the feeds, prompts and profiles changed from the interface in the git repository of the Mosaic folder | `false` |
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |

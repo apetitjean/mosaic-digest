@@ -542,5 +542,12 @@
   "Automatic (from the country)": "Automatiques (selon le pays)",
   "Metric (°C, km/h, mm)": "Métriques (°C, km/h, mm)",
   "Imperial (°F, mph, in)": "Impériales (°F, mph, in)",
-  "Automatic: imperial for the United States, Liberia and Myanmar, metric elsewhere.": "Automatiques : impériales pour les États-Unis, le Liberia et la Birmanie, métriques ailleurs."
+  "Automatic: imperial for the United States, Liberia and Myanmar, metric elsewhere.": "Automatiques : impériales pour les États-Unis, le Liberia et la Birmanie, métriques ailleurs.",
+  "Tell me when a new version of Mosaic is available": "Me prévenir quand une nouvelle version de Mosaic est disponible",
+  "Once a day, the interface reads the latest release from GitHub: nothing about this install is sent (GitHub sees the address of the server, as for any download).": "Une fois par jour, l'interface lit la dernière version publiée sur GitHub : rien sur cette installation n'est envoyé (GitHub voit l'adresse du serveur, comme pour tout téléchargement).",
+  "Mosaic {version} is available": "Mosaic {version} est disponible",
+  "Mosaic {latest} is available (you have {current}).": "Mosaic {latest} est disponible (vous avez la {current}).",
+  "Release notes": "Notes de version",
+  "To update, run in the Mosaic folder:": "Pour mettre à jour, lancez dans le dossier de Mosaic :",
+  "Dismiss": "Masquer"
 }
