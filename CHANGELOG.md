@@ -1,5 +1,31 @@
 # Changelog — Mosaic website
 
+## [1.1.0] - 2026-12-19 — French version, reworked texts, FAQ
+
+- French page at `/fr/`, adapted rather than translated word for word: Léa's profile first,
+  French screenshots by default, French typography (non-breaking spaces).
+- "EN · FR" switcher in the navigation bar, also visible on phones; it opens the other language
+  at the section being read. English stays the default: no automatic redirect.
+- `hreflang` links between the two pages; absolute `og:image` for link previews.
+- Style and script moved to `assets/site.css` and `assets/site.js`, shared by both pages.
+- Phones: the timing table and the four-card grids no longer overflow the screen.
+- Texts reworked on both pages after a full review:
+  - new hero text (nobody can read or watch everything), written for the person who installs
+    Mosaic; family and friends come later, as a bonus;
+  - figures from six months of production: 900+ newsletters, 52,000+ items scored, 224 sources,
+    315 hours of AI computing;
+  - the cloud trade-off is stated plainly: the provider receives the items and the description;
+  - any newsletter language; no time limit implied on the de-duplication;
+  - timing table normalised to 100 items, with a note that other hardware can be faster or
+    slower; 15 to 40 minutes per extra reader;
+  - cloud cost simplified to one current model: less than half a cent per newsletter
+    (in euros on the French page);
+  - install block shows the server's IP address or `localhost`; "Automated install" card
+    explains who it is for;
+  - "Contribute" keeps only the link to the roadmap (the four cards suggested unbuilt features).
+- New FAQ of 11 questions (cost, hardware, GPU, Apple Silicon Mac, VPS, data, sources,
+  AI mistakes…), in collapsible blocks without script; "FAQ" and "Contribute" added to the menu.
+
 ## [1.0.0] - 2026-12-18 — first version
 
 - Single page presenting Mosaic: the personal news watch, local or cloud AI, multi-reader use,

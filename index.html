@@ -1,195 +1,36 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.0.0: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.1.0: see CHANGELOG.md of the gh-pages branch -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mosaic — your personal AI watch, delivered every morning</title>
-<meta name="description" content="Mosaic builds a personal newsletter for each reader, every day: RSS and YouTube feeds scored by an LLM against the reader's profile, summarised and e-mailed. Runs locally on a CPU with Ollama, or in the cloud through OpenRouter. Open source, MIT.">
+<meta name="description" content="Mosaic builds your personal newsletter every day, ad-free: RSS feeds and YouTube channels scored by an AI against your interests, summarised and e-mailed. Runs locally on a plain CPU with Ollama, or in the cloud through OpenRouter. Open source, MIT.">
 <meta property="og:title" content="Mosaic — your personal AI watch, delivered every morning">
-<meta property="og:description" content="A personal AI newsletter for each reader. Local on a CPU, or in the cloud for a few cents. Open source.">
-<meta property="og:image" content="assets/screens/en-newsletter.png">
-<style>
-  :root{
-    --bg:#0c0c14; --panel:#151522; --panel2:#1c1c2e; --line:#2a2a42;
-    --text:#e8e8f2; --muted:#a0a0b8; --faint:#6e6e88;
-    --blue:#60a5fa; --violet:#8b5cf6; --teal:#14b8a6; --amber:#fbbf24; --green:#34d399;
-    --radius:14px; --max:1120px;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-  a{color:var(--blue);text-decoration:none} a:hover{text-decoration:underline}
-  img{max-width:100%;display:block}
-  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
-  .wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
-  section{padding:88px 0;border-top:1px solid var(--line)}
-  .eyebrow{color:var(--violet);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.8rem;margin:0 0 10px}
-  h1,h2,h3{line-height:1.2;margin:0 0 16px;text-wrap:balance}
-  p,li,figcaption,blockquote{text-wrap:pretty}
-  h2{font-size:clamp(1.7rem,3.2vw,2.4rem)}
-  h3{font-size:1.15rem}
-  .lead{color:var(--muted);font-size:1.12rem;max-width:760px;margin:0 0 40px}
-  .grid{display:grid;gap:20px}
-  .g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
-  .card p{color:var(--muted);margin:0}
-  .card h3{margin-bottom:8px}
-  .icon{font-size:1.6rem;margin-bottom:10px;display:block}
-  .pill{display:inline-block;border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:999px;padding:4px 12px;font-size:.82rem;margin:0 6px 8px 0}
-  .btn{display:inline-block;padding:13px 22px;border-radius:10px;font-weight:650;border:1px solid transparent}
-  .btn:hover{text-decoration:none;filter:brightness(1.1)}
-  .btn-primary{background:linear-gradient(135deg,var(--violet),#6366f1);color:#fff}
-  .btn-ghost{border-color:var(--line);color:var(--text);background:var(--panel)}
-  .note{color:var(--faint);font-size:.85rem}
-
-  /* nav */
-  nav{position:sticky;top:0;z-index:10;background:rgba(12,12,20,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
-  .logo{font-weight:800;font-size:1.2rem;color:var(--text)}
-  .logo span{background:linear-gradient(135deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
-  nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:.93rem}
-  nav ul a{color:var(--muted)} nav ul a:hover{color:var(--text);text-decoration:none}
-
-  /* hero */
-  .hero{padding:80px 0 72px;border:0;background:radial-gradient(1000px 500px at 80% 0%,rgba(20,184,166,.16),transparent 60%),radial-gradient(800px 500px at 0% 20%,rgba(139,92,246,.18),transparent 60%)}
-  .hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center}
-  .hero h1{font-size:clamp(2.2rem,4.8vw,3.5rem);letter-spacing:-.02em}
-  .hero h1 em{font-style:normal;background:linear-gradient(135deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero p.sub{color:var(--muted);font-size:1.18rem;margin:0 0 28px}
-  .hero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
-  .mail{border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.55);background:#10101a}
-  .mail .bar{display:flex;gap:7px;padding:11px 14px;background:#1a1a28;border-bottom:1px solid var(--line)}
-  .mail .bar i{width:11px;height:11px;border-radius:50%;background:#3a3a52;display:block}
-  .mail .viewport{height:520px;overflow:hidden}
-
-  /* proof strip */
-  .strip{padding:28px 0;border-top:1px solid var(--line)}
-  .strip .grid{text-align:center}
-  .stat b{display:block;font-size:1.7rem;background:linear-gradient(135deg,var(--blue),var(--teal));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .stat span{color:var(--muted);font-size:.9rem;text-wrap:balance;display:block}
-  .stat a{display:block;color:inherit} .stat a:hover{text-decoration:none} .stat a:hover span{color:var(--text)}
-
-  /* personalisation */
-  .steps{counter-reset:s;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-bottom:44px}
-  .steps .card{position:relative;padding-top:30px}
-  .steps .card::before{counter-increment:s;content:counter(s);position:absolute;top:-14px;left:24px;width:28px;height:28px;border-radius:50%;background:var(--violet);color:#fff;font-weight:700;display:grid;place-items:center;font-size:.9rem}
-  .reader{display:flex;flex-direction:column;gap:14px}
-  .reader .who{display:flex;align-items:center;gap:12px}
-  .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800}
-  .reader blockquote{margin:0;padding:14px 16px;background:var(--panel2);border-left:3px solid var(--violet);border-radius:8px;color:var(--text);font-size:.95rem}
-  .reader .shot{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);height:360px;background:#0f0f1a;cursor:zoom-in}
-
-  /* sovereignty */
-  .split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-  .side{border-radius:var(--radius);padding:28px;border:1px solid var(--line)}
-  .side.local{background:linear-gradient(160deg,rgba(20,184,166,.14),var(--panel) 55%)}
-  .side.cloud{background:linear-gradient(160deg,rgba(96,165,250,.14),var(--panel) 55%)}
-  .side ul{margin:14px 0 0;padding-left:20px;color:var(--muted)}
-  .side li{margin-bottom:6px}
-  .callout{margin-top:20px;padding:18px 22px;border-radius:12px;background:var(--panel2);border:1px dashed var(--line);color:var(--muted)}
-
-  /* pipeline */
-  .pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:8px 0 28px}
-  .pipe .card{text-align:center;padding:20px 14px}
-  .pipe .card b{display:block;margin-bottom:4px}
-  .pipe .card small{color:var(--muted);font-size:.85rem;line-height:1.4;display:block}
-  .pipe .llm{border-color:rgba(139,92,246,.6)}
-  .pipe .code{border-color:rgba(20,184,166,.6)}
-  .quote{font-size:1.35rem;font-weight:650;text-align:center;margin:10px 0 0}
-  .quote span{color:var(--violet)}
-
-  /* gallery */
-  .tabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:22px}
-  .tabs button{background:var(--panel);color:var(--muted);border:0;padding:9px 18px;font:inherit;font-size:.92rem;cursor:pointer}
-  .tabs button.on{background:var(--violet);color:#fff}
-  .gallery figure{margin:0}
-  .gallery .frame{border-radius:12px;overflow:hidden;border:1px solid var(--line);height:300px;background:#f8f9fa;cursor:zoom-in}
-  .gallery .frame.dark{background:#0f0f1a}
-  .gallery .frame img,.reader .shot img{width:100%;height:auto}
-  .gallery a:hover{text-decoration:none}
-  .gallery figcaption{color:var(--muted);font-size:.9rem;margin-top:10px;text-align:center}
-  [data-lang] {display:none} [data-lang].show{display:grid}
-
-  /* performance */
-  .hw{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}
-  table{width:100%;border-collapse:collapse;font-size:.96rem}
-  th,td{padding:13px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-  th{color:var(--muted);font-weight:600;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em}
-  td.num{font-variant-numeric:tabular-nums}
-  td b{font-size:1.1rem}
-  .tablecard{padding:6px 10px}
-  .bars{display:grid;gap:14px;margin:30px 0 8px}
-  .bar-row{display:grid;grid-template-columns:190px 1fr 70px;gap:14px;align-items:center;font-size:.92rem}
-  .track{height:14px;background:var(--panel2);border-radius:99px;overflow:hidden}
-  .fill{height:100%;border-radius:99px}
-  .fill.a{background:linear-gradient(90deg,#7c3aed,#a78bfa)}
-  .fill.b{background:linear-gradient(90deg,#0d9488,#5eead4)}
-  .rules{margin-top:30px}
-  .rules li{margin-bottom:10px;color:var(--muted)} .rules b{color:var(--text)}
-
-  /* cost */
-  .price b.big{font-size:2.3rem;display:block;margin:6px 0 2px}
-  .price .model{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;color:var(--muted)}
-
-  /* install */
-  .wizard{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:10px 0 30px}
-  .wizard .card{padding:20px}
-  .wizard .n{color:var(--violet);font-weight:800;font-size:.85rem;letter-spacing:.06em}
-  .wizard p{font-size:.93rem}
-  pre{background:#08080e;border:1px solid var(--line);border-radius:12px;padding:20px 22px;overflow-x:auto;margin:0;color:#d6d6e6;line-height:1.7}
-  pre .c{color:var(--faint)}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-  .chips span{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:.9rem}
-
-  /* features */
-  .feat .card{padding:20px}
-  .feat h3{font-size:1.02rem}
-  .feat p{font-size:.93rem}
-
-  /* footer */
-  footer{border-top:1px solid var(--line);padding:44px 0;color:var(--muted);font-size:.93rem}
-  footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
-  footer b{color:var(--text)}
-
-  /* lightbox */
-  .lb{position:fixed;inset:0;z-index:100;background:rgba(5,5,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:56px 70px 20px}
-  .lb.open{display:flex}
-  .lb img{max-width:100%;max-height:calc(100vh - 140px);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.6);object-fit:contain}
-  .lb .cap{color:var(--muted);margin-top:14px;font-size:.95rem;text-align:center}
-  .lb .cap b{color:var(--text);margin-right:10px;font-variant-numeric:tabular-nums}
-  .lb button{position:absolute;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:50%;width:48px;height:48px;font-size:1.5rem;line-height:1;cursor:pointer}
-  .lb button:hover{background:rgba(139,92,246,.5)}
-  .lb .x{top:14px;right:16px;font-size:1.2rem}
-  .lb .prev{left:14px;top:50%;transform:translateY(-50%)}
-  .lb .next{right:14px;top:50%;transform:translateY(-50%)}
-  body.lb-on{overflow:hidden}
-
-  @media (max-width:900px){
-    .lb{padding:56px 10px 20px} .lb .prev,.lb .next{top:auto;bottom:14px;transform:none}
-    .hero .wrap,.split,.g2{grid-template-columns:1fr}
-    .g3,.steps,.wizard{grid-template-columns:1fr}
-    .g4{grid-template-columns:repeat(2,1fr)}
-    .pipe{grid-template-columns:1fr}
-    nav ul{display:none}
-    .mail .viewport{height:420px}
-    .bar-row{grid-template-columns:1fr 60px} .bar-row .lbl{grid-column:1/-1}
-    section{padding:64px 0}
-  }
-</style>
+<meta property="og:description" content="Your personal AI newsletter, ad-free. Local on a CPU, or in the cloud for a few cents. Open source.">
+<meta property="og:image" content="https://apetitjean.github.io/mosaic-digest/assets/screens/en-newsletter.png">
+<link rel="alternate" hreflang="en" href="https://apetitjean.github.io/mosaic-digest/">
+<link rel="alternate" hreflang="fr" href="https://apetitjean.github.io/mosaic-digest/fr/">
+<link rel="alternate" hreflang="x-default" href="https://apetitjean.github.io/mosaic-digest/">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
 
 <nav>
   <div class="wrap">
     <a class="logo" href="#top">📰 <span>Mosaic</span></a>
+    <div class="navr">
     <ul>
       <li><a href="#watch">Personal watch</a></li>
       <li><a href="#sovereign">Local or cloud</a></li>
       <li><a href="#performance">Performance</a></li>
       <li><a href="#install">Install</a></li>
+      <li><a href="#faq">FAQ</a></li>
+      <li><a href="#contribute">Contribute</a></li>
       <li><a href="https://github.com/apetitjean/mosaic-digest">GitHub ↗</a></li>
     </ul>
+    <div class="lang"><span aria-current="true">EN</span>·<a href="fr/" hreflang="fr" lang="fr" title="Version française">FR</a></div>
+    </div>
   </div>
 </nav>
 
@@ -199,7 +40,7 @@
     <div>
       <p class="eyebrow">Open source · MIT · Self-hosted</p>
       <h1>Your personal <em>AI watch</em>, delivered every morning.</h1>
-      <p class="sub">Mosaic reads your RSS and YouTube feeds, has an AI score every item against what <b>you</b> care about, summarises the best ones and e-mails you a newsletter written for you. On your own server, even without a GPU, or in the cloud for a few cents.</p>
+      <p class="sub"><b>Nobody can read or watch everything. Mosaic can.</b> Every night, it goes through your news sites, your favourite blogs and your YouTube channels, and delivers when you wake up only what is worth your time: enough to stay ahead, without spending your evenings on it. Ad-free, at home.</p>
       <div class="ctas">
         <a class="btn btn-primary" href="#install">Get started</a>
         <a class="btn btn-ghost" href="https://github.com/apetitjean/mosaic-digest">★ View on GitHub</a>
@@ -215,8 +56,8 @@
 
 <div class="strip">
   <div class="wrap grid g4">
-    <div class="stat"><b>Since April 2026</b><span>in daily use before its release</span></div>
-    <div class="stat"><b>Every new item</b><span>scored against each reader's profile</span></div>
+    <div class="stat"><b>900+</b><span>newsletters sent in six months</span></div>
+    <div class="stat"><b>52,000+</b><span>articles and videos read and scored by the AI over the same period</span></div>
     <div class="stat"><a href="#performance"><b>~20–30 min</b><span>per newsletter on a home CPU, no&nbsp;GPU</span></a></div>
     <div class="stat"><a href="#cost"><b>~15 s</b><span>with a cloud model</span></a></div>
   </div>
@@ -226,15 +67,16 @@
 <section id="watch">
   <div class="wrap">
     <p class="eyebrow">Its main strength</p>
-    <h2>A news watch that knows its reader</h2>
-    <p class="lead">Feed readers show you everything. Mosaic shows you what matters to <i>you</i>. Describe the reader in plain words, and an AI reads every new article and video for them, keeps the best and tells them why each one is worth their time.</p>
+    <h2>A news watch that knows you</h2>
+    <p class="lead">Your RSS feeds and YouTube channels show you everything, unsorted. Mosaic shows you only what matters to <i>you</i>. Describe yourself in your own words: an AI reads every new article and video for you, keeps the best and tells you why each one is worth your time. <b>No ads, no algorithm deciding for you</b>, and if Mosaic runs at home, <b>nobody else knows what you are interested in</b>.</p>
 
     <div class="steps">
-      <div class="card"><h3>Describe the reader</h3><p>A few lines, in any language: job, topics followed closely, topics to leave out, in-depth or short news. Examples are there to start from.</p></div>
-      <div class="card"><h3>The AI scores everything</h3><p>Every new article and video since the reader's last newsletter gets a score from 1 to 10 against that description. Below the reader's threshold, it is left out.</p></div>
-      <div class="card"><h3>A newsletter written for them</h3><p>The best items are summarised for that reader, by name, with a "Highlights" block on top and their own categories, language and delivery time.</p></div>
+      <div class="card"><h3>Describe yourself</h3><p>A few lines, in any language: your job, the topics you follow closely, the ones you want to avoid, in-depth pieces or short news. Examples help you start.</p></div>
+      <div class="card"><h3>The AI scores everything</h3><p>Since your last newsletter, every new article and video gets a score from 1 to 10 against your description. Below your threshold, it is left out.</p></div>
+      <div class="card"><h3>A newsletter written for you</h3><p>The best-scored articles and videos are summarised for you, with a "Highlights" block on top, your categories, your language and your delivery time.</p></div>
     </div>
 
+    <h3 class="sub3">Two profiles, two newsletters with nothing in common</h3>
     <div class="grid g2">
       <div class="card reader">
         <div class="who"><div class="avatar" style="background:#1e3a5f;color:var(--blue)">A</div><div><b>Alex</b> · London · English<br><span class="note">AI & agents, open source, science, space</span></div></div>
@@ -247,7 +89,8 @@
         <a class="shot zoom" data-group="readers" href="assets/screens/fr-newsletter.png" data-caption="Léa's newsletter, in French"><img src="assets/screens/fr-newsletter.png" alt="Léa's newsletter in French"></a>
       </div>
     </div>
-    <p class="note" style="margin-top:12px">Demo readers; newsletters generated with gemma4 on a small home server, CPU only.</p>
+    <p class="note" style="margin-top:12px">Demo profiles; newsletters generated with gemma4 on a small home server, CPU only.</p>
+    <div class="callout">📊 <b style="color:var(--text)">In production</b>: 224 sources followed (120 RSS feeds, 104 YouTube channels) in 17 categories. Of 38,000 articles scored in six months, nearly 2 in 3 were left out.</div>
   </div>
 </section>
 
@@ -275,11 +118,11 @@
         <ul>
           <li><b>OpenRouter</b>: hundreds of models with a single key</li>
           <li>Any <b>OpenAI-compatible API</b>: OpenAI, Mistral, Groq…</li>
-          <li>Only titles, excerpts and the reader's profile are sent</li>
         </ul>
+        <p class="note tradeoff">⚠️ <b>The trade-off</b>: the provider receives the items to score and your description, so your interests. If privacy matters to you, stay local.</p>
       </div>
     </div>
-    <div class="callout">🔀 <b style="color:var(--text)">Mix and compare.</b> Choose the provider for each step (scoring, summaries), and override it for one reader, either <i>instead of</i> the global models or <i>in addition</i>: that reader then gets two newsletters, to compare a local model with a cloud one on the same articles.</div>
+    <div class="callout">🔀 <b style="color:var(--text)">Mix and compare.</b> Choose the provider for each step (scoring, summaries). Torn between local and cloud? Get both newsletters, made from the same articles, and compare for yourself.</div>
   </div>
 </section>
 
@@ -290,10 +133,10 @@
     <h2>One install for the whole family</h2>
     <p class="lead">Mosaic was designed for several readers from the start. Set it up once, then add your partner, your parents, your friends: each one gets a newsletter of their own. They don't need an account or any setting: you describe them, Mosaic does the rest.</p>
     <div class="grid g4">
-      <div class="card"><span class="icon">👤</span><h3>A profile each</h3><p>Their description, categories, number of articles and videos, score threshold.</p></div>
-      <div class="card"><span class="icon">🌍</span><h3>Their language</h3><p>English and French built in; German, Spanish, Italian… are written by the AI.</p></div>
+      <div class="card"><span class="icon">👤</span><h3>A profile each</h3><p>Their description, categories, number of articles and videos, score threshold, and even their own AI model, local or cloud.</p></div>
+      <div class="card"><span class="icon">🌍</span><h3>Their language</h3><p>The newsletter can be written in any language: English, French, German, Spanish, Italian…</p></div>
       <div class="card"><span class="icon">⏰</span><h3>Their time</h3><p>Daily with a Sunday digest, or weekly on the day they choose. Generation starts ahead so it lands on time.</p></div>
-      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Articles already sent are not sent again for 7 days, per reader.</p></div>
+      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Mosaic remembers what it already sent them: never the same article or video twice.</p></div>
     </div>
   </div>
 </section>
@@ -339,7 +182,7 @@
   <div class="wrap">
     <p class="eyebrow">What to expect</p>
     <h2>Real timings, on a CPU, no GPU</h2>
-    <p class="lead">Local AI on a CPU takes minutes, not seconds, and that is fine for a newsletter prepared overnight. Here are the measured figures of 116 real newsletters over 30 days, on a modest home server.</p>
+    <p class="lead">Local AI on a CPU takes minutes, not seconds, and that is fine for a newsletter prepared overnight. Here are the measurements of 116 real newsletters over 30 days, on the modest home server described below: <b>on another machine, these times can be much shorter or much longer</b>. In six months, Mosaic has run <b>315 hours of AI computing</b>, on a CPU, with no GPU.</p>
     <div class="hw">
       <span class="pill">🖥️ Intel Core i5-10505 (6 cores / 12 threads, 2020 desktop CPU)</span>
       <span class="pill">🦙 Ollama container: 8 vCPU · peak memory under 10 GB</span>
@@ -351,25 +194,25 @@
       <table>
         <thead><tr><th></th><th>Default mode<br><span style="text-transform:none;font-weight:400">model reasoning on</span></th><th>Fast mode<br><span style="text-transform:none;font-weight:400">reasoning off</span></th></tr></thead>
         <tbody>
-          <tr><td>Items scored (articles + videos)</td><td class="num">~83</td><td class="num">~120</td></tr>
-          <tr><td>Scoring</td><td class="num">~22 min <span class="note">(≈ 16 s per item)</span></td><td class="num">~11 min <span class="note">(≈ 6 s per item)</span></td></tr>
-          <tr><td>Summaries (~30–37 kept)</td><td class="num">~11 min <span class="note">(≈ 22 s each)</span></td><td class="num">~8 min <span class="note">(≈ 12 s each)</span></td></tr>
-          <tr><td><b>Total per newsletter</b></td><td class="num"><b>~32 min</b> <span class="note">usually 23–60</span></td><td class="num"><b>~19 min</b> <span class="note">usually 14–25</span></td></tr>
+          <tr><td>Items scored (articles + videos)</td><td class="num">100</td><td class="num">100</td></tr>
+          <tr><td>Scoring</td><td class="num">~27 min <span class="note">(≈ 16 s per item)</span></td><td class="num">~10 min <span class="note">(≈ 6 s per item)</span></td></tr>
+          <tr><td>Summaries (~33 kept)</td><td class="num">~12 min <span class="note">(≈ 22 s each)</span></td><td class="num">~7 min <span class="note">(≈ 12 s each)</span></td></tr>
+          <tr><td><b>Total per newsletter</b></td><td class="num"><b>~39 min</b></td><td class="num"><b>~16 min</b></td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="bars" aria-hidden="true">
-      <div class="bar-row"><span class="lbl">Default · 83 items</span><div class="track"><div class="fill a" style="width:53%"></div></div><span>32 min</span></div>
-      <div class="bar-row"><span class="lbl">Fast · 120 items</span><div class="track"><div class="fill b" style="width:32%"></div></div><span>19 min</span></div>
+      <div class="bar-row"><span class="lbl">Default · 100 items</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>39 min</span></div>
+      <div class="bar-row"><span class="lbl">Fast · 100 items</span><div class="track"><div class="fill b" style="width:27%"></div></div><span>16 min</span></div>
     </div>
-    <p class="note">Medians from 17 Nov to 17 Dec 2026; "usually" = 80 % of the runs. Collecting the feeds takes under a minute. A server busy with other work can make a run much longer.</p>
+    <p class="note">Computed for 100 items from the per-item times measured on 116 newsletters (17 November – 17 December 2026); on the real newsletters of 90 to 110 items: 35 min in default mode, 18 min in fast mode. Collecting the feeds takes under a minute, and a server busy with other work can make a run longer. The six-month totals cover 23 June to 19 December 2026.</p>
 
     <ul class="rules">
       <li><b>More items, more time.</b> Every article and video is read and scored by the model: the time grows with the number of feeds, categories and videos of the reader. In fast mode, count about one minute of scoring per 10 items.</li>
       <li><b>Fast mode roughly halves the time</b>: one switch turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %). It is off by default because, without reasoning, some models make less accurate choices. With gemma4, it runs every day without trouble: try it with yours.</li>
       <li><b>16 GB of RAM is comfortable.</b> The models use about 6 GB while scoring and 3 GB while summarising, with a short peak under 10 GB when Ollama switches models. The CPU runs at full load for the whole generation: more cores, shorter runs.</li>
-      <li><b>One newsletter at a time.</b> Generations queue up, so each extra reader adds 15 to 60 minutes of night work. Mosaic starts each one ahead of the reader's delivery time.</li>
+      <li><b>One newsletter at a time.</b> Generations queue up, so each extra reader adds 15 to 40 minutes of night work, depending on the mode and the number of articles and videos. Mosaic starts each one ahead of the reader's delivery time.</li>
       <li><b>In the cloud</b>, the same newsletter takes 10 to 25 seconds.</li>
     </ul>
   </div>
@@ -379,14 +222,13 @@
 <section id="cost">
   <div class="wrap">
     <p class="eyebrow">Cloud cost</p>
-    <h2>A newsletter for a few cents, or less</h2>
-    <p class="lead">No server able to run a model? Connect Mosaic to OpenRouter. With a small, fast model, a full daily newsletter costs a few cents.</p>
-    <div class="grid g3">
-      <div class="card price"><span class="model">anthropic/claude-haiku-4.5</span><b class="big">2–5 ¢</b><p>per newsletter, from 35 to 120 items. Used daily in September 2026: 10–25 s per newsletter.</p></div>
-      <div class="card price"><span class="model">anthropic/claude-haiku-5.5</span><b class="big">&lt; 0.5 ¢</b><p>per newsletter: ten times cheaper. About 15 ¢ per reader per month.</p></div>
-      <div class="card price"><span class="model">local Ollama</span><b class="big">0 ¢</b><p>only the electricity of a machine you probably already run.</p></div>
+    <h2>Less than a cent per newsletter</h2>
+    <p class="lead">No machine powerful enough? Connect Mosaic to OpenRouter, a service that gives access to hundreds of AI models with a single account. With a small, fast model, your newsletter is ready in about fifteen seconds, for less than a cent.</p>
+    <div class="grid g2">
+      <div class="card price"><span class="model">☁️ In the cloud · anthropic/claude-haiku-5.5</span><b class="big">&lt; $0.005</b><p>per newsletter: less than half a cent.</p></div>
+      <div class="card price"><span class="model">🏠 Local · Ollama</span><b class="big">$0</b><p>per newsletter: only the electricity of a machine you probably already run.</p></div>
     </div>
-    <p class="note" style="margin-top:14px">Estimates from the size of Mosaic's prompts and OpenRouter's public prices (December 2026). Your cost depends on the number of feeds and of readers.</p>
+    <p class="note" style="margin-top:14px">Estimate from the size of Mosaic's prompts and OpenRouter's public prices (December 2026). The cost grows with the number of sources followed and of readers. Timing measured in September 2026 with the previous version of Haiku.</p>
   </div>
 </section>
 
@@ -398,7 +240,9 @@
     <p class="lead">Two commands, then a setup wizard in your browser takes you from an empty server to the first newsletter. Every step has a test button, and every answer can be changed later.</p>
 <pre><span class="c"># on any machine with Docker (Linux, or Docker Desktop on macOS / Windows)</span>
 git clone https://github.com/apetitjean/mosaic-digest.git mosaic && cd mosaic
-docker compose up -d        <span class="c"># then open http://&lt;server&gt;:8080</span></pre>
+docker compose up -d
+<span class="c"># then open http://&lt;your server's IP address&gt;:8080</span>
+<span class="c"># (or http://localhost:8080 if Docker runs on this computer)</span></pre>
 
     <div class="wizard" style="margin-top:30px">
       <div class="card"><span class="n">STEP 1</span><h3>Languages & time zone</h3><p>Interface language, default newsletter language, time zone picked by continent.</p></div>
@@ -416,8 +260,8 @@ docker compose up -d        <span class="c"># then open http://&lt;server&gt;:80
         <div class="chips"><span>Gmail</span><span>Brevo</span><span>Amazon SES</span><span>SendGrid</span><span>Mailgun</span><span>Postmark</span><span>Mailjet</span><span>Your own server</span></div>
       </div>
       <div class="card">
-        <h3>⚙️ Or fully unattended</h3>
-        <p>Put the account and the settings in <code>.env</code> (or a Docker secret) and Mosaic starts ready, with no click. Ideal for scripted deployments.</p>
+        <h3>⚙️ Automated install</h3>
+        <p>Deploying Mosaic with a script (Ansible, CI…), on several machines, or reinstalling it often? Put the administrator account and the settings (AI engine, e-mail…) in the <code>.env</code> file beforehand: on first start, Mosaic is already set up and skips the wizard. The password can also come from a Docker secret.</p>
       </div>
     </div>
   </div>
@@ -453,18 +297,66 @@ docker compose up -d        <span class="c"># then open http://&lt;server&gt;:80
   </div>
 </section>
 
-<!-- 11. CONTRIBUTE -->
+<!-- 11. FAQ -->
+<section id="faq">
+  <div class="wrap">
+    <p class="eyebrow">FAQ</p>
+    <h2>You may be wondering…</h2>
+    <div class="faq">
+      <details>
+        <summary>How much does it cost?</summary>
+        <p>Mosaic is free and open source (MIT licence). Run locally, it only costs the electricity of the machine. In the cloud, count less than half a cent per newsletter with a small, fast model.</p>
+      </details>
+      <details>
+        <summary>What hardware do I need at a minimum?</summary>
+        <p>A machine that runs Docker, with a desktop CPU from the last few years and 16 GB of memory to be comfortable: the recommended models use about 6 GB while scoring and 3 GB while summarising, with a short peak under 10 GB. Allow a few gigabytes of disk for the models too. The more cores the CPU has, the shorter the runs.</p>
+      </details>
+      <details>
+        <summary>Do I need a GPU?</summary>
+        <p>No. Mosaic was designed to run on a plain CPU: in production, every newsletter is generated overnight on a 2020 desktop CPU, with no GPU, in 15 to 40 minutes each. If you have no suitable machine, a cloud model does the same job in about fifteen seconds.</p>
+      </details>
+      <details>
+        <summary>I have a GPU: can Mosaic use it to go faster?</summary>
+        <p>Yes. Mosaic does not run the models itself, Ollama does: installed on a machine with a supported GPU (NVIDIA, AMD), it uses it automatically, and runs are much faster. Count at least 8 GB of GPU memory for the recommended models: with less, Ollama splits the model between the GPU and the CPU, which works but greatly reduces the gain. The Ollama container bundled with Mosaic runs on the CPU: to use your GPU, install Ollama directly on the machine, or enable the GPU in Docker by following Ollama's documentation, then enter its address in Mosaic. The timings on this page were measured without a GPU.</p>
+      </details>
+      <details>
+        <summary>Does my data leave my network?</summary>
+        <p>Run locally, your interests and your newsletters stay at home. Mosaic only goes out to read your feeds, get the day's weather (Open-Meteo) and send the e-mail through the mail server you chose. With a cloud model, the provider also receives the items to score and the reader's description.</p>
+      </details>
+      <details>
+        <summary>Which sources can I follow?</summary>
+        <p>Any site that publishes an RSS or Atom feed (most news sites and blogs), and YouTube channels, added from their address or imported in one go from your Google subscriptions. Mosaic offers about a hundred checked sources to start with, sorted by topic. A site without a feed cannot be followed for now.</p>
+      </details>
+      <details>
+        <summary>Can the AI get it wrong?</summary>
+        <p>Yes, like any AI, especially a small model. You stay in control: the score threshold is set per reader, the description can be refined in a few words, and the report of each run shows the score given to every article, kept or not. After a few days of use, the selection quickly matches your tastes.</p>
+      </details>
+      <details>
+        <summary>Can I install it on my computer rather than on a server?</summary>
+        <p>Yes, with Docker Desktop on macOS or Windows. But the computer must be on at generation time, and it will run at full load for 15 to 40 minutes per newsletter. For daily use, a machine that stays on (a small server, an old PC, a powerful enough NAS) is more convenient.</p>
+      </details>
+      <details>
+        <summary>Does Mosaic run on an Apple Silicon Mac? How much memory does it need?</summary>
+        <p>Yes. Install Mosaic with Docker Desktop, and the Ollama app directly on the Mac: it uses the Mac's GPU, which Docker cannot reach, and Mosaic finds it with no special setting. On these Macs, memory is shared between the CPU and the GPU: the recommended models use about 6 GB of it, on top of macOS and Docker. 16 GB is fine; 8 GB is too tight. As with any computer, the Mac must be on at generation time.</p>
+      </details>
+      <details>
+        <summary>Can I install Mosaic on a VPS (a rented cloud server)?</summary>
+        <p>Yes: Mosaic installs on any Linux server with Docker. With a cloud model (OpenRouter…), a small VPS is enough, since the AI work happens elsewhere. With local models, you need a VPS as strong as a machine at home: 16 GB of memory and several cores, which costs much more. Either way, do not leave the interface open on the Internet: reach it through a VPN or an SSH tunnel, or behind a proxy with HTTPS. And keep in mind that your data then lives with your hosting provider, not at home.</p>
+      </details>
+      <details>
+        <summary>Do my family and friends need to install anything or create an account?</summary>
+        <p>No. You add them in the interface by describing their interests, and they get their newsletter by e-mail. They have no software to install, no account to create and no setting to change: you edit their profile if needed.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- 12. CONTRIBUTE -->
 <section id="contribute">
   <div class="wrap">
     <p class="eyebrow">Contribute</p>
     <h2>Pull requests welcome</h2>
-    <p class="lead">Mosaic is young and its roadmap is public. Code contributions are the most useful: pick an item, open an issue to discuss it, then send a pull request.</p>
-    <div class="grid g4">
-      <div class="card"><h3>👍 Per-article feedback</h3><p>So the selection learns from each reader.</p></div>
-      <div class="card"><h3>🚨 Failure alerts</h3><p>An e-mail to the administrator when a generation fails.</p></div>
-      <div class="card"><h3>📊 Run statistics</h3><p>Durations and counts per reader on the dashboard.</p></div>
-      <div class="card"><h3>🔗 One-click unsubscribe</h3><p>A signed link in the footer of each newsletter.</p></div>
-    </div>
+    <p class="lead">Mosaic is young and its roadmap is public. Code contributions are the most useful: pick an item from the roadmap, open an issue to discuss it, then send a pull request.</p>
     <p style="margin-top:24px"><a class="btn btn-ghost" href="https://github.com/apetitjean/mosaic-digest/blob/main/ROADMAP.md">Read the roadmap →</a></p>
   </div>
 </section>
@@ -484,51 +376,6 @@ docker compose up -d        <span class="c"># then open http://&lt;server&gt;:80
   <button class="next" type="button" aria-label="Next">›</button>
 </div>
 
-<script>
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      document.querySelectorAll('[data-lang]').forEach(function (g) { g.classList.toggle('show', g.dataset.lang === b.dataset.set); });
-    });
-  });
-
-  // Lightbox: close (✕, Esc, click outside), previous / next (buttons, arrow keys, swipe)
-  (function () {
-    var lb = document.getElementById('lb'), img = lb.querySelector('img'), cap = lb.querySelector('.cap');
-    var items = [], i = 0, x0 = null;
-    function show() {
-      var a = items[i];
-      img.src = a.href; img.alt = a.dataset.caption || '';
-      cap.innerHTML = (items.length > 1 ? '<b>' + (i + 1) + ' / ' + items.length + '</b>' : '') + (a.dataset.caption || '');
-      lb.querySelector('.prev').style.display = lb.querySelector('.next').style.display = items.length > 1 ? '' : 'none';
-    }
-    function open(a) {
-      items = Array.prototype.slice.call(document.querySelectorAll('a.zoom[data-group="' + a.dataset.group + '"]'));
-      i = items.indexOf(a); show();
-      lb.classList.add('open'); document.body.classList.add('lb-on');
-    }
-    function close() { lb.classList.remove('open'); document.body.classList.remove('lb-on'); img.removeAttribute('src'); }
-    function step(d) { i = (i + d + items.length) % items.length; show(); }
-    document.querySelectorAll('a.zoom').forEach(function (a) {
-      a.addEventListener('click', function (e) { e.preventDefault(); open(a); });
-    });
-    lb.querySelector('.x').addEventListener('click', close);
-    lb.querySelector('.prev').addEventListener('click', function (e) { e.stopPropagation(); step(-1); });
-    lb.querySelector('.next').addEventListener('click', function (e) { e.stopPropagation(); step(1); });
-    lb.addEventListener('click', function (e) { if (e.target === lb || e.target === cap) close(); });
-    document.addEventListener('keydown', function (e) {
-      if (!lb.classList.contains('open')) return;
-      if (e.key === 'Escape') close();
-      else if (e.key === 'ArrowLeft') step(-1);
-      else if (e.key === 'ArrowRight') step(1);
-    });
-    lb.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
-    lb.addEventListener('touchend', function (e) {
-      if (x0 === null) return;
-      var dx = e.changedTouches[0].clientX - x0; x0 = null;
-      if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
-    });
-  })();
-</script>
+<script src="assets/site.js"></script>
 </body>
 </html>
