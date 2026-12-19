@@ -5,7 +5,10 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ## [Unreleased]
 
 ### Documentation
-- `CONTRIBUTING.md`: how to report a bug or suggest a source, the pull request steps and the release process (the Git tag `vX.Y.Z` must match the version in every place listed in `CLAUDE.md` › *Versioning*). Each rule is written in one file only: `CONTRIBUTING.md` links to `CLAUDE.md` for the coding rules and checks and to `README.md` for the setup; `README.md`, `AGENTS.md` and `CLAUDE.md` link to it.
+- Documentation reorganised so that each fact is written in one file only:
+  - `AGENTS.md` is now the single technical reference for humans and every AI agent (rules, workflow, versioning, checks, implementation, critical invariants, pitfalls, file map); `CLAUDE.md` only imports it for Claude Code.
+  - `README.md` keeps the user documentation and the configuration reference; its `profile.json` table gains the fields that were only listed for agents (`feed_overrides`, `think_*`, `score_offset`, `weather_ephemeris`, `weather_nameday`, `weather_tides_offset_min`, `compare_variants`); the developer sections (checks, CI, key files) moved to `AGENTS.md`.
+  - New `CONTRIBUTING.md`: issues, pull requests and the release process (the Git tag `vX.Y.Z` must match the version in every place listed in `AGENTS.md` › *Versioning*).
 
 ## [1.0.0] - 2026-12-17 — first public release
 

@@ -237,7 +237,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `TRACKING_URL` | Cloudflare Worker URL of the tracking pixel | — |
 | `CF_ACCOUNT_ID` / `CF_API_TOKEN` / `CF_KV_NAMESPACE_ID` | Read access to the Worker's KV, for the Delivery tracking page | — |
 
-Scheduler: `MOSAIC_DIR` (default `/opt/mosaic`, cron file) and `MOSAIC_TIMEZONE`, read in `.env` at each pass.
+Scheduler: `MOSAIC_DIR` (default `/opt/mosaic`) and `MOSAIC_TIMEZONE`, read in `.env` at each pass.
 
 Docker only (`.env`): `UI_PORT` (default `8080`), `YT_CACHE_REFRESH_UTC` (default `11:00,20:30`). Every script writes its log to `MOSAIC_LOG_FILE` (default `/var/log/newsletter.log`; `/var/log/mosaic/newsletter.log` in the containers).
 
@@ -250,31 +250,38 @@ Each reader has a folder with:
 - `seen_articles.json` — URLs already sent (7-day de-duplication)
 - `reports/` — scoring report of each run
 
-Main fields:
+Fields (only `name` and `email` are required):
 
 | Field | Default | Description |
 |-------|---------|-------------|
 | `name` | — | First name shown in the newsletter; changed with **Rename** on the subscriber page, which also renames the folders `users/<folder>` and `archives/<folder>` (folder = name in lower case, accents removed) |
 | `email` | — | Recipient address |
 | `enabled` | `true` | On/off |
-| `language` | `DEFAULT_LANGUAGE` | Newsletter language (`en`, `fr`, `de`, `es`…) |
-| `categories` | `null` | Active categories (`null` = none) |
+| `language` | `DEFAULT_LANGUAGE` | Newsletter language (any culture code: `en`, `fr`, `de`, `es`…; `lang` is accepted too) |
+| `categories` | `null` | Active categories (`null` = none, not "all") |
 | `category_order` | `null` | Display order of the categories |
 | `max_per_cat` | `6` | Max articles per category |
 | `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos) |
 | `a_retenir_max` | `3` | Number of highlights (1-5) |
 | `delivery_time` | — | Delivery time `"HH:MM"` (local time) |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
-| `description` | `""` | Reader profile injected in the prompts (max 4000 characters) |
+| `feed_overrides` | `{}` | Per-feed overrides |
+| `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters |
 | `score_threshold` | `7` | Minimum score to keep an article |
 | `min_articles_kept` | `3` | Articles kept even below the threshold |
+| `think_scoring` / `think_resumes` | unset | `true`/`false`: the model's reasoning for scoring / for summaries and highlights (fast mode = `false`); wins over `OLLAMA_THINK_*` |
+| `score_offset` | unset | Integer added to the scores (kept within 1-10), e.g. `2` for a model without reasoning; wins over `SCORE_OFFSET` |
 | `weather_enabled` | `false` | Weather / ephemeris / tides block |
-| `weather_city` / `weather_country_code` | `""` / `FR` | Reference town (Open-Meteo geocoding) |
-| `weather_tides` / `weather_tides_city` | `false` / `""` | Tide times; empty city = nearest port |
+| `weather_city` / `weather_country_code` | `""` / `FR` | Reference town (Open-Meteo geocoding, in the newsletter language) |
+| `weather_ephemeris` | `true` | Sunrise/sunset, moon phase |
+| `weather_nameday` | `true` | Name day (French readers only) |
+| `weather_tides` / `weather_tides_city` | `false` / `""` | Tide times (French coast); empty city = `weather_city`. Ports missing from the API: `tides-local-ports.json` (reference port + offset) |
+| `weather_tides_offset_min` | automatic | Manual tide offset, in minutes |
 | `or_provider` | `openrouter` | Provider of the reader's own models: `openrouter` or `openai` |
 | `or_scoring_model` / `or_resumes_model` | `""` | The reader's own models (summaries: same as scoring when empty) |
 | `or_enabled` | `false` | Use the reader's own models |
 | `or_mode` | `replace` | `replace`: instead of the global models; `compare`: in addition (two newsletters) |
+| `compare_variants` | — | Advanced, by hand only: `[{name, scoring_provider, scoring_model, resumes_provider, resumes_model}]`, one newsletter per variant |
 
 ---
 
@@ -286,17 +293,9 @@ pwsh ./Invoke-NewsletterGeneration.ps1 -User alice -MockAI
 
 # Real generation, HTML written to /tmp/ (or MOSAIC_TEST_OUTPUT_DIR), nothing sent
 pwsh ./Invoke-NewsletterGeneration.ps1 -User alice -TestMode
-
-# Unit tests (no network, no LLM)
-pwsh tests/Test-Resumes.ps1; pwsh tests/Test-Tides.ps1; pwsh tests/Test-Youtube.ps1; pwsh tests/Test-ARetenir.ps1; pwsh tests/Test-LlmProviders.ps1; pwsh tests/Test-Scheduler.ps1
-
-# Web interface (needs pip install -r ui/requirements.txt): every page, then the setup wizard and the settings
-pwsh tests/Test-UiSmoke.ps1; pwsh tests/Test-Setup.ps1
 ```
 
-With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose run --rm worker pwsh Invoke-NewsletterGeneration.ps1 -User alice -MockAI`).
-
-Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax and tests, Python syntax, the interface smoke test, the Docker builds and a secret scan (gitleaks).
+With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose run --rm worker pwsh Invoke-NewsletterGeneration.ps1 -User alice -MockAI`). The unit tests and the continuous integration are described in [`AGENTS.md`](AGENTS.md) (*Checks before committing*).
 
 ---
 
@@ -320,35 +319,16 @@ A list of categories, each with a name, an emoji, an optional `color` (hex, used
 
 ---
 
-## Development
+## Logs
 
-- Versions: `$ScriptVersion` in `Invoke-NewsletterGeneration.ps1` and `Invoke-DigestGeneration.ps1`, `APP_VERSION` in `ui/config.py`; history in `CHANGELOG.md`.
-- PowerShell syntax check: `pwsh tools/ast_check.ps1 -FilePath <file>`
-- Python syntax check: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`
-- Any change under `ui/` or `docker/` needs a rebuild: `docker compose up -d --build`.
-- Logs: `docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page.
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) to contribute (pull request checklist, release process), and [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md) for the architecture, the invariants and the conventions.
+`docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page.
 
 ---
 
-## Key files
+## Contributing
 
-| File | Role |
-|------|------|
-| `Invoke-NewsletterGeneration.ps1` | Main pipeline |
-| `Invoke-DigestGeneration.ps1` | Sunday weekly digest |
-| `Mosaic-I18n.ps1` | Newsletter strings, language names, prompt lookup, category colours |
-| `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp) |
-| `Youtube-Feeds.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
-| `i18n/newsletter.<lang>.json` | Newsletter texts |
-| `prompts/<lang>/*.txt` | Prompt templates |
-| `ui/main.py`, `ui/i18n.py`, `ui/locales/` | Web interface and its translations |
-| `feeds.example.json` | Template of `feeds.json` (not versioned) |
-| `.env.example` | Configuration template (copied to `.env` by the setup wizard) |
-| `docker-compose.yml`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama) |
-| `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
-| `tools/Invoke-Demo.ps1` | Demo newsletter without LLM or e-mail |
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): issues, pull requests, release process.
+- [`AGENTS.md`](AGENTS.md): the technical reference for changing the code (rules, implementation, invariants, file map), for humans and AI agents alike. `CLAUDE.md` only imports it for Claude Code.
 
 ---
 
