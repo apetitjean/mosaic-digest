@@ -1,6 +1,11 @@
 # Changelog
 
-All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
+All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
+
+## [Unreleased]
+
+### Contributing
+- Changes now pile up under *Unreleased* in this file, and the version is bumped only when releasing (`AGENTS.md` › *Versioning*, `CONTRIBUTING.md` › *Releasing*): one release with several features is one minor version, not one version per feature.
 
 ## [1.2.0] - 2026-12-19
 

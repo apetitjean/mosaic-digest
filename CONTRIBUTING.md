@@ -20,12 +20,12 @@ This file covers issues, pull requests and releases. Each rule of the project is
 4. Before opening the pull request, check that:
    - [ ] each change of PowerShell code or of the interface's server side comes with the Pester test written first (`AGENTS.md` › *Rules*, *Tests first*), and a browser-only change says in the pull request how it was checked by hand;
    - [ ] the *Checks before committing* of `AGENTS.md` pass;
-   - [ ] the version, `CHANGELOG.md` and the docs are updated as `AGENTS.md` › *Versioning* requires;
+   - [ ] the change is listed under `## [Unreleased]` in `CHANGELOG.md` and the docs are updated, as `AGENTS.md` › *Versioning* requires (the version stays as it is);
    - [ ] the change was tried without sending e-mail, and the log checked.
 
 ## Releasing (maintainers)
 
-1. Check that every place listed in `AGENTS.md` › *Versioning* carries the new version `X.Y.Z`, and that CI is green on `main`.
+1. On a branch, turn `## [Unreleased]` in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD` (the next version after the latest release, by Semantic Versioning) and set every place listed in `AGENTS.md` › *Versioning* to `X.Y.Z`, in one commit. Merge it once CI is green.
 2. Tag the release commit **`vX.Y.Z`, exactly the same version**, and push the tag.
 3. Create the GitHub release from that tag, with the `CHANGELOG.md` entry as release notes. Mark it as a pre-release only for test versions.
 

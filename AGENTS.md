@@ -22,7 +22,7 @@ Read the README first for what the product does and how it is configured; this f
 3. Respect the [rules](#rules) and the [critical invariants](#critical-invariants-do-not-break).
 4. Write the failing test first, then the code (rule *Tests first*).
 5. Run the [checks](#checks-before-committing).
-6. Bump the version, add a `CHANGELOG.md` entry and update the docs, **in the same commit** (see [Versioning](#versioning)).
+6. Add the change under `## [Unreleased]` in `CHANGELOG.md` and update the docs, **in the same commit** (see [Versioning](#versioning)).
 7. Rebuild (`docker compose up -d --build`), test with `-MockAI`, then read the log (`MOSAIC_LOG_FILE`).
 8. Pull requests and releases: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
@@ -42,8 +42,9 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 ## Versioning
 
-- One version number for the whole product, in four places: `$ScriptVersion` in `Invoke-NewsletterGeneration.ps1` and in `Invoke-DigestGeneration.ps1`, `APP_VERSION` in `ui/config.py`, and the latest `CHANGELOG.md` entry (`## [X.Y.Z] - YYYY-MM-DD`). Semantic Versioning as stated at the top of `CHANGELOG.md`.
-- **Bump the version on every code change, update the changelog and the docs, in the same commit.**
+- One version number for the whole product, in four places: `$ScriptVersion` in `Invoke-NewsletterGeneration.ps1` and in `Invoke-DigestGeneration.ps1`, `APP_VERSION` in `ui/config.py`, and the latest released `CHANGELOG.md` entry (`## [X.Y.Z] - YYYY-MM-DD`). Semantic Versioning as stated at the top of `CHANGELOG.md`.
+- **Every change adds its line under `## [Unreleased]` at the top of `CHANGELOG.md` and updates the docs, in the same commit. It does not change the version.** Changes pile up there until the next release.
+- **The version is bumped only when releasing**: the *Unreleased* section becomes `## [X.Y.Z] - YYYY-MM-DD`, with the four places set to that version, in one commit. Several features in one release make one minor version (1.2.0 → 1.3.0), not one per feature.
 - **Releases**: follow `CONTRIBUTING.md` › *Releasing*, the only reference for the release process.
 
 ## Checks before committing
