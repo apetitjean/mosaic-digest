@@ -2,44 +2,24 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
-## [1.7.0] - 2026-12-19
+## [1.2.0] - 2026-12-19
 
 ### Added
+- The newsletter footer says, for each pass run on Ollama, whether reasoning was off (fast mode), on, or left to the model default, next to its model: two newsletters, or the two of a reader in "compare" mode, can now be told apart (#3). Nothing is shown for OpenRouter and OpenAI-compatible servers, which do not receive this setting.
+- Imperial units in the weather block (#4): a per-reader `weather_units` setting (Units, next to the weather town on the reader page): `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`, the default: imperial for the United States, Liberia and Myanmar, metric elsewhere. The weather alerts follow the same units with unchanged thresholds; only the display is converted. The interface and newsletter languages stay independent of the units.
+- Newsletters in German, Spanish, Italian, Portuguese, Russian and simplified Chinese now have their headings, weather, dates, footer and Sunday digest in the reader's language, not in English (#2): new `i18n/newsletter.<code>.json` files for `de`, `es`, `it`, `pt`, `ru` and `zh`, each with its date culture. They use the English prompts, which ask for the summaries in the reader's language. Chinese (`zh`) is added to the languages of the reader page and of the setup wizard.
+- The interface tells the administrator when a new version of Mosaic is published (#9): a banner on the dashboard, with the release notes link and the update command, and a badge next to the version in the footer. The banner can be dismissed until the next version. The latest release is read from the GitHub API once a day in the background (pages never wait for it); drafts and pre-releases are ignored, errors are only logged. Nothing about the install is sent. On by default; *Tell me when a new version of Mosaic is available* in Settings > General (`UPDATE_CHECK=false`) turns it off.
+- Each reader can choose the languages of their sources, so a reader who does not read English, or a feed in an unexpected language, no longer fills the newsletter with items they cannot read (#11). *Source languages* on the reader page (`source_languages`; none checked = every language, as before).
+  - Each feed has a language (Feeds page, `"language"` in `feeds.json`), filled from the RSS `<language>` element when a feed is detected; without one, the feed's own `<language>` (or Atom `xml:lang`) is used. Items of another language are dropped before scoring, at no cost for the model.
+  - Items of unknown language (YouTube channels, feeds without a language, feeds set to *Detect per item (AI)*) get their language from the scoring pass; the code then drops those the reader does not read. A new `{{LANGUAGE_RULE}}` placeholder in the scoring prompts (a prompt edited before this version gets the rule at its end).
+  - *Include items whose language is unknown* (`include_unknown_language`, on by default) decides for the items whose language stays unknown.
+  - The scoring report lists the items dropped by language and counts the unknown ones kept.
 - *Give feedback* at the bottom of every page (#13): a short form (what works, what does not, an idea, or a bug report) that opens a new GitHub issue filled in with the text and, if the box stays checked, the Mosaic version, the AI providers and models and whether Ollama runs the model on CPU or GPU, all shown on the form first. Mosaic sends nothing itself: the administrator reads and edits the issue on GitHub before submitting it. Readers, addresses, feeds and descriptions are never added.
 - Three weeks after the first newsletter sent, the dashboard invites once to give feedback; *No thanks* ends it.
 - *Feedback* and *Bug report* issue templates in the repository.
 
 ### Fixed
 - The interface tests no longer contact GitHub: the new release check (#9) is off in `Start-MosaicUi` unless a test turns it on. Its late answer could make a path-safety test fail at random, and tests must not use the network.
-
-## [1.6.0] - 2026-12-19
-
-### Added
-- Each reader can choose the languages of their sources, so a reader who does not read English, or a feed in an unexpected language, no longer fills the newsletter with items they cannot read (#11). *Source languages* on the reader page (`source_languages`; none checked = every language, as before).
-  - Each feed has a language (Feeds page, `"language"` in `feeds.json`), filled from the RSS `<language>` element when a feed is detected; without one, the feed's own `<language>` (or Atom `xml:lang`) is used. Items of another language are dropped before scoring, at no cost for the model.
-  - Items of unknown language (YouTube channels, feeds without a language, feeds set to *Detect per item (AI)*) get their language from the scoring pass; the code then drops those the reader does not read. A new `{{LANGUAGE_RULE}}` placeholder in the scoring prompts (a prompt edited before this version gets the rule at its end).
-  - *Include items whose language is unknown* (`include_unknown_language`, on by default) decides for the items whose language stays unknown.
-  - The scoring report lists the items dropped by language and counts the unknown ones kept.
-
-## [1.5.0] - 2026-12-19
-
-### Added
-- The interface tells the administrator when a new version of Mosaic is published (#9): a banner on the dashboard, with the release notes link and the update command, and a badge next to the version in the footer. The banner can be dismissed until the next version. The latest release is read from the GitHub API once a day in the background (pages never wait for it); drafts and pre-releases are ignored, errors are only logged. Nothing about the install is sent. On by default; *Tell me when a new version of Mosaic is available* in Settings > General (`UPDATE_CHECK=false`) turns it off.
-
-## [1.4.0] - 2026-12-19
-
-### Added
-- Newsletters in German, Spanish, Italian, Portuguese, Russian and simplified Chinese now have their headings, weather, dates, footer and Sunday digest in the reader's language, not in English (#2): new `i18n/newsletter.<code>.json` files for `de`, `es`, `it`, `pt`, `ru` and `zh`, each with its date culture. They use the English prompts, which ask for the summaries in the reader's language. Chinese (`zh`) is added to the languages of the reader page and of the setup wizard.
-
-## [1.3.0] - 2026-12-19
-
-### Added
-- Imperial units in the weather block (#4): a per-reader `weather_units` setting (Units, next to the weather town on the reader page): `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`, the default: imperial for the United States, Liberia and Myanmar, metric elsewhere. The weather alerts follow the same units with unchanged thresholds; only the display is converted. The interface and newsletter languages stay independent of the units.
-
-## [1.2.0] - 2026-12-19
-
-### Added
-- The newsletter footer says, for each pass run on Ollama, whether reasoning was off (fast mode), on, or left to the model default, next to its model: two newsletters, or the two of a reader in "compare" mode, can now be told apart (#3). Nothing is shown for OpenRouter and OpenAI-compatible servers, which do not receive this setting.
 
 ## [1.1.8] - 2026-12-19
 

@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.7.0"
+$ScriptVersion = "1.2.0"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -1968,7 +1968,7 @@ function Invoke-OllamaScoring {
     $prompt = $prompt.Replace('{{CATEGORY_RULE}}',  $(if ($hasChoice) { Tr 'llm.scoring.category_rule' } else { '' }))
     $hasUnknownLang = $DetectLanguage -and $idx.Text.Contains("  $(Tr 'llm.idx.language'): ?")
     $languageRule   = if ($hasUnknownLang) { Tr 'llm.scoring.language_rule' } else { '' }
-    # A prompt edited before 1.6.0 has no {{LANGUAGE_RULE}}: the rule goes at the end
+    # A prompt edited before 1.2.0 has no {{LANGUAGE_RULE}}: the rule goes at the end
     if ($prompt.Contains('{{LANGUAGE_RULE}}')) { $prompt = $prompt.Replace('{{LANGUAGE_RULE}}', $languageRule) }
     elseif ($languageRule) { $prompt = $prompt.TrimEnd() + "`n" + $languageRule }
 
