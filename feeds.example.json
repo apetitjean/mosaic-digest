@@ -365,16 +365,8 @@
           "url": "https://esphome.io/blog/rss.xml"
         },
         {
-          "name": "Zigbee2MQTT Releases",
-          "url": "https://github.com/Koenkk/zigbee2mqtt/releases.atom"
-        },
-        {
           "name": "Home Assistant (YouTube)",
           "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbX3YkedQunLt7EQAdVxh7w"
-        },
-        {
-          "name": "ESPHome Releases",
-          "url": "https://github.com/esphome/esphome/releases.atom"
         }
       ]
     },
@@ -473,14 +465,6 @@
         {
           "name": "Adam the Automator",
           "url": "https://adamtheautomator.com/feed/"
-        },
-        {
-          "name": "PowerShell GitHub Releases",
-          "url": "https://github.com/PowerShell/PowerShell/releases.atom"
-        },
-        {
-          "name": "DSC v3 GitHub Releases",
-          "url": "https://github.com/PowerShell/DSC/releases.atom"
         },
         {
           "name": "PowerShell and DSC Team Channel",

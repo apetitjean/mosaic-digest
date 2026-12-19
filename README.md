@@ -301,7 +301,7 @@ With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose 
 
 ## Feeds and categories (`feeds.json`)
 
-A list of categories, each with a name, an emoji, an optional `color` (hex, used in the e-mail) and a list of feeds. Edited from the interface (`/feeds`). Not versioned: created from `feeds.example.json` (12 categories, about 100 checked feeds: AI, tech, cybersecurity, open source, science, space, robotics, home automation…) on first start. YouTube channels can be added from a channel URL or imported from a Google Takeout export.
+A list of categories, each with a name, an emoji, an optional `color` (hex, used in the e-mail) and a list of feeds. Edited from the interface (`/feeds`). Not versioned: created from `feeds.example.json` (12 categories, about 90 checked feeds: AI, tech, cybersecurity, open source, science, space, robotics, home automation…) on first start. YouTube channels can be added from a channel URL or imported from a Google Takeout export.
 
 ---
 

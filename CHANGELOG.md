@@ -2,7 +2,10 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
-## [Unreleased]
+## [1.0.1] - 2026-12-19
+
+### Fixed
+- The example feed list (`feeds.example.json`) no longer contains GitHub release feeds (Zigbee2MQTT, ESPHome, PowerShell, DSC v3): every release, betas included, became an "article" of its own and filled whole sections with version numbers. 92 checked feeds remain. Existing `feeds.json` files are not changed: remove such feeds on the Feeds page if needed.
 
 ### Documentation
 - Documentation reorganised so that each fact is written in one file only:
