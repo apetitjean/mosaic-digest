@@ -193,6 +193,8 @@ def load_user(username: str) -> dict:
     p.setdefault("weather_city", "")
     p.setdefault("weather_country_code", "FR")
     p.setdefault("weather_units", "auto")
+    p.setdefault("source_languages", [])
+    p.setdefault("include_unknown_language", True)
     p.setdefault("weather_ephemeris", True)
     p.setdefault("weather_nameday", True)
     p.setdefault("weather_tides", False)
@@ -826,6 +828,35 @@ def _parse_feed_errors(days: int = 7) -> dict:
     return health
 
 
+# ─── Source languages (issue #11) ─────────────────────────────────────────────
+_LANG_CODE_RE = re.compile(r"^([a-z]{2,3})(?:[-_][a-z0-9]{2,8})*$")
+
+
+def language_code(value) -> str:
+    """"fr-FR", "en_GB", "zh-Hans" → "fr", "en", "zh"; anything else → "" (same rule as the generator)."""
+    m = _LANG_CODE_RE.match(str(value or "").strip().lower())
+    return m.group(1) if m else ""
+
+
+def feed_language_value(value) -> str:
+    """Language stored for a feed: a code, "auto" (detected per item by the AI) or "" (the feed's own)."""
+    v = str(value or "").strip().lower()
+    return "auto" if v == "auto" else language_code(v)
+
+
+def source_language_options(feeds_data: dict, extra=()) -> dict:
+    """Languages offered on the pages: the newsletter languages, then those declared by the feeds
+    (and any already chosen), with their name when known, else their code."""
+    names = {**config.LANGUAGES, **config.OTHER_SOURCE_LANGUAGES}
+    options = dict(config.LANGUAGES)
+    declared = [f.get("language", "") for c in feeds_data.get("categories", []) for f in c.get("feeds", [])]
+    for code in [*declared, *extra]:
+        code = language_code(code)
+        if code and code not in options:
+            options[code] = names.get(code, code)
+    return options
+
+
 @app.get("/feeds", response_class=HTMLResponse)
 def feeds_page(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
@@ -838,6 +869,7 @@ def feeds_page(request: Request, _=Depends(verify)):
                              for c in feeds_data.get("categories", [])},
         "feed_health": feed_health,
         "label_languages": {k: v for k, v in config.LANGUAGES.items() if k != "en"},
+        "source_language_options": source_language_options(feeds_data, extra=config.OTHER_SOURCE_LANGUAGES),
         "version": config.APP_VERSION,
     })
 
@@ -946,6 +978,7 @@ def add_feed(
     cat_name: str,
     feed_name: str = Form(...),
     feed_url: str = Form(...),
+    feed_language: str = Form(""),
     _=Depends(verify),
 ):
     data = load_feeds()
@@ -953,7 +986,10 @@ def add_feed(
         if cat["name"] == cat_name:
             if any(f["url"] == feed_url for f in cat.get("feeds", [])):
                 raise HTTPException(status_code=400, detail="Feed URL already exists")
-            cat.setdefault("feeds", []).append({"name": feed_name, "url": feed_url})
+            feed = {"name": feed_name, "url": feed_url}
+            if feed_language_value(feed_language):
+                feed["language"] = feed_language_value(feed_language)
+            cat.setdefault("feeds", []).append(feed)
             break
     else:
         raise HTTPException(status_code=404, detail="Category not found")
@@ -963,6 +999,28 @@ def add_feed(
         ["feeds.json"]
     )
     return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” added.', name=feed_name))}", status_code=303)
+
+
+@app.post("/feeds/category/{cat_name}/feed/language")
+def set_feed_language(request: Request, cat_name: str, feed_url: str = Form(...), language: str = Form(""), _=Depends(verify)):
+    """Language of a feed (issue #11): a code, "auto" (detected per item by the AI) or empty (the feed's own)."""
+    value = feed_language_value(language)
+    if language.strip() and not value:
+        return RedirectResponse(f"/feeds?toast={quote(t(request, 'Unknown language code: {code}', code=language.strip()[:20]))}&toast_type=danger", status_code=303)
+    data = load_feeds()
+    cat = next((c for c in data["categories"] if c["name"] == cat_name), None)
+    feed = next((f for f in (cat or {}).get("feeds", []) if f.get("url") == feed_url), None)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="Feed not found")
+    if value:
+        feed["language"] = value
+    else:
+        feed.pop("language", None)
+    save_feeds(data)
+    name = feed.get("name", feed_url)
+    git_utils.commit(f'feat(feeds): language of "{name}" = {value or "from the feed"}', ["feeds.json"])
+    msg = t(request, "Language of “{name}” saved.", name=name)
+    return RedirectResponse(f"/feeds?toast={quote(msg)}", status_code=303)
 
 
 @app.post("/feeds/category/{cat_name}/feed/delete")
@@ -1095,7 +1153,7 @@ async def test_feed(request: Request, _=Depends(verify)):
         if not parsed.entries:
             return {"ok": False, "error": t(request, "Invalid or unreachable feed")}
         titles = [e.get("title", "(sans titre)") for e in parsed.entries[:3]]
-        return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url)}
+        return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url), "language": language_code(parsed.feed.get("language", ""))}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -1141,7 +1199,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
     # Step 1: the URL may already be a valid RSS feed (with a fallback User-Agent)
     parsed = await _fetch_feed(url)
     if parsed.entries:
-        return {"ok": True, "feeds": [{"url": url, "name": parsed.feed.get("title", "")}]}
+        return {"ok": True, "feeds": [{"url": url, "name": parsed.feed.get("title", ""), "language": language_code(parsed.feed.get("language", ""))}]}
 
     # Step 2: fetch the HTML page and look for <link rel="alternate">
     headers = {"User-Agent": "Mozilla/5.0 (compatible; NewsletterDetector/1.0)"}
@@ -1163,7 +1221,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
         abs_url = urljoin(url, f["url"])
         p = feedparser.parse(abs_url)
         name = f["name"] or p.feed.get("title", "") if not p.bozo else f["name"]
-        feeds.append({"url": abs_url, "name": name or abs_url})
+        feeds.append({"url": abs_url, "name": name or abs_url, "language": language_code(p.feed.get("language", ""))})
 
     if feeds:
         return {"ok": True, "feeds": feeds}
@@ -1175,7 +1233,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
         candidate = base_url + path
         p = feedparser.parse(candidate)
         if not p.bozo and p.entries:
-            feeds.append({"url": candidate, "name": p.feed.get("title", candidate)})
+            feeds.append({"url": candidate, "name": p.feed.get("title", candidate), "language": language_code(p.feed.get("language", ""))})
             break
 
     if feeds:
@@ -1770,6 +1828,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "dirname": dirname,
         "cats_state": cats_state,
         "unknown_categories": unknown_categories(profile, [c["name"] for c in all_cats_data]),
+        "source_language_options": source_language_options(load_feeds(), extra=profile.get("source_languages") or []),
         "languages": config.LANGUAGES,
         "version": config.APP_VERSION,
         "profile_description": profile_description,
@@ -1809,6 +1868,9 @@ def save_user_profile(
     weather_city: str = Form(""),
     weather_country_code: str = Form("FR"),
     weather_units: str = Form("auto"),
+    source_languages: list[str] = Form(default=[]),
+    source_languages_field: str = Form(""),
+    include_unknown_language: Optional[str] = Form(None),
     weather_ephemeris: Optional[str] = Form(None),
     weather_nameday: Optional[str] = Form(None),
     weather_tides: Optional[str] = Form(None),
@@ -1874,6 +1936,10 @@ def save_user_profile(
     profile["weather_city"] = weather_city.strip()
     profile["weather_country_code"] = (weather_country_code.strip().upper() or "FR")[:2]
     profile["weather_units"] = weather_units if weather_units in ("auto", "metric", "imperial") else "auto"
+    # Source languages (issue #11): only read from a form that has them (an unticked box sends nothing)
+    if source_languages_field:
+        profile["source_languages"] = list(dict.fromkeys(c for c in map(language_code, source_languages) if c))
+        profile["include_unknown_language"] = include_unknown_language == "on"
     profile["weather_ephemeris"] = weather_ephemeris == "on"
     profile["weather_nameday"] = weather_nameday == "on"
     profile["weather_tides"] = weather_tides == "on"

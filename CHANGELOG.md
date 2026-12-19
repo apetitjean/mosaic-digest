@@ -2,6 +2,15 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.6.0] - 2026-12-19
+
+### Added
+- Each reader can choose the languages of their sources, so a reader who does not read English, or a feed in an unexpected language, no longer fills the newsletter with items they cannot read (#11). *Source languages* on the reader page (`source_languages`; none checked = every language, as before).
+  - Each feed has a language (Feeds page, `"language"` in `feeds.json`), filled from the RSS `<language>` element when a feed is detected; without one, the feed's own `<language>` (or Atom `xml:lang`) is used. Items of another language are dropped before scoring, at no cost for the model.
+  - Items of unknown language (YouTube channels, feeds without a language, feeds set to *Detect per item (AI)*) get their language from the scoring pass; the code then drops those the reader does not read. A new `{{LANGUAGE_RULE}}` placeholder in the scoring prompts (a prompt edited before this version gets the rule at its end).
+  - *Include items whose language is unknown* (`include_unknown_language`, on by default) decides for the items whose language stays unknown.
+  - The scoring report lists the items dropped by language and counts the unknown ones kept.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added

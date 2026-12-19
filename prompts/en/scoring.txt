@@ -19,3 +19,4 @@ RULES:
 - Scores: 8-10 = highly relevant, 5-7 = interesting, 1-4 = not very relevant
 - VALIDATION: every article KEY must appear in "scores"
 {{CATEGORY_RULE}}
+{{LANGUAGE_RULE}}

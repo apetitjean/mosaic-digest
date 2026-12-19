@@ -3,7 +3,7 @@
 .SYNOPSIS
     Fake LLM server for the tests (dot-source it): answers like Ollama (/api/tags, /api/generate, /api/pull)
     and like an OpenAI-compatible API (/v1/models, /v1/chat/completions), and records each request.
-    $mock.Routes[<path>] = <JSON> adds an answer at run time; a value "!<code>" answers that HTTP status.
+    $mock.Routes[<path>] = <JSON or XML> adds an answer at run time (a value starting with "<" is sent as XML); a value "!<code>" answers that HTTP status.
 .EXAMPLE
     . ./tests/helpers/MockLlmServer.ps1
     $mock = Start-MockLlmServer -Port 18434
@@ -49,7 +49,7 @@ function Start-MockLlmServer([int]$Port = 18434) {
             }
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
             $ctx.Response.StatusCode = $status
-            $ctx.Response.ContentType = 'application/json'
+            $ctx.Response.ContentType = if ($json.StartsWith('<')) { 'application/rss+xml; charset=utf-8' } else { 'application/json' }
             $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
             $ctx.Response.Close()
         }

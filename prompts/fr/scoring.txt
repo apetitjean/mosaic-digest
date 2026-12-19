@@ -19,3 +19,4 @@ RÈGLES :
 - Notes : 8-10 = très pertinent, 5-7 = intéressant, 1-4 = peu pertinent
 - VALIDATION : chaque CLE des articles doit apparaître dans "scores"
 {{CATEGORY_RULE}}
+{{LANGUAGE_RULE}}
