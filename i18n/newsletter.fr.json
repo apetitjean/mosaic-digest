@@ -60,11 +60,11 @@
   "wmo.99": "Orage violent avec grêle",
 
   "risk.storm": "⛈️ Risque orageux",
-  "risk.heat": "🌡️ Canicule (max {0}°C)",
-  "risk.cold": "🥶 Grand froid (min {0}°C)",
-  "risk.wind_violent": "💨 Vent violent ({0} km/h)",
-  "risk.wind_strong": "💨 Vent fort ({0} km/h)",
-  "risk.rain": "🌧️ Fortes précipitations ({0} mm)",
+  "risk.heat": "🌡️ Canicule (max {0})",
+  "risk.cold": "🥶 Grand froid (min {0})",
+  "risk.wind_violent": "💨 Vent violent ({0})",
+  "risk.wind_strong": "💨 Vent fort ({0})",
+  "risk.rain": "🌧️ Fortes précipitations ({0})",
   "risk.uv_very_high": "☀️ UV très élevé (indice {0})",
   "risk.uv_high": "☀️ UV élevé (indice {0})",
 

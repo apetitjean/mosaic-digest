@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.2.0"
+$ScriptVersion = "1.3.0"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -725,16 +725,48 @@ function Get-TideCoeffLevel([int]$Coeff) {
     return [PSCustomObject]@{ Key = 'xhigh'; Label = (Tr 'tide.level.xhigh'); Bg = '#c62828'; Border = '#ff8a80' }
 }
 
+# ─── Weather units (issue #4) ──────────────────────────────────────────────────
+# Open-Meteo is always read in metric and the alert thresholds stay in °C, km/h and mm: only the
+# display is converted. weather_units: metric | imperial | auto (default: from the country).
+function Get-WeatherUnits {
+    param([PSCustomObject]$Profile)
+    $set = if ($Profile.PSObject.Properties['weather_units'] -and $Profile.weather_units) { "$($Profile.weather_units)".ToLowerInvariant() } else { '' }
+    if ($set -in 'metric', 'imperial') { return $set }
+    $cc = if ($Profile.PSObject.Properties['weather_country_code'] -and $Profile.weather_country_code) { "$($Profile.weather_country_code)".ToUpperInvariant() } else { '' }
+    if ($cc -in 'US', 'LR', 'MM') { return 'imperial' }
+    'metric'
+}
+# A metric value as shown to the reader: "18.1°C" / "65°F", "25.2 km/h" / "16 mph", "3.1 mm" / "0.12 in".
+# -NoUnit: temperature with "°" only (low end of a range).
+function Format-WeatherValue {
+    param([ValidateSet('temp', 'wind', 'precip')][string]$Kind, [double]$Value, [string]$Units = 'metric', [switch]$NoUnit)
+    $away = [MidpointRounding]::AwayFromZero
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    if ($Units -eq 'imperial') {
+        switch ($Kind) {
+            'temp'   { $v = [math]::Round($Value * 9 / 5 + 32, $away); $u = '°F' }
+            'wind'   { $v = [math]::Round($Value * 0.621371, $away); $u = ' mph' }
+            'precip' { $v = [math]::Round($Value / 25.4, 2, $away); $u = ' in' }
+        }
+    } else {
+        $v = $Value
+        $u = switch ($Kind) { 'temp' { '°C' } 'wind' { ' km/h' } 'precip' { ' mm' } }
+    }
+    $text = ([double]$v).ToString($inv)
+    if ($NoUnit -and $Kind -eq 'temp') { return "$text°" }
+    "$text$u"
+}
+
 # ─── Weather risk detection ────────────────────────────────────────────────────
 function Get-WeatherRisks {
-    param([PSCustomObject]$Weather)
+    param([PSCustomObject]$Weather, [string]$Units = 'metric')
     $risks = [System.Collections.Generic.List[string]]::new()
     if ($Weather.WeatherCode -in @(95, 96, 99)) { [void]$risks.Add((Tr 'risk.storm')) }
-    if ($Weather.TempMax -ge 35)                { [void]$risks.Add((Tr 'risk.heat' $Weather.TempMax)) }
-    elseif ($Weather.TempMin -le -5)            { [void]$risks.Add((Tr 'risk.cold' $Weather.TempMin)) }
-    if ($Weather.WindMax -ge 80)                { [void]$risks.Add((Tr 'risk.wind_violent' $Weather.WindMax)) }
-    elseif ($Weather.WindMax -ge 50)            { [void]$risks.Add((Tr 'risk.wind_strong' $Weather.WindMax)) }
-    if ($Weather.PrecipSum -ge 30)              { [void]$risks.Add((Tr 'risk.rain' $Weather.PrecipSum)) }
+    if ($Weather.TempMax -ge 35)                { [void]$risks.Add((Tr 'risk.heat' (Format-WeatherValue temp $Weather.TempMax $Units))) }
+    elseif ($Weather.TempMin -le -5)            { [void]$risks.Add((Tr 'risk.cold' (Format-WeatherValue temp $Weather.TempMin $Units))) }
+    if ($Weather.WindMax -ge 80)                { [void]$risks.Add((Tr 'risk.wind_violent' (Format-WeatherValue wind $Weather.WindMax $Units))) }
+    elseif ($Weather.WindMax -ge 50)            { [void]$risks.Add((Tr 'risk.wind_strong' (Format-WeatherValue wind $Weather.WindMax $Units))) }
+    if ($Weather.PrecipSum -ge 30)              { [void]$risks.Add((Tr 'risk.rain' (Format-WeatherValue precip $Weather.PrecipSum $Units))) }
     if ($Weather.UvIndex -ge 8)                 { [void]$risks.Add((Tr 'risk.uv_very_high' $Weather.UvIndex)) }
     elseif ($Weather.UvIndex -ge 6)             { [void]$risks.Add((Tr 'risk.uv_high' $Weather.UvIndex)) }
     return $risks.ToArray()
@@ -751,7 +783,8 @@ function Build-DailyInfoHtml {
         [string[]]$Risks,
         [bool]$ShowEphemeris,
         [bool]$ShowNameday,
-        [bool]$EmbedInHeader = $false
+        [bool]$EmbedInHeader = $false,
+        [string]$Units = 'metric'
     )
     if (-not $Weather) { return [PSCustomObject]@{ IconCellHtml = ''; BodyHtml = '' } }
 
@@ -770,17 +803,17 @@ function Build-DailyInfoHtml {
     [void]$body.AppendLine('      <tr>')
     [void]$body.AppendLine('        <td class="d6-data" style="padding:10px 12px;text-align:center;vertical-align:middle;border-right:1px solid rgba(255,255,255,0.1);">')
     [void]$body.AppendLine('          <div style="font-size:20px;">🌡️</div>')
-    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$($Weather.TempMin)° / $($Weather.TempMax)°C</div>")
+    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$(Format-WeatherValue temp $Weather.TempMin $Units -NoUnit) / $(Format-WeatherValue temp $Weather.TempMax $Units)</div>")
     [void]$body.AppendLine("          <div style=`"font-size:10px;color:#80cbc4;`">$(Tr 'weather.temps')</div>")
     [void]$body.AppendLine('        </td>')
     [void]$body.AppendLine('        <td class="d6-data" style="padding:10px 12px;text-align:center;vertical-align:middle;border-right:1px solid rgba(255,255,255,0.1);">')
     [void]$body.AppendLine('          <div style="font-size:20px;">💨</div>')
-    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$($Weather.WindMax) km/h</div>")
+    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$(Format-WeatherValue wind $Weather.WindMax $Units)</div>")
     [void]$body.AppendLine("          <div style=`"font-size:10px;color:#80cbc4;`">$(Tr 'weather.wind')</div>")
     [void]$body.AppendLine('        </td>')
     [void]$body.AppendLine('        <td class="d6-data" style="padding:10px 12px;text-align:center;vertical-align:middle;border-right:1px solid rgba(255,255,255,0.1);">')
     [void]$body.AppendLine('          <div style="font-size:20px;">🌧️</div>')
-    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$($Weather.PrecipSum) mm</div>")
+    [void]$body.AppendLine("          <div style=`"font-size:13px;font-weight:bold;color:#e0f7fa;margin-top:3px;`">$(Format-WeatherValue precip $Weather.PrecipSum $Units)</div>")
     [void]$body.AppendLine("          <div style=`"font-size:10px;color:#80cbc4;`">$(Tr 'weather.precip')</div>")
     [void]$body.AppendLine('        </td>')
     [void]$body.AppendLine('        <td class="d6-data" style="padding:10px 12px;text-align:center;vertical-align:middle;">')
@@ -910,14 +943,15 @@ function Build-DailyInfoBlock {
         $tidesData = Get-TidesData -Lat $tidesLat -Lon $tidesLon -City $tidesCity -OffsetMin $tidesOffset
     }
 
-    $risks = Get-WeatherRisks -Weather $weather
+    $units = Get-WeatherUnits $Profile
+    $risks = Get-WeatherRisks -Weather $weather -Units $units
     $cityDisplay = if ($geo.Region) { "$($geo.CityName), $($geo.Region)" } else { $geo.CityName }
 
     return Build-DailyInfoHtml -CityDisplay $cityDisplay -Weather $weather `
                                -MoonPhase $moonPhase -NameDay $nameDay `
                                -TidesData $tidesData -Risks $risks `
                                -ShowEphemeris $showEphemeris -ShowNameday $showNameday `
-                               -EmbedInHeader $true
+                               -EmbedInHeader $true -Units $units
 }
 
 

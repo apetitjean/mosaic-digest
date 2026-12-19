@@ -274,6 +274,7 @@ Fields (only `name` and `email` are required):
 | `score_offset` | unset | Integer added to the scores (kept within 1-10), e.g. `2` for a model without reasoning; wins over `SCORE_OFFSET` |
 | `weather_enabled` | `false` | Weather / ephemeris / tides block |
 | `weather_city` / `weather_country_code` | `""` / `FR` | Reference town (Open-Meteo geocoding, in the newsletter language) |
+| `weather_units` | `auto` | `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`: imperial for US, LR and MM, metric elsewhere. Alerts keep the same thresholds, shown in these units |
 | `weather_ephemeris` | `true` | Sunrise/sunset, moon phase |
 | `weather_nameday` | `true` | Name day (French readers only) |
 | `weather_tides` / `weather_tides_city` | `false` / `""` | Tide times (French coast); empty city = `weather_city`. Ports missing from the API: `tides-local-ports.json` (reference port + offset) |

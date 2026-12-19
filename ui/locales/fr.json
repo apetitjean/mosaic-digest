@@ -537,5 +537,10 @@
   "Not in the feed list any more: ignored by the generator.": "N'existe plus dans la liste des flux : ignorée par le générateur.",
   "unknown category": "catégorie inconnue",
   "These categories no longer exist in the feed list: {names}.": "Ces catégories n'existent plus dans la liste des flux : {names}.",
-  "They are ignored; saving this profile removes them.": "Elles sont ignorées ; enregistrer ce profil les retire."
+  "They are ignored; saving this profile removes them.": "Elles sont ignorées ; enregistrer ce profil les retire.",
+  "Units": "Unités",
+  "Automatic (from the country)": "Automatiques (selon le pays)",
+  "Metric (°C, km/h, mm)": "Métriques (°C, km/h, mm)",
+  "Imperial (°F, mph, in)": "Impériales (°F, mph, in)",
+  "Automatic: imperial for the United States, Liberia and Myanmar, metric elsewhere.": "Automatiques : impériales pour les États-Unis, le Liberia et la Birmanie, métriques ailleurs."
 }

@@ -188,6 +188,7 @@ def load_user(username: str) -> dict:
     p.setdefault("weather_enabled", False)
     p.setdefault("weather_city", "")
     p.setdefault("weather_country_code", "FR")
+    p.setdefault("weather_units", "auto")
     p.setdefault("weather_ephemeris", True)
     p.setdefault("weather_nameday", True)
     p.setdefault("weather_tides", False)
@@ -1803,6 +1804,7 @@ def save_user_profile(
     weather_enabled: Optional[str] = Form(None),
     weather_city: str = Form(""),
     weather_country_code: str = Form("FR"),
+    weather_units: str = Form("auto"),
     weather_ephemeris: Optional[str] = Form(None),
     weather_nameday: Optional[str] = Form(None),
     weather_tides: Optional[str] = Form(None),
@@ -1867,6 +1869,7 @@ def save_user_profile(
     profile["weather_enabled"] = weather_enabled == "on"
     profile["weather_city"] = weather_city.strip()
     profile["weather_country_code"] = (weather_country_code.strip().upper() or "FR")[:2]
+    profile["weather_units"] = weather_units if weather_units in ("auto", "metric", "imperial") else "auto"
     profile["weather_ephemeris"] = weather_ephemeris == "on"
     profile["weather_nameday"] = weather_nameday == "on"
     profile["weather_tides"] = weather_tides == "on"

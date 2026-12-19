@@ -244,6 +244,16 @@
                  value="{{ profile.weather_country_code or 'FR' }}"
                  maxlength="2" placeholder="FR" style="text-transform:uppercase">
         </div>
+        <div class="col-sm-12">
+          <label class="form-label small mb-1">{{ _("Units") }}</label>
+          {% set units = profile.weather_units or "auto" %}
+          <select name="weather_units" class="form-select form-select-sm">
+            <option value="auto" {% if units == "auto" %}selected{% endif %}>{{ _("Automatic (from the country)") }}</option>
+            <option value="metric" {% if units == "metric" %}selected{% endif %}>{{ _("Metric (°C, km/h, mm)") }}</option>
+            <option value="imperial" {% if units == "imperial" %}selected{% endif %}>{{ _("Imperial (°F, mph, in)") }}</option>
+          </select>
+          <div class="form-text">{{ _("Automatic: imperial for the United States, Liberia and Myanmar, metric elsewhere.") }}</div>
+        </div>
       </div>
 
       <p class="small fw-semibold mb-1">{{ _("Display options") }}</p>

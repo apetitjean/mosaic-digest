@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.3.0] - 2026-12-19
+
+### Added
+- Imperial units in the weather block (#4): a per-reader `weather_units` setting (Units, next to the weather town on the reader page): `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`, the default: imperial for the United States, Liberia and Myanmar, metric elsewhere. The weather alerts follow the same units with unchanged thresholds; only the display is converted. The interface and newsletter languages stay independent of the units.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added
