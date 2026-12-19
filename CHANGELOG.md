@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.7] - 2026-12-19
+
+### Docker
+- The production worker image no longer contains Pester. The tests use a separate image, the `test` stage of `docker/worker.Dockerfile`, through the new `worker-test` service of the `test` profile, never started by `docker compose up`: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit`. CI checks that the production image has no Pester. To get the lighter image on an existing install: `docker compose up -d --build`.
+
 ## [1.1.6] - 2026-12-19
 
 ### Tests

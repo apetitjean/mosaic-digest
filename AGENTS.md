@@ -50,10 +50,10 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
-- **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker pwsh tests/Invoke-Tests.ps1 -Suite Unit`.
+- **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
   - `tests/unit/`: functions of the scripts, one file per area (`Resumes`, `Selection`, `ARetenir`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`).
   - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`. Without the requirements they are skipped, with the reason in the report.
-  - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; already in the worker image), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
+  - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
   - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
   - Functions of a script: `. (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Name1', 'Name2')` in `BeforeAll` (taken from the syntax tree; the script never runs).
@@ -62,7 +62,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
   - Interface tests: `Start-MosaicUi` / `Stop-MosaicUi` (real uvicorn; `-Environment` gives variables to the server only, never to the test session, which all test files share), `Invoke-MosaicUi` (never follows redirects), `Send-RawHttp` (paths sent byte for byte), `Start-MockLlmServer`; `PYTHON` names the Python that has the interface requirements (default `python3`); skip with `-Skip:$skipUi -Because '…'` where `$skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)`.
   - Report: JUnit (`test-results/`, not versioned); in GitHub Actions, a summary table on the page of the run.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
-- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax, Python syntax, the Pester unit and interface tests (JUnit reports kept as artifacts, summary on the page of the run), the Docker builds (with the unit tests run in the worker image) and a secret scan (gitleaks).
+- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax, Python syntax, the Pester unit and interface tests (JUnit reports kept as artifacts, summary on the page of the run), the Docker builds (no Pester in the production worker image; the unit tests run in its test image) and a secret scan (gitleaks).
 
 ## Localisation
 
@@ -163,7 +163,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 
 ## Docker install (`docker-compose.yml`)
 
-- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`, PowerShell 7.5; Python 3 only for direct SMTP): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`); `ollama` only with `--profile ollama`.
+- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`, PowerShell 7.5; Python 3 only for direct SMTP): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`); `ollama` only with `--profile ollama`; `worker-test` (stage `test` of the same Dockerfile: the worker image plus Pester) only with `--profile test` or `docker compose run`, for the tests. The default `worker` image is the last stage, `runtime`, without Pester.
 - Shared log in the `logs` volume (`MOSAIC_LOG_FILE=/var/log/mosaic/newsletter.log`); every script and the interface honour `MOSAIC_LOG_FILE`.
 - The scheduler starts `pwsh` itself (`PWSH`), so "Generate now" works through the worker: the interface only writes the trigger file.
 - Demo: `tools/Invoke-Demo.ps1` (temporary `demo-<lang>` reader, `-MockAI`, HTML in `demo/` via `MOSAIC_TEST_OUTPUT_DIR`).
@@ -222,7 +222,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/main.py`, `ui/settings_store.py`, `ui/config.py` | Web interface, `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/manage.py` | Password commands (`set-password`, `hash-password`) |
-| `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama) |
+| `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama; `worker-test`: worker image + Pester, profile `test`) |
 | `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
 | `tools/Invoke-MosaicScheduler.ps1` | Scheduler |
 | `tools/Invoke-Demo.ps1` | Demo newsletter without LLM or e-mail |

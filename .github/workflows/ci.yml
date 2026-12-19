@@ -76,9 +76,11 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
       - name: Build
-        run: docker compose build
-      - name: Pester in the worker image
-        run: docker compose run --rm --no-deps -T worker pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -Verbosity Normal -ResultPath /tmp/junit.xml
+        run: docker compose --profile test build
+      - name: No test tool in the production worker image
+        run: docker compose run --rm --no-deps -T worker pwsh -NoProfile -Command "if (Get-Module -ListAvailable -Name Pester) { throw 'Pester is in the production worker image' }; 'no Pester'"
+      - name: Pester in the worker test image
+        run: docker compose run --rm --no-deps -T worker-test pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -Verbosity Normal -ResultPath /tmp/junit.xml
 
   secrets:
     name: Secret scan
