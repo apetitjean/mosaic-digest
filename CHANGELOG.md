@@ -2,6 +2,14 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.2] - 2026-12-19
+
+### Tests
+- Start of the move of the tests to [Pester](https://pester.dev) 6.3.0, exactly that version, with the `Should-*` assertions only (the old `Should -Be` syntax is disabled). This first step brings the tools; the existing `tests/Test-*.ps1` files keep running and move one by one:
+  - `tests/Invoke-Tests.ps1` runs `tests/unit/` and `tests/integration/`, writes a JUnit report and, in GitHub Actions, a summary table on the page of the run; without the interface requirements the integration tests are skipped with the reason, `-RequireUi` makes them run (CI).
+  - Shared helpers in `tests/helpers/TestHelpers.ps1` (functions of a script loaded from its syntax tree, the real interface started and stopped, raw HTTP requests); `MockLlmServer.ps1` moved there.
+  - The worker image includes Pester; CI runs the Pester tests, keeps the JUnit reports as artifacts and runs the unit tests inside the worker image.
+
 ## [1.1.1] - 2026-12-19
 
 ### Security

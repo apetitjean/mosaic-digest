@@ -4,7 +4,7 @@
     Fake LLM server for the tests (dot-source it): answers like Ollama (/api/tags, /api/generate, /api/pull)
     and like an OpenAI-compatible API (/v1/models, /v1/chat/completions), and records each request.
 .EXAMPLE
-    . ./tests/MockLlmServer.ps1
+    . ./tests/helpers/MockLlmServer.ps1
     $mock = Start-MockLlmServer -Port 18434
     ... $mock.Requests (path, authorization header, body) ...
     Stop-MockLlmServer $mock

@@ -59,7 +59,7 @@ if ($LASTEXITCODE -ne 0) {
     exit $(if ($script:Fail -gt 0) { 1 } else { 0 })
 }
 
-. "$PSScriptRoot/MockLlmServer.ps1"
+. "$PSScriptRoot/helpers/MockLlmServer.ps1"
 $mock = Start-MockLlmServer -Port ($Port + 1)
 
 # ── Empty Mosaic folder: what a fresh clone looks like ──────────────────────

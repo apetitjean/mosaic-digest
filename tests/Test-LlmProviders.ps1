@@ -19,7 +19,7 @@ foreach ($name in 'Invoke-LLMCall', 'Get-ModelVariants') {
     $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     Invoke-Expression $f.Extent.Text
 }
-. "$PSScriptRoot/MockLlmServer.ps1"
+. "$PSScriptRoot/helpers/MockLlmServer.ps1"
 $port = 18000 + (Get-Random -Maximum 900)
 $mock = Start-MockLlmServer -Port $port
 
