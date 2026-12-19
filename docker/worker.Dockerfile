@@ -10,7 +10,7 @@ RUN apt-get update \
 # Pester, for the tests: docker compose run --rm worker pwsh tests/Invoke-Tests.ps1 -Suite Unit
 # Same version as $PesterVersion in tests/Invoke-Tests.ps1 and PESTER_VERSION in the CI.
 ARG PESTER_VERSION=6.3.0
-RUN pwsh -NoProfile -Command "Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope AllUsers -TrustRepository -ErrorAction Stop"
+RUN pwsh -NoProfile -Command "Install-PSResource -Name Pester -Version ${PESTER_VERSION} -Repository PSGallery -Scope AllUsers -TrustRepository -ErrorAction Stop"
 
 ENV MOSAIC_DIR=/opt/mosaic \
     MOSAIC_LOG_FILE=/var/log/mosaic/newsletter.log \

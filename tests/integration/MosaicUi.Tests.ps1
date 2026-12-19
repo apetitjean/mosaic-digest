@@ -13,7 +13,9 @@ Describe 'Start-MosaicUi' -Skip:$skipUi -Because 'the web interface requirements
         . "$PSScriptRoot/../helpers/TestHelpers.ps1"
         $script:root = Join-Path $TestDrive 'mosaic'
         $script:data = Join-Path $script:root 'data'
-        New-Item -ItemType Directory -Path "$script:data/users" -Force | Out-Null
+        # One subscriber: without any, every page sends to the setup wizard
+        New-Item -ItemType Directory -Path "$script:data/users/alice" -Force | Out-Null
+        @{ name = 'Alice'; email = 'alice@example.com'; enabled = $true } | ConvertTo-Json | Set-Content "$script:data/users/alice/profile.json"
         $repo = Get-RepoRoot
         Copy-Item "$repo/prompts" $script:data -Recurse
         Copy-Item "$repo/feeds.example.json" $script:data
