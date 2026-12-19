@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.5] - 2026-12-19
+
+### Contributing
+- New rule *Tests first* (`AGENTS.md` › *Rules*, step 4 of the *Workflow*): PowerShell code and the server side of the interface are written test first, and a bug fix starts with a test that reproduces it; browser-only behaviour is checked by hand and described in the pull request. The pull request checklist of `CONTRIBUTING.md` asks for it.
+
 ## [1.1.4] - 2026-12-19
 
 ### Tests

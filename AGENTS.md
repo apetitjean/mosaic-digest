@@ -20,10 +20,11 @@ Read the README first for what the product does and how it is configured; this f
 1. Read this file and `CHANGELOG.md`, then the source file before changing it (do not guess the code).
 2. Work on **one branch per change**.
 3. Respect the [rules](#rules) and the [critical invariants](#critical-invariants-do-not-break).
-4. Run the [checks](#checks-before-committing).
-5. Bump the version, add a `CHANGELOG.md` entry and update the docs, **in the same commit** (see [Versioning](#versioning)).
-6. Rebuild (`docker compose up -d --build`), test with `-MockAI`, then read the log (`MOSAIC_LOG_FILE`).
-7. Pull requests and releases: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+4. Write the failing test first, then the code (rule *Tests first*).
+5. Run the [checks](#checks-before-committing).
+6. Bump the version, add a `CHANGELOG.md` entry and update the docs, **in the same commit** (see [Versioning](#versioning)).
+7. Rebuild (`docker compose up -d --build`), test with `-MockAI`, then read the log (`MOSAIC_LOG_FILE`).
+8. Pull requests and releases: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Rules
 
@@ -37,6 +38,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **Optional services degrade gracefully** (OpenRouter, OpenAI-compatible server, Cloudflare tracking, tides): Ollama alone must work with no cloud key.
 - **Docker Compose is the only supported install** (no host install, no cron): after a change under `ui/` or `docker/`, `docker compose up -d --build`.
 - **The AI judges and writes, the code decides**: thresholds, caps, de-duplication and delivery stay in PowerShell (see invariant 1).
+- **Tests first** for the PowerShell code and for the server side of the interface (routes, forms, files written, HTML returned): write the Pester test, see it fail, then write the code that makes it pass. A bug fix starts with a test that reproduces the bug. Unit tests go in `tests/unit/`, tests through the real interface in `tests/integration/` (see [Checks](#checks-before-committing)). What happens only in the browser (JavaScript, layout) has no automated test: check it by hand and say how in the pull request.
 
 ## Versioning
 

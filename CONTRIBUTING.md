@@ -17,6 +17,7 @@ This file covers issues, pull requests and releases. Each rule of the project is
 2. Read [`AGENTS.md`](AGENTS.md) before changing the code: its *Rules* and *Critical invariants* apply to every contribution.
 3. One topic per pull request.
 4. Before opening the pull request, check that:
+   - [ ] each change of PowerShell code or of the interface's server side comes with the Pester test written first (`AGENTS.md` › *Rules*, *Tests first*), and a browser-only change says in the pull request how it was checked by hand;
    - [ ] the *Checks before committing* of `AGENTS.md` pass;
    - [ ] the version, `CHANGELOG.md` and the docs are updated as `AGENTS.md` › *Versioning* requires;
    - [ ] the change was tried without sending e-mail, and the log checked.
