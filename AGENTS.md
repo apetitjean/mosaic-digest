@@ -48,7 +48,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
-- **Tests**: `pwsh tests/Test-*.ps1` (no network, no LLM): `Test-Resumes`, `Test-Tides`, `Test-Youtube`, `Test-ARetenir`, `Test-LlmProviders`, `Test-Scheduler`, `Test-Selection`; interface: `Test-UiSmoke` (every page) and `Test-Setup` (wizard and settings), which need `pip install -r ui/requirements.txt`. With Docker, prefix with `docker compose run --rm worker`.
+- **Tests**: `pwsh tests/Test-*.ps1` (no network, no LLM): `Test-Resumes`, `Test-Tides`, `Test-Youtube`, `Test-ARetenir`, `Test-LlmProviders`, `Test-Scheduler`, `Test-Selection`; interface: `Test-UiSmoke` (every page), `Test-Setup` (wizard and settings) and `Test-PathSafety` (subscriber names that try to leave `users/`, see invariant 8), which need `pip install -r ui/requirements.txt`. With Docker, prefix with `docker compose run --rm worker`.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
 - Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax and tests, Python syntax, the interface smoke test, the Docker builds and a secret scan (gitleaks).
 
@@ -129,6 +129,12 @@ A category is active ONLY when listed in `profile.categories`. `null` = no activ
 
 The prompts of every language ask for the same JSON keys (`scores`, `resumes`, `faits`) and the article index labels come from the strings (`llm.idx.*`). Translating a prompt must not translate these keys.
 
+### 8. Subscriber paths come from `_resolve_user_dir()` only
+
+A subscriber name from a URL, a form, a trigger file or `-User` never goes into a path as is. In the UI, every route gets the folder name from `_resolve_user_dir()`: it returns only an existing folder directly inside `users/` (name matching `USER_DIR_RE`, `[A-Za-z0-9_-]{1,64}`, not a symbolic link, holding `profile.json`) and answers 404 otherwise, before any file is touched. `shutil.rmtree` and `rename` check `_confined()` again just before acting. The scheduler queues a trigger only for an existing `users/<name>/profile.json` with the same name rule; both generators validate `-User` with the same pattern. New folder names come from `user_dirname()` and must match `USER_DIR_RE`.
+
+**Why**: `_resolve_user_dir()` once returned the URL value when no folder matched, so a delete request naming `..` as the subscriber deleted the whole Mosaic data folder (fixed in 1.1.1). Tests: `tests/Test-PathSafety.ps1` (raw HTTP against the real server: no file may change).
+
 ## UI (FastAPI + Jinja2, Docker)
 
 The pages as the administrator sees them: README, *Admin interface*. Implementation:
@@ -140,7 +146,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 - **Subscriber page** (`/users/<dir>`): one form posted to `POST /users/<dir>` (description included as `profile_description`; `then=generate` saves then drops the trigger file). Cards: description (`forms.description_help`: tips + examples, also on `/users/new` and wizard step 5), delivery, categories, content, folded advanced (`#userAdvanced`: other models `or_*` with an "active" badge, article memory), follow-up. `POST /users/<dir>/description` is kept for scripts. The description is limited to `config.PROFILE_DESCRIPTION_MAX`, checked by the page and the server.
 - **Settings page**: AI settings = server (`ai_form`), model and fast mode of each pass (`/settings/models`, `fast_fields`), thresholds, and a folded « Advanced settings » block: context sizes (`/settings/context`, warns when `0` is set on a model whose Modelfile has no `num_ctx`, via Ollama `/api/show`) and prompts per language. Anchors `#models`, `#thresholds`, `#context`, `#scoring`… open the right tab and section. `/settings?plang=<lang>` edits `prompts/<lang>/*.txt`; `POST /settings/prompt/{scoring|summaries|highlights}` only accepts known kinds and existing language folders.
 - **Delivery status**: the generator writes `archives/<folder>/delivery.json` (`sent` / `archived` / `failed` per day, `-digest` for the digest). Without e-mail settings (`Test-MailConfigured` in `Mail-Transport.ps1`: no `SMTP_HOST`, no msmtp account) the newsletter is archived only, the run does not fail. The dashboard and the subscriber page link the latest archive (📖, shown inline by `/users/<dir>/archives/<date>.html`) with a "not sent" badge.
-- **Subscriber folder**: `user_dirname()` (lower case, accents removed, `_` for spaces). `POST /users/<dir>/rename` moves `users/` and `archives/` (refused while a job of that subscriber is queued or running); the generator archives under the folder name too.
+- **Subscriber folder**: `user_dirname()` (lower case, accents removed, `_` for spaces). Every route resolves it with `_resolve_user_dir()` (invariant 8). `POST /users/<dir>/rename` moves `users/` and `archives/` (refused while a job of that subscriber is queued or running); the generator archives under the folder name too.
 - **Language**: `mosaic_lang` cookie set by `/lang/<code>` (no sign-in, so it works on `/welcome`), else `UI_LANGUAGE`, else (while it is empty) the browser `Accept-Language`, else English.
 
 ## Docker install (`docker-compose.yml`)

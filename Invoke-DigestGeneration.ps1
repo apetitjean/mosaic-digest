@@ -10,6 +10,8 @@
 
 [CmdletBinding()]
 param(
+    # Subscriber folder name (users/<name>): letters, digits, "_" and "-" only, as the interface creates them
+    [ValidatePattern('^[A-Za-z0-9_-]{0,64}$')]
     [string]$User = "",
     # Preview: writes the HTML to this file without sending, archiving the cache or falling back to the normal newsletter
     [string]$PreviewFile = "",
@@ -18,7 +20,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ScriptVersion = "1.1.0"
+$ScriptVersion = "1.1.1"
 $BaseDir       = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 . (Join-Path $PSScriptRoot 'Mail-Transport.ps1')
 . (Join-Path $PSScriptRoot 'Mosaic-I18n.ps1')

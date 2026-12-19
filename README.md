@@ -180,6 +180,7 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 
 - **Keep the web interface on your local network**, or behind a reverse proxy with HTTPS (Caddy, nginx, Traefik…). It uses HTTP Basic authentication: over plain HTTP the password crosses the network in clear. Never expose port 8080 directly to the Internet.
 - Forms posted from another site are refused (a browser re-sends the HTTP Basic credentials by itself). Behind a reverse proxy, pass the original `Host` header (or `X-Forwarded-Host`).
+- Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): the interface writes it readable by its owner only, and `.gitignore` keeps it out of git.
 

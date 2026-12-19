@@ -50,6 +50,9 @@ jobs:
       - name: Setup wizard, settings, renaming
         shell: pwsh
         run: pwsh -NoProfile -File tests/Test-Setup.ps1 -Require
+      - name: Subscriber path checks (raw HTTP, scheduler, generators)
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Test-PathSafety.ps1 -Require
 
   docker:
     name: Docker images

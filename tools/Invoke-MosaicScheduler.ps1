@@ -167,9 +167,16 @@ function Invoke-SchedulerTick {
 
     # 1. Trigger files ("Generate now" button)
     foreach ($trigger in Get-ChildItem $script:SchedRoot -Filter 'generate-*' -File -ErrorAction SilentlyContinue) {
-        $dirname = (Get-Content $trigger.FullName -Raw -ErrorAction SilentlyContinue)
+        $dirname = "$(Get-Content $trigger.FullName -Raw -ErrorAction SilentlyContinue)".Trim()
         Remove-Item $trigger.FullName -Force -ErrorAction SilentlyContinue
-        if ($dirname -and $dirname.Trim()) { Add-QueueJob $dirname.Trim() 'daily' }
+        if (-not $dirname) { continue }
+        # Only an existing subscriber folder, with the name rule of the interface (no ".." or path)
+        if ($dirname -cnotmatch '^[A-Za-z0-9_-]{1,64}$' -or
+            -not (Test-Path -LiteralPath (Join-Path (Join-Path $script:SchedRoot 'users') $dirname | Join-Path -ChildPath 'profile.json') -PathType Leaf)) {
+            Write-SchedLog "[SCHEDULER] Trigger $($trigger.Name) ignored: no subscriber folder with that name."
+            continue
+        }
+        Add-QueueJob $dirname 'daily'
     }
 
     # 2. Scheduled generations

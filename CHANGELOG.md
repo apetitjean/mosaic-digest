@@ -2,6 +2,17 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.1] - 2026-12-19
+
+### Security
+- **Subscriber deletion could delete the whole Mosaic data folder** (versions 1.0.0 to 1.1.0). When the subscriber named in the URL did not exist, the interface used the name as given to build the folder path; a name such as `..` pointed outside `users/`, and deleting that "subscriber" removed the data folder (profiles, archives, `.env`, `feeds.json`). The administrator password was required: no anonymous access. Every route now accepts only the folder of an existing subscriber (letters, digits, `_` and `-`, 64 characters at most, a real folder inside `users/`, not a symbolic link) and answers 404 otherwise, before any file is touched; deletion and renaming check the path again just before acting. The same name rule applies to the "Generate now" trigger files read by the scheduler and to the `-User` parameter of both generators.
+
+### Tests
+- New `tests/Test-PathSafety.ps1`, run by CI: raw HTTP requests against the real server with `..`, encoded, slash, backslash, Unicode and symbolic-link names on every subscriber route, then a check that no file changed anywhere; legitimate renaming and deletion; scheduler triggers; generator parameters.
+
+### Upgrading
+- Recommended for every install: `git pull`, then `docker compose up -d --build`. A subscriber folder whose name does not follow the rule above (created by hand) or that is a symbolic link is no longer shown: rename it with letters, digits, `_` or `-`.
+
 ## [1.1.0] - 2026-12-19
 
 ### Fixed

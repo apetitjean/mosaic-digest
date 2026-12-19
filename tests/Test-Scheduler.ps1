@@ -46,6 +46,8 @@ try {
     Assert 'invalid time -> nothing' ($null -eq (Get-StartTime '25:00') -and $null -eq (Get-StartTime 'soon'))
 
     '== Trigger file ("Generate now")'
+    # A trigger only queues an existing subscriber (users/<name>/profile.json); no delivery time: not scheduled
+    foreach ($u in 'alice', 'bob', 'carol') { New-Profile $u @{ name = $u } }
     Reset-State
     Set-Content "$root/generate-alice" 'alice' -NoNewline
     Invoke-SchedulerTick -Now $mon.AddHours(12)

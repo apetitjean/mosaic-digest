@@ -14,13 +14,15 @@
 [CmdletBinding()]
 param(
     [switch]$TestMode,
+    # Subscriber folder name (users/<name>): letters, digits, "_" and "-" only, as the interface creates them
+    [ValidatePattern('^[A-Za-z0-9_-]{0,64}$')]
     [string]$User = "",
     [switch]$MockAI
 )
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.1.0"
+$ScriptVersion = "1.1.1"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────

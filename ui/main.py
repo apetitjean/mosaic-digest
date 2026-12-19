@@ -108,13 +108,35 @@ def save_feeds(data: dict):
     )
 
 
+# A subscriber folder name, as it may appear in a URL or a form: no ".", "/", "\" or other
+# character that could leave users/ (user_dirname() only produces a-z 0-9 _ -).
+USER_DIR_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _confined(path: Path, root: Path) -> bool:
+    """True when path, symbolic links resolved, is a direct child of root (resolved too)."""
+    try:
+        return path.resolve(strict=False).parent == root.resolve(strict=True)
+    except OSError:
+        return False
+
+
+def _is_user_dir(d: Path) -> bool:
+    """A real subscriber folder: valid name, a directory (not a symbolic link) holding profile.json,
+    inside users/."""
+    return (USER_DIR_RE.fullmatch(d.name) is not None and d.is_dir() and not d.is_symlink()
+            and (d / "profile.json").is_file() and _confined(d, config.USERS_DIR))
+
+
 def _resolve_user_dir(username: str) -> str:
-    """Resolves the real folder name (case-insensitive)."""
-    if config.USERS_DIR.exists():
+    """Real folder name of an existing subscriber (name matched ignoring case).
+    Anything else (unknown name, "..", a path, a symbolic link) gets a 404 before any file is touched:
+    every route builds its paths from the value returned here."""
+    if USER_DIR_RE.fullmatch(username or "") and config.USERS_DIR.is_dir():
         for d in config.USERS_DIR.iterdir():
-            if d.name.lower() == username.lower() and (d / "profile.json").exists():
+            if d.name.lower() == username.lower() and _is_user_dir(d):
                 return d.name
-    return username
+    raise HTTPException(status_code=404, detail="Subscriber not found")
 
 
 def user_dirname(name: str) -> str:
@@ -541,7 +563,7 @@ def list_users() -> list[dict]:
     if not config.USERS_DIR.exists():
         return users
     for d in sorted(config.USERS_DIR.iterdir()):
-        if d.is_dir() and (d / "profile.json").exists():
+        if _is_user_dir(d):
             p = load_user(d.name)
             p["_dirname"] = d.name  # real folder name, used in URLs
             p["_latest"] = latest_newsletter(d.name)
@@ -1511,7 +1533,7 @@ def create_user(
 ):
     name = name.strip()
     dirname = user_dirname(name)
-    if not dirname:
+    if not USER_DIR_RE.fullmatch(dirname):
         raise HTTPException(status_code=400, detail="Invalid user name")
     user_dir = config.USERS_DIR / dirname
     if user_dir.exists():
@@ -1568,6 +1590,9 @@ def delete_user(request: Request, username: str, _=Depends(verify)):
     files_to_remove = [
         f"users/{dirname}/{f.name}" for f in user_dir.iterdir() if f.is_file()
     ]
+    # Second guard, right before the deletion: only a folder directly inside users/
+    if not _confined(user_dir, config.USERS_DIR) or user_dir.is_symlink():
+        raise HTTPException(status_code=404, detail="Subscriber not found")
     shutil.rmtree(user_dir)
     git_utils.commit(
         f"feat(users): delete user {dirname}",
@@ -1585,7 +1610,7 @@ def rename_user(request: Request, username: str, new_name: str = Form(...), _=De
     new_dir = user_dirname(new_name)
     def back(msg, kind="danger", target=old_dir):
         return RedirectResponse(f"/users/{target}?toast={quote(msg)}&toast_type={kind}", status_code=303)
-    if not new_dir or len(new_name) > 60:
+    if not USER_DIR_RE.fullmatch(new_dir) or len(new_name) > 60:
         return back(t(request, "Invalid name: use letters or digits (60 characters at most)."))
     if new_dir != old_dir:
         if (config.USERS_DIR / new_dir).exists() or new_dir == "example":
@@ -1596,6 +1621,13 @@ def rename_user(request: Request, username: str, new_name: str = Form(...), _=De
         new_archives = config.DATA_DIR / "archives" / new_dir
         if new_archives.exists():
             return back(t(request, "An archive folder “{dir}” already exists.", dir=new_dir))
+        # Second guard, right before the move: both folders directly inside users/ and archives/
+        archives_root = config.DATA_DIR / "archives"
+        if not (_confined(config.USERS_DIR / old_dir, config.USERS_DIR)
+                and _confined(config.USERS_DIR / new_dir, config.USERS_DIR)
+                and (not old_archives.exists() or (_confined(old_archives, archives_root) and not old_archives.is_symlink()))
+                and (not archives_root.exists() or _confined(new_archives, archives_root))):
+            raise HTTPException(status_code=404, detail="Subscriber not found")
         (config.USERS_DIR / old_dir).rename(config.USERS_DIR / new_dir)
         if old_archives.exists():
             old_archives.rename(new_archives)
