@@ -117,6 +117,12 @@
             <a href="#" onclick="setAllFeeds(false);return false;">{{ _("None") }}</a>
           </span>
         </div>
+        {% if unknown_categories %}
+        <div class="alert alert-warning small py-2">
+          {{ _("These categories no longer exist in the feed list: {names}.", names=unknown_categories | join(", ")) }}
+          {{ _("They are ignored; saving this profile removes them.") }}
+        </div>
+        {% endif %}
 
         <style>
           .accordion-button { display: flex; align-items: center; }

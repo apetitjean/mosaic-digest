@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.1.7"
+$ScriptVersion = "1.1.8"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -1149,6 +1149,30 @@ function Resolve-ChosenCategories {
     return $chosen
 }
 
+# Categories of the profile against feeds.json (issue #1): names the unknown ones (deleted category,
+# feeds.json edited by hand) and says plainly why nothing is sent. $false: no newsletter for this reader.
+function Test-ProfileCategories {
+    param(
+        [PSCustomObject]$Profile,
+        [string[]]$KnownNames
+    )
+    $selected = @($Profile.categories | Where-Object { $_ })
+    if ($selected.Count -eq 0) {
+        Write-Log "No category selected in the profile — newsletter skipped" -Level "WARN" -UserName $Profile.name
+        return $false
+    }
+    # Same matching as Get-UserArticles (-notin: case ignored)
+    $unknown = @($selected | Where-Object { $_ -notin $KnownNames })
+    if ($unknown.Count -gt 0) {
+        Write-Log "Unknown categories ignored: $($unknown -join ', ')" -Level "WARN" -UserName $Profile.name
+    }
+    if ($unknown.Count -eq $selected.Count) {
+        Write-Log "None of the categories of the profile exists in feeds.json — newsletter skipped" -Level "WARN" -UserName $Profile.name
+        return $false
+    }
+    $true
+}
+
 function Get-UserArticles {
     param(
         [System.Collections.Specialized.OrderedDictionary]$AllArticles,
@@ -2224,6 +2248,8 @@ foreach ($userDir in $userDirs) {
             Write-Log "User disabled — skipped" -UserName $userName
             continue
         }
+
+        if (-not (Test-ProfileCategories -Profile $profile -KnownNames @($feedsConfig.categories.name))) { continue }
 
         $promptTemplate = Get-UserPromptTemplate $userDir.FullName $profile
         $seenUrls       = Get-UserSeenUrls $userDir.FullName

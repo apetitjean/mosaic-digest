@@ -602,6 +602,39 @@ def category_names(feeds_data: dict) -> list[str]:
     return [c["name"] for c in feeds_data.get("categories", [])]
 
 
+def unknown_categories(profile: dict, known: list[str]) -> list[str]:
+    """Categories of a profile that feeds.json no longer has (deleted category, file edited by hand).
+    Names compared ignoring case, as the generator does (issue #1)."""
+    known_folded = {n.casefold() for n in known}
+    return [c for c in (profile.get("categories") or []) if c and c.casefold() not in known_folded]
+
+
+def remove_category_from_profiles(cat_name: str) -> list[str]:
+    """Removes a deleted category from every profile: categories, display order, feed choices.
+    Returns the profile files changed."""
+    changed = []
+    for user_dir in sorted(config.USERS_DIR.iterdir()) if config.USERS_DIR.is_dir() else []:
+        if not _is_user_dir(user_dir):
+            continue
+        profile_file = user_dir / "profile.json"
+        try:
+            p = json.loads(profile_file.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        modified = False
+        for key in ("categories", "category_order"):
+            if isinstance(p.get(key), list) and cat_name in p[key]:
+                p[key] = [c for c in p[key] if c != cat_name]
+                modified = True
+        if isinstance(p.get("feed_overrides"), dict) and cat_name in p["feed_overrides"]:
+            del p["feed_overrides"][cat_name]
+            modified = True
+        if modified:
+            profile_file.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            changed.append(f"users/{user_dir.name}/profile.json")
+    return changed
+
+
 
 
 def _extract_execution_logs(log_file_path: Path, timestamp_str: str) -> str:
@@ -697,6 +730,9 @@ def set_ui_language(code: str, request: Request):
 def dashboard(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
     users = list_users()
+    known = category_names(feeds_data)
+    for u in users:
+        u["_unknown_cats"] = unknown_categories(u, known)
     cat_count = len(feeds_data.get("categories", []))
     feed_count = sum(len(c.get("feeds", [])) for c in feeds_data.get("categories", []))
     return templates.TemplateResponse(request, "dashboard.html", {
@@ -789,9 +825,12 @@ def _parse_feed_errors(days: int = 7) -> dict:
 def feeds_page(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
     feed_health = _parse_feed_errors(days=7)
+    reader_cats = [u.get("categories") or [] for u in list_users()]   # how many readers use each category
     return templates.TemplateResponse(request, "feeds.html", {
         "request": request,
         "categories": feeds_data.get("categories", []),
+        "category_readers": {c["name"]: sum(1 for cats in reader_cats if c["name"] in cats)
+                             for c in feeds_data.get("categories", [])},
         "feed_health": feed_health,
         "label_languages": {k: v for k, v in config.LANGUAGES.items() if k != "en"},
         "version": config.APP_VERSION,
@@ -884,11 +923,16 @@ def delete_category(request: Request, cat_name: str, _=Depends(verify)):
     data = load_feeds()
     data["categories"] = [c for c in data["categories"] if c["name"] != cat_name]
     save_feeds(data)
+    # The readers lose it too, as a rename updates them (issue #1)
+    profiles = remove_category_from_profiles(cat_name)
     git_utils.commit(
         f'feat(feeds): remove category "{cat_name}"',
-        ["feeds.json"]
+        ["feeds.json", *profiles]
     )
-    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category “{name}” deleted.', name=cat_name))}&toast_type=warning", status_code=303)
+    msg = t(request, 'Category “{name}” deleted.', name=cat_name)
+    if profiles:
+        msg += " " + t(request, "It was removed from {n} reader profile(s).", n=len(profiles))
+    return RedirectResponse(f"/feeds?toast={quote(msg)}&toast_type=warning", status_code=303)
 
 
 @app.post("/feeds/category/{cat_name}/feed")
@@ -1720,6 +1764,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "profile": profile,
         "dirname": dirname,
         "cats_state": cats_state,
+        "unknown_categories": unknown_categories(profile, [c["name"] for c in all_cats_data]),
         "languages": config.LANGUAGES,
         "version": config.APP_VERSION,
         "profile_description": profile_description,

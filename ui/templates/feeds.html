@@ -32,7 +32,8 @@
               data-name="{{ cat.name }}" data-labels="{{ (cat.labels or {}) | tojson | forceescape }}" onclick="openRenameModal(this)">✏️ {{ _('Rename') }}</button>
       <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/delete" class="d-inline">
         <button type="button" class="btn btn-sm btn-outline-danger"
-                data-msg="{{ _('Delete the category “{name}” and its {n} feeds?', name=cat.name, n=cat.feeds|length) }}"
+                {% set readers = category_readers.get(cat.name, 0) %}
+                data-msg="{{ _('Delete the category “{name}” and its {n} feeds?', name=cat.name, n=cat.feeds|length) }}{% if readers %} {{ _('It is used by {n} reader, it will be removed from their profile.', n=readers) if readers == 1 else _('It is used by {n} readers, it will be removed from their profiles.', n=readers) }}{% endif %}"
                 onclick="confirmThen(this.dataset.msg, () => this.closest('form').submit())">✕</button>
       </form>
     </span>

@@ -306,6 +306,8 @@ A list of categories, each with a name, an emoji, an optional `color` (hex, used
 
 A feed may sit in several categories. An item found in more than one of a reader's categories is scored and sent once, in the category the scoring model finds best among them (the first one if it gives no valid answer).
 
+Renaming a category on the Feeds page updates the readers' profiles; deleting one removes it from them (the confirmation says how many readers use it). A category a profile names but `feeds.json` no longer has (file edited by hand, for example) is ignored: struck through on the dashboard, named on the reader page (saving the profile removes it) and in the log (`Unknown categories ignored: …`). A reader left with no known category gets no newsletter, and the dashboard and the log say so.
+
 ---
 
 ## Admin interface

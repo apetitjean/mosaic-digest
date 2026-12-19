@@ -2,6 +2,15 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.8] - 2026-12-19
+
+### Fixed
+- A reader whose categories are not in `feeds.json` no longer gets nothing in silence (#1):
+  - deleting a category on the Feeds page removes it from the readers' profiles (categories, order, feed choices), as renaming already updated them; the confirmation says how many readers use it;
+  - the dashboard strikes through an unknown category, with a "No known category: nothing to send" badge when none is left;
+  - the reader page names the categories that no longer exist (saving the profile removes them);
+  - the log says `Unknown categories ignored: …`, and explains a skipped newsletter (no category, or none known) instead of `No content`.
+
 ## [1.1.7] - 2026-12-19
 
 ### Docker
