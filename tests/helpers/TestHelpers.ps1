@@ -8,6 +8,7 @@
     - Get-RepoRoot, Get-ScriptFunction: load functions of a Mosaic script without running the script
     - Test-UiRequirement, Test-UiRequired: can the web interface run here, must it (CI)
     - Start-MosaicUi, Stop-MosaicUi: the real server (uvicorn) on a temporary data folder
+    - Invoke-MosaicUi: an HTTP request to the interface that never follows redirects (status, Location, cookies, content)
     - Send-RawHttp: an HTTP request sent byte for byte over a socket (paths are never normalised)
     - Start-MockLlmServer, Stop-MockLlmServer, Get-LastMockRequest: fake LLM server (MockLlmServer.ps1)
 #>
@@ -63,6 +64,8 @@ function Start-MosaicUi {
     .SYNOPSIS
         Starts the real web interface (uvicorn) on a data folder and waits until it answers.
         The server log goes next to the data folder (uvicorn.out / uvicorn.err), not inside it.
+        The variables are given to the server process only: the environment of the test session is never changed.
+        An empty -Username starts it without account (first run). -Environment adds variables or, with $null, removes them.
     #>
     param(
         [Parameter(Mandatory)][string]$DataDir,
@@ -70,21 +73,27 @@ function Start-MosaicUi {
         [string]$Username = 'tester',
         [string]$Password = 'tester-password',
         [string]$LogFile = (Join-Path (Split-Path $DataDir -Parent) 'newsletter.log'),
+        [hashtable]$Environment = @{},
         [int]$TimeoutSeconds = 30
     )
     $logDir = Split-Path $DataDir -Parent
-    $env:MOSAIC_DATA_DIR = $DataDir
-    $env:MOSAIC_LOG_FILE = $LogFile
-    $env:UI_USERNAME = $Username
-    $env:UI_PASSWORD = $Password
+    # Variables that change the behaviour of the interface are cleared unless given
+    $vars = @{
+        MOSAIC_DATA_DIR = $DataDir; MOSAIC_LOG_FILE = $LogFile
+        UI_USERNAME = $null; UI_PASSWORD = $null; UI_PASSWORD_HASH = $null; UI_PASSWORD_FILE = $null
+        UI_LANGUAGE = $null; FIRST_RUN_WINDOW_MINUTES = $null
+    }
+    if ($Username) { $vars.UI_USERNAME = $Username; $vars.UI_PASSWORD = $Password }
+    foreach ($k in $Environment.Keys) { $vars[$k] = $Environment[$k] }
     $process = Start-Process (Get-PythonCommand) -ArgumentList '-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', $Port `
-        -WorkingDirectory (Join-Path (Get-RepoRoot) 'ui') -PassThru `
+        -WorkingDirectory (Join-Path (Get-RepoRoot) 'ui') -PassThru -Environment $vars `
         -RedirectStandardOutput (Join-Path $logDir 'uvicorn.out') -RedirectStandardError (Join-Path $logDir 'uvicorn.err')
     $ui = [pscustomobject]@{
         Process = $process
         Port    = $Port
         BaseUrl = "http://127.0.0.1:$Port"
-        Auth    = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${Username}:$Password"))
+        Auth    = if ($Username) { 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${Username}:$Password")) } else { '' }
+        LogDir  = $logDir
     }
     $deadline = [datetime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([datetime]::UtcNow -lt $deadline) {
@@ -96,6 +105,59 @@ function Start-MosaicUi {
     throw "The web interface did not start on port ${Port}: $err"
 }
 
+function Get-BasicAuth([string]$User, [string]$Password) {
+    'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${User}:$Password"))
+}
+
+function Invoke-MosaicUi {
+    <#
+    .SYNOPSIS
+        Sends one request to the interface and never follows a redirect. Returns StatusCode, Location,
+        SetCookie, Headers (response and content headers, lower-case names) and Content (UTF-8 text).
+        -Form: a hashtable, or a list of pairs @(@('name', 'value'), …) when a field repeats (checkboxes);
+        an empty list sends an empty form. -Auth: the Authorization value, the server's account by default, '' for none.
+        -Lang: sends the mosaic_lang cookie.
+    #>
+    param(
+        [Parameter(Mandatory)]$Ui,
+        [string]$Method = 'GET',
+        [Parameter(Mandatory)][string]$Path,
+        $Form,
+        [hashtable]$Headers = @{},
+        $Auth = $null,
+        [string]$Lang = ''
+    )
+    $handler = [System.Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false; $handler.UseCookies = $false
+    $client = [System.Net.Http.HttpClient]::new($handler)
+    $client.Timeout = [timespan]::FromSeconds(30)
+    try {
+        $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), "$($Ui.BaseUrl)$Path")
+        $authValue = if ($null -eq $Auth) { $Ui.Auth } else { $Auth }
+        if ($authValue) { $req.Headers.TryAddWithoutValidation('Authorization', $authValue) | Out-Null }
+        if ($Lang) { $req.Headers.TryAddWithoutValidation('Cookie', "mosaic_lang=$Lang") | Out-Null }
+        foreach ($k in $Headers.Keys) { $req.Headers.TryAddWithoutValidation($k, [string]$Headers[$k]) | Out-Null }
+        if ($PSBoundParameters.ContainsKey('Form')) {
+            $pairs = [System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[string, string]]]::new()
+            if ($Form -is [System.Collections.IDictionary]) {
+                foreach ($k in $Form.Keys) { $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new($k, $Form[$k])) }
+            } else {
+                foreach ($kv in @($Form)) { $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new($kv[0], $kv[1])) }
+            }
+            $req.Content = [System.Net.Http.FormUrlEncodedContent]::new($pairs)
+        }
+        $resp = $client.SendAsync($req).GetAwaiter().GetResult()
+        $hdrs = @{}
+        foreach ($h in @($resp.Headers) + @($resp.Content.Headers)) { $hdrs[$h.Key.ToLowerInvariant()] = $h.Value -join ', ' }
+        [pscustomobject]@{
+            StatusCode = [int]$resp.StatusCode
+            Location   = if ($resp.Headers.Location) { $resp.Headers.Location.OriginalString } else { '' }
+            SetCookie  = (($resp.Headers | Where-Object Key -eq 'Set-Cookie').Value -join '; ')
+            Headers    = $hdrs
+            Content    = [Text.Encoding]::UTF8.GetString($resp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
+        }
+    } finally { $client.Dispose() }
+}
 function Stop-MosaicUi($Ui) {
     if ($Ui -and $Ui.Process -and -not $Ui.Process.HasExited) {
         Stop-Process -Id $Ui.Process.Id -Force -ErrorAction SilentlyContinue

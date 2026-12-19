@@ -2,6 +2,12 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.4] - 2026-12-19
+
+### Tests
+- The interface tests are now Pester tests in `tests/integration/` (`PathSafety`, `UiSmoke`, `Setup`): 469 tests. Each subscriber name that tries to leave `users/` is now checked on each route as a test of its own (276 cases instead of one global check), so a failure names the route and the name. The category label and delivery status checks, which need no interface, moved to `tests/unit/LabelsAndDelivery.Tests.ps1`. The former `tests/Test-*.ps1` interface files still run until the CI reports only on Pester.
+- `Start-MosaicUi` gives its variables to the server process only (`-Environment`, an empty `-Username` for a first run without account), so no test file changes the environment of the next one; new `Invoke-MosaicUi`, an HTTP request that never follows redirects.
+
 ## [1.1.3] - 2026-12-19
 
 ### Tests
