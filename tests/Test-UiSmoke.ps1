@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # ── Fake LLM server (Ollama + OpenAI-compatible) ───────────────────────────
-. "$PSScriptRoot/MockLlmServer.ps1"
+. "$PSScriptRoot/helpers/MockLlmServer.ps1"
 $mock = Start-MockLlmServer -Port ($Port + 1)
 
 # ── Temporary Mosaic folder ─────────────────────────────────────────────────

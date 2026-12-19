@@ -49,8 +49,14 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
 - **Tests**: `pwsh tests/Test-*.ps1` (no network, no LLM): `Test-Resumes`, `Test-Tides`, `Test-Youtube`, `Test-ARetenir`, `Test-LlmProviders`, `Test-Scheduler`, `Test-Selection`; interface: `Test-UiSmoke` (every page), `Test-Setup` (wizard and settings) and `Test-PathSafety` (subscriber names that try to leave `users/`, see invariant 8), which need `pip install -r ui/requirements.txt`. With Docker, prefix with `docker compose run --rm worker`.
+- **Pester tests** (migration in progress: the `Test-*.ps1` files above move one by one to `tests/unit/` and `tests/integration/`, then are deleted): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; already in the worker image), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
+  - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
+  - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
+  - Functions of a script: `. (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Name1', 'Name2')` in `BeforeAll` (taken from the syntax tree; the script never runs).
+  - Interface tests: `Start-MosaicUi` / `Stop-MosaicUi` (real uvicorn), `Send-RawHttp` (paths sent byte for byte), `Start-MockLlmServer`; skip with `-Skip:$skipUi -Because '…'` where `$skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)`.
+  - Report: JUnit (`test-results/`, not versioned); in GitHub Actions, a summary table on the page of the run.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
-- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax and tests, Python syntax, the interface smoke test, the Docker builds and a secret scan (gitleaks).
+- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax and tests, the Pester unit and integration tests (JUnit reports kept as artifacts, summary on the page of the run), Python syntax, the interface tests, the Docker builds (with the unit tests run in the worker image) and a secret scan (gitleaks).
 
 ## Localisation
 
@@ -215,7 +221,9 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `tools/Invoke-MosaicScheduler.ps1` | Scheduler |
 | `tools/Invoke-Demo.ps1` | Demo newsletter without LLM or e-mail |
 | `tools/ast_check.ps1` | PowerShell syntax check |
-| `tests/Test-*.ps1` | Tests (no network, no LLM) |
+| `tests/Test-*.ps1` | Tests (no network, no LLM), being moved to Pester |
+| `tests/Invoke-Tests.ps1` | Runs the Pester tests (`tests/unit/`, `tests/integration/`): JUnit report, GitHub summary |
+| `tests/helpers/` | Test helpers (`TestHelpers.ps1`, `MockLlmServer.ps1`) |
 | `feeds.example.json`, `.env.example` | Templates of `feeds.json` and `.env` (those two are not versioned) |
 | `users/<n>/profile.json`, `seen_articles.json`, `reports/` | Per-user data (not versioned, except `users/example/`) |
 | `CHANGELOG.md`, `ROADMAP.md` | Version history, planned work |

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Same version as $PesterVersion in tests/Invoke-Tests.ps1 and PESTER_VERSION in docker/worker.Dockerfile
+  PESTER_VERSION: "6.3.0"
+
 jobs:
   powershell:
     name: PowerShell syntax and tests
@@ -31,6 +35,19 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed++ }
           }
           if ($failed) { throw "$failed test file(s) failed" }
+      - name: Install Pester
+        shell: pwsh
+        run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
+      - name: Pester unit tests
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -ResultPath test-results/junit-unit.xml
+      - name: Keep the unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-unit
+          path: test-results/junit-unit.xml
+          if-no-files-found: ignore
 
   ui:
     name: Web interface
@@ -53,6 +70,19 @@ jobs:
       - name: Subscriber path checks (raw HTTP, scheduler, generators)
         shell: pwsh
         run: pwsh -NoProfile -File tests/Test-PathSafety.ps1 -Require
+      - name: Install Pester
+        shell: pwsh
+        run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
+      - name: Pester integration tests
+        shell: pwsh
+        run: pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Integration -RequireUi -ResultPath test-results/junit-integration.xml
+      - name: Keep the integration test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-integration
+          path: test-results/junit-integration.xml
+          if-no-files-found: ignore
 
   docker:
     name: Docker images
@@ -65,6 +95,8 @@ jobs:
           docker compose config --quiet
       - name: Build
         run: docker compose build
+      - name: Pester in the worker image
+        run: docker compose run --rm --no-deps -T worker pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -Verbosity Normal -ResultPath /tmp/junit.xml
 
   secrets:
     name: Secret scan
