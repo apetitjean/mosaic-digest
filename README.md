@@ -265,6 +265,8 @@ Fields (only `name` and `email` are required):
 | `category_order` | `null` | Display order of the categories |
 | `max_per_cat` | `6` | Max articles per category |
 | `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos); a video must also reach `score_threshold` |
+| `source_languages` | `[]` | Languages of the sources the reader receives (ISO 639-1 codes, e.g. `["fr", "ru"]`); empty = every language. See *Feeds and categories* for how the language of an item is known |
+| `include_unknown_language` | `true` | With `source_languages` set: keep the items whose language stays unknown (`false` drops them) |
 | `a_retenir_max` | `3` | Number of highlights (1-5) |
 | `delivery_time` | — | Delivery time `"HH:MM"` (local time) |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
@@ -308,6 +310,14 @@ With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose 
 A list of categories, each with a name, an emoji, an optional `color` (hex, used in the e-mail) and a list of feeds. Edited from the interface (`/feeds`). Not versioned: created from `feeds.example.json` (12 categories, about 90 checked feeds: AI, tech, cybersecurity, open source, science, space, robotics, home automation…) on first start. YouTube channels can be added from a channel URL or imported from a Google Takeout export.
 
 A feed may sit in several categories. An item found in more than one of a reader's categories is scored and sent once, in the category the scoring model finds best among them (the first one if it gives no valid answer).
+
+Each feed can declare its language: `"language": "de"` (an ISO 639-1 code), `"auto"`, or nothing. The Feeds page shows it in a list for each feed, and fills it from the RSS `<language>` element when a feed is detected. Readers who choose the languages of their sources (`source_languages`, reader page) only receive items in those languages:
+
+- an item of a feed with a declared language, or whose feed gives one (RSS `<language>`, Atom `xml:lang`), and not in the reader's languages, is dropped **before scoring**, at no cost for the model;
+- an item of unknown language (YouTube channels, feeds without `<language>`, feeds set to `"auto"` because they mix languages or declare a wrong one) is marked for the scoring model, which also gives its language; the code then drops it if the reader does not read it;
+- an item whose language stays unknown is kept, unless the reader unchecked *Include items whose language is unknown* (`include_unknown_language`).
+
+The scoring report lists the dropped items (language, before or after scoring) and counts the unknown ones kept. Readers who choose no language get every item, as before.
 
 Renaming a category on the Feeds page updates the readers' profiles; deleting one removes it from them (the confirmation says how many readers use it). A category a profile names but `feeds.json` no longer has (file edited by hand, for example) is ignored: struck through on the dashboard, named on the reader page (saving the profile removes it) and in the log (`Unknown categories ignored: …`). A reader left with no known category gets no newsletter, and the dashboard and the log say so.
 

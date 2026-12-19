@@ -117,6 +117,7 @@ function Invoke-MosaicUi {
         -Form: a hashtable, or a list of pairs @(@('name', 'value'), …) when a field repeats (checkboxes);
         an empty list sends an empty form. -Auth: the Authorization value, the server's account by default, '' for none.
         -Lang: sends the mosaic_lang cookie.
+        -Json: an object sent as a JSON body (the routes of the page scripts).
     #>
     param(
         [Parameter(Mandatory)]$Ui,
@@ -125,7 +126,8 @@ function Invoke-MosaicUi {
         $Form,
         [hashtable]$Headers = @{},
         $Auth = $null,
-        [string]$Lang = ''
+        [string]$Lang = '',
+        $Json
     )
     $handler = [System.Net.Http.HttpClientHandler]::new()
     $handler.AllowAutoRedirect = $false; $handler.UseCookies = $false
@@ -145,6 +147,9 @@ function Invoke-MosaicUi {
                 foreach ($kv in @($Form)) { $pairs.Add([System.Collections.Generic.KeyValuePair[string, string]]::new($kv[0], $kv[1])) }
             }
             $req.Content = [System.Net.Http.FormUrlEncodedContent]::new($pairs)
+        }
+        if ($PSBoundParameters.ContainsKey('Json')) {
+            $req.Content = [System.Net.Http.StringContent]::new(($Json | ConvertTo-Json -Depth 5 -Compress), [Text.Encoding]::UTF8, 'application/json')
         }
         $resp = $client.SendAsync($req).GetAwaiter().GetResult()
         $hdrs = @{}

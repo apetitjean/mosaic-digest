@@ -173,7 +173,7 @@ Describe 'Invoke-YoutubeCacheRefresh' {
 
 Describe 'Get-FeedItems (main script)' {
     BeforeAll {
-        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems')
+        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems', 'Get-FeedLanguage', 'ConvertTo-LanguageCode')
         $script:DescMaxLen = 300
         $script:YtWaitSec = 0     # no real wait between retries
         $script:YtCacheDir = Join-Path $script:tmp 'items'; $script:YtCachePreferHours = 12; $script:YtCacheMaxHours = 72

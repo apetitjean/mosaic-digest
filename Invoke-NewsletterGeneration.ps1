@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.5.0"
+$ScriptVersion = "1.6.0"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -960,7 +960,8 @@ function Build-ArticleIndex {
     param(
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
         [switch]$IncludeSourceDate,
-        [hashtable]$Scores = $null
+        [hashtable]$Scores = $null,
+        [switch]$MarkUnknownLanguage          # "LANGUAGE: ?" on items of unknown language (issue #11)
     )
     $sb  = [System.Text.StringBuilder]::new()
     $map = [ordered]@{}
@@ -977,6 +978,9 @@ function Build-ArticleIndex {
             $map[$shortKey] = $key
             [void]$sb.AppendLine("- $(Tr 'llm.idx.key'): $shortKey")
             [void]$sb.AppendLine("  $(Tr 'llm.idx.title'): $($a.Title)")
+            if ($MarkUnknownLanguage -and -not ($a.PSObject.Properties['Language'] -and $a.Language)) {
+                [void]$sb.AppendLine("  $(Tr 'llm.idx.language'): ?")
+            }
             if ($a.PSObject.Properties['Candidates'] -and @($a.Candidates).Count -gt 1) {
                 [void]$sb.AppendLine("  $(Tr 'llm.idx.categories'): $((@($a.Candidates) | ForEach-Object { (Get-CategoryMeta $_).Label }) -join ' | ')")
             }
@@ -1028,7 +1032,7 @@ function Save-UserSeenUrls([string]$UserPath, [System.Collections.Specialized.Or
 
 # ─── Fetch RSS/Atom ───────────────────────────────────────────────────────────
 function Get-FeedItems {
-    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS")
+    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '')
 
     $items = [System.Collections.Generic.List[PSCustomObject]]::new()
     try {
@@ -1050,6 +1054,11 @@ function Get-FeedItems {
         $entries = if ($rssEntries -and $rssEntries.Count -gt 0)   { $rssEntries }
                    elseif ($atomEntries -and $atomEntries.Count -gt 0) { $atomEntries }
                    else { @() }
+
+        # Language of the items (issue #11): declared in feeds.json, else RSS <language> or Atom xml:lang
+        $langNode = $xml.SelectSingleNode("//channel/*[local-name()='language']")
+        $feedLang = if ($langNode) { $langNode.InnerText } elseif ($xml.DocumentElement) { $xml.DocumentElement.GetAttribute('xml:lang') } else { '' }
+        $itemLang = Get-FeedLanguage -Declared $Language -FeedLanguage $feedLang
 
         $cutoff = (Get-Date).ToUniversalTime().AddHours(-$HoursBack)
 
@@ -1084,6 +1093,7 @@ function Get-FeedItems {
                 Feed    = $FeedName; FeedUrl = $Url; Title = $title; Link = $link
                 Date    = $pubDate;  Summary = $desc
                 IsVideo = ($link -match 'youtube\.com/(watch\?v=|shorts/)')
+                Language = $itemLang
             })
         }
         $unit = if ($FeedType -eq "YouTube") { "video(s)" } else { "article(s)" }
@@ -1092,6 +1102,93 @@ function Get-FeedItems {
     catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $($_.Exception.Message)" -Level "WARN" }
 
     return ,$items
+}
+
+# ─── Source languages (issue #11) ────────────────────────────────────────────
+# Language code of a feed or of an answer: "fr-FR", "en_GB", "zh-Hans" → "fr", "en", "zh".
+# "auto", an empty value or anything else → "" (unknown).
+function ConvertTo-LanguageCode([string]$Value) {
+    $v = "$Value".Trim().ToLowerInvariant()
+    if ($v -match '^([a-z]{2,3})(?:[-_][a-z0-9]{2,8})*$') { return $Matches[1] }
+    ''
+}
+
+# Language given to the items of a feed: the one declared in feeds.json, else the feed's own
+# (RSS <language>, Atom xml:lang). "auto" leaves it unknown: the scoring pass names it per item.
+function Get-FeedLanguage([string]$Declared, [string]$FeedLanguage) {
+    if ("$Declared".Trim() -ieq 'auto') { return '' }
+    $code = ConvertTo-LanguageCode $Declared
+    if ($code) { return $code }
+    ConvertTo-LanguageCode $FeedLanguage
+}
+
+# The reader's choice: source_languages (none = every language, no filter) and
+# include_unknown_language (default true: an item whose language stays unknown is kept).
+function Get-SourceLanguageFilter([PSCustomObject]$Profile) {
+    $langs = @()
+    if ($Profile.PSObject.Properties['source_languages'] -and $Profile.source_languages) {
+        $langs = @(@($Profile.source_languages) | ForEach-Object { ConvertTo-LanguageCode $_ } | Where-Object { $_ } | Select-Object -Unique)
+    }
+    $include = $true
+    if ($Profile.PSObject.Properties['include_unknown_language'] -and $null -ne $Profile.include_unknown_language) {
+        $include = "$($Profile.include_unknown_language)" -notin @('False', 'false', '0', '')
+    }
+    [PSCustomObject]@{ Active = ($langs.Count -gt 0); Languages = $langs; IncludeUnknown = $include }
+}
+
+# Keeps the items in the reader's languages. Before scoring, only items of a known language are
+# judged (unknown ones go to the scoring pass, which names their language). With -Final (after
+# scoring), $Detected (item key → code) gives the language of the unknown ones; those still unknown
+# are kept only when the reader includes them. Dropped: item, category, language ("?" unknown), stage.
+function Select-ItemsByLanguage {
+    param(
+        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
+        [PSCustomObject]$Filter,
+        [hashtable]$Detected = @{},
+        [switch]$Final
+    )
+    if (-not $Filter -or -not $Filter.Active) {
+        return [PSCustomObject]@{ Articles = $ArticlesByCategory; Dropped = @(); UnknownCount = 0 }
+    }
+    $stage   = if ($Final) { 'after' } else { 'before' }
+    $result  = [System.Collections.Specialized.OrderedDictionary]::new()
+    $dropped = [System.Collections.Generic.List[object]]::new()
+    $unknown = 0
+    foreach ($cat in $ArticlesByCategory.Keys) {
+        $keep = [System.Collections.Generic.List[object]]::new()
+        foreach ($a in @($ArticlesByCategory[$cat])) {
+            if ($null -eq $a) { continue }
+            $key  = if ($a.Link) { $a.Link } else { $a.Title }
+            $lang = if ($a.PSObject.Properties['Language']) { "$($a.Language)" } else { '' }
+            if (-not $lang -and $Final -and $Detected -and $Detected.ContainsKey($key)) { $lang = $Detected[$key] }
+            if ($lang) {
+                if ($lang -in $Filter.Languages) { $keep.Add($a) }
+                else { $dropped.Add([PSCustomObject]@{ Item = $a; Category = $cat; Language = $lang; Stage = $stage }) }
+                continue
+            }
+            if ($Final -and -not $Filter.IncludeUnknown) {
+                $dropped.Add([PSCustomObject]@{ Item = $a; Category = $cat; Language = '?'; Stage = $stage })
+                continue
+            }
+            $unknown++
+            $keep.Add($a)
+        }
+        if ($keep.Count -gt 0) { $result[$cat] = @($keep) }
+    }
+    [PSCustomObject]@{ Articles = $result; Dropped = @($dropped); UnknownCount = $unknown }
+}
+
+# Reads the "languages" part of the scoring answer: short key → language code. Returns item key → code.
+function Resolve-DetectedLanguages {
+    param($Answer, [System.Collections.Specialized.OrderedDictionary]$KeyMap)
+    $found = @{}
+    if (-not $Answer) { return $found }
+    foreach ($p in $Answer.PSObject.Properties) {
+        if (-not $KeyMap.Contains($p.Name)) { continue }
+        $code = ConvertTo-LanguageCode "$($p.Value)"
+        if ($code) { $found[$KeyMap[$p.Name]] = $code }
+    }
+    $found
 }
 
 # ─── Filtering by the user's categories ──────────────────────────────────────
@@ -1677,7 +1774,9 @@ function Save-ScoringReport {
         [hashtable]$ResumesMap,
         [System.Collections.Specialized.OrderedDictionary]$TopVideos,
         [string]$Timestamp,
-        [hashtable]$ChosenCategories = @{}
+        [hashtable]$ChosenCategories = @{},
+        [object[]]$LanguageDropped = @(),         # items dropped by source language (issue #11)
+        [int]$UnknownLanguageKept = 0
     )
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
@@ -1721,6 +1820,15 @@ function Save-ScoringReport {
     [void]$sb.AppendLine("| **Articles kept** | $retenuArts / $totalArts |")
     if ($totalVids -gt 0) {
         [void]$sb.AppendLine("| **Videos selected** | $retenuVids / $totalVids |")
+    }
+    $langLabel = { param($l) if ($l -eq '?') { 'unknown' } else { $l } }
+    if ($LanguageDropped.Count -gt 0) {
+        $byLang = [ordered]@{}
+        foreach ($d in $LanguageDropped) { $l = & $langLabel $d.Language; $byLang[$l] = 1 + [int]$byLang[$l] }
+        [void]$sb.AppendLine("| **Dropped (source language)** | $($LanguageDropped.Count): $(($byLang.Keys | ForEach-Object { "$_ $($byLang[$_])" }) -join ', ') |")
+    }
+    if ($UnknownLanguageKept -gt 0) {
+        [void]$sb.AppendLine("| **Unknown language, kept** | $UnknownLanguageKept |")
     }
     [void]$sb.AppendLine("")
 
@@ -1797,6 +1905,19 @@ function Save-ScoringReport {
         [void]$sb.AppendLine("")
     }
 
+    if ($LanguageDropped.Count -gt 0) {
+        [void]$sb.AppendLine("## Dropped by source language")
+        [void]$sb.AppendLine("")
+        [void]$sb.AppendLine("| Title | Source | Language | When |")
+        [void]$sb.AppendLine("|-------|--------|:--------:|------|")
+        foreach ($d in $LanguageDropped) {
+            $titleMd  = $d.Item.Title -replace '\|', '｜' -replace '\[', '﹇' -replace '\]', '﹈'
+            $titleStr = if ($d.Item.Link) { "[$titleMd]($($d.Item.Link))" } else { $titleMd }
+            [void]$sb.AppendLine("| $titleStr | $($d.Item.Feed -replace '\|', '｜') | $(& $langLabel $d.Language) | $($d.Stage) scoring |")
+        }
+        [void]$sb.AppendLine("")
+    }
+
     $reportFile = Join-Path $reportsDir "scoring-$Timestamp.md"
     [System.IO.File]::WriteAllText($reportFile, $sb.ToString(), [System.Text.Encoding]::UTF8)
     Write-Log "Scoring report → $reportFile" -UserName $Profile.name
@@ -1810,7 +1931,8 @@ function Invoke-OllamaScoring {
         [PSCustomObject]$Profile,
         [string]$UserPath = "",
         [string]$OverrideProvider = 'ollama',
-        [string]$OverrideModel    = ''
+        [string]$OverrideModel    = '',
+        [switch]$DetectLanguage                 # ask the language of the items of unknown language (issue #11)
     )
 
     # MockAI: random scores 5-9 without any LLM call
@@ -1823,12 +1945,12 @@ function Invoke-OllamaScoring {
             }
         }
         Write-Log "MockAI — simulated scoring ($($mockScores.Count) articles, scores 5-9)" -UserName $Profile.name
-        return [PSCustomObject]@{ Scores = $mockScores; Categories = @{} }
+        return [PSCustomObject]@{ Scores = $mockScores; Categories = @{}; Languages = @{} }
     }
 
     $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
     $effectiveProvider = $OverrideProvider
-    $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory
+    $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -MarkUnknownLanguage:$DetectLanguage
     $keyMap       = $idx.KeyMap
     $articleCount = $idx.Count
 
@@ -1844,6 +1966,11 @@ function Invoke-OllamaScoring {
     $prompt = $prompt.Replace('{{ARTICLES}}',       $idx.Text)
     $hasChoice = $idx.Text.Contains("  $(Tr 'llm.idx.categories'): ")
     $prompt = $prompt.Replace('{{CATEGORY_RULE}}',  $(if ($hasChoice) { Tr 'llm.scoring.category_rule' } else { '' }))
+    $hasUnknownLang = $DetectLanguage -and $idx.Text.Contains("  $(Tr 'llm.idx.language'): ?")
+    $languageRule   = if ($hasUnknownLang) { Tr 'llm.scoring.language_rule' } else { '' }
+    # A prompt edited before 1.6.0 has no {{LANGUAGE_RULE}}: the rule goes at the end
+    if ($prompt.Contains('{{LANGUAGE_RULE}}')) { $prompt = $prompt.Replace('{{LANGUAGE_RULE}}', $languageRule) }
+    elseif ($languageRule) { $prompt = $prompt.TrimEnd() + "`n" + $languageRule }
 
     Write-Log "Scoring LLM ($effectiveProvider/$effectiveModel, $articleCount articles)..." -UserName $Profile.name
     $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think (Get-EffectiveThink $Profile 'think_scoring' $script:OllamaThinkScoring) -NumCtx $script:OllamaNumCtxScoring).Trim()
@@ -1877,7 +2004,13 @@ function Invoke-OllamaScoring {
         $catAnswer = if ($result.PSObject.Properties['categories']) { $result.categories } else { $null }
         $chosen = Resolve-ChosenCategories -Answer $catAnswer -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
         if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
-        return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen }
+        $languages = @{}
+        if ($hasUnknownLang) {
+            $langAnswer = if ($result.PSObject.Properties['languages']) { $result.languages } else { $null }
+            $languages = Resolve-DetectedLanguages -Answer $langAnswer -KeyMap $keyMap
+            Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name
+        }
+        return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen; Languages = $languages }
     } catch {
         Write-Log "Scoring JSON parsing error: $_ — single-pass fallback" -Level "WARN" -UserName $Profile.name
         Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
@@ -2271,7 +2404,7 @@ foreach ($category in $feedsConfig.categories) {
         $feedType  = if ($isYt) { "YouTube" } else { "RSS" }
         $feedHours = if ($isYt) { $HoursBackYoutube } else { $HoursBack }
         $items = Get-FeedItems -Url $feed.url -FeedName $feed.name `
-                               -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType
+                               -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType -Language "$($feed.language)"
         if ($items) {
             foreach ($item in $items) { $catItems.Add($item) }
             if ($isYt) { $totalYt += $items.Count; $fluxYt++ } else { $totalRss += $items.Count; $fluxRss++ }
@@ -2308,6 +2441,17 @@ foreach ($userDir in $userDirs) {
         $promptTemplate = Get-UserPromptTemplate $userDir.FullName $profile
         $seenUrls       = Get-UserSeenUrls $userDir.FullName
         $userArticles   = Get-UserArticles -AllArticles $allArticles -Profile $profile -SeenUrls $seenUrls
+
+        # Source languages of the reader (issue #11): items of a known language not chosen are dropped here,
+        # before scoring; the unknown ones get their language from the scoring pass
+        $langFilter = Get-SourceLanguageFilter $profile
+        $langDroppedBefore = @()
+        if ($langFilter.Active) {
+            $langSel = Select-ItemsByLanguage -ArticlesByCategory $userArticles -Filter $langFilter
+            $userArticles = $langSel.Articles
+            $langDroppedBefore = @($langSel.Dropped)
+            Write-Log "Source languages ($($langFilter.Languages -join ', ')): $($langDroppedBefore.Count) item(s) dropped before scoring, $($langSel.UnknownCount) of unknown language" -UserName $userName
+        }
 
         $total = 0
         foreach ($v in $userArticles.Values) { $total += @($v).Count }
@@ -2349,7 +2493,8 @@ foreach ($userDir in $userDirs) {
                                                  -Profile $profile `
                                                  -UserPath $userDir.FullName `
                                                  -OverrideProvider $variant.ScoringProvider `
-                                                 -OverrideModel $variant.ScoringModel
+                                                 -OverrideModel $variant.ScoringModel `
+                                                 -DetectLanguage:$langFilter.Active
         } catch {
             Write-Log "Scoring error: $_ — single-pass fallback" -Level "WARN" -UserName $userName
         }
@@ -2359,6 +2504,20 @@ foreach ($userDir in $userDirs) {
         $chosenCats = if ($scoringResult -and $scoringResult.PSObject.Properties['Categories']) { $scoringResult.Categories } else { @{} }
         $varArticles = Set-ChosenCategories -ArticlesByCategory $pureArticles -Chosen $chosenCats
         $varVideos   = Set-ChosenCategories -ArticlesByCategory $allVideos    -Chosen $chosenCats
+
+        # ── Source languages after scoring: the language the model gave to the unknown items (issue #11) ──
+        $langDropped = @($langDroppedBefore); $unknownKept = 0
+        if ($langFilter.Active) {
+            $detected = if ($scoringResult -and $scoringResult.PSObject.Properties['Languages']) { $scoringResult.Languages } else { @{} }
+            $langArts = Select-ItemsByLanguage -ArticlesByCategory $varArticles -Filter $langFilter -Detected $detected -Final
+            $langVids = Select-ItemsByLanguage -ArticlesByCategory $varVideos   -Filter $langFilter -Detected $detected -Final
+            $varArticles = $langArts.Articles
+            $varVideos   = $langVids.Articles
+            $after = @($langArts.Dropped) + @($langVids.Dropped)
+            $langDropped = @($langDroppedBefore) + $after
+            $unknownKept = $langArts.UnknownCount + $langVids.UnknownCount
+            Write-Log "Source languages: $($after.Count) item(s) dropped after scoring, $unknownKept of unknown language kept" -UserName $userName
+        }
 
         # ── Top videos by score ────────────────────────────────────────
         $maxVids  = if ($null -ne $profile.max_videos_per_cat) { [int]$profile.max_videos_per_cat } else { 3 }
@@ -2587,7 +2746,9 @@ foreach ($userDir in $userDirs) {
                                -ResumesMap $aiResult.ResumesMap `
                                -TopVideos $topVideos `
                                -Timestamp $reportTimestamp `
-                               -ChosenCategories $chosenCats
+                               -ChosenCategories $chosenCats `
+                               -LanguageDropped $langDropped `
+                               -UnknownLanguageKept $unknownKept
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName
         }

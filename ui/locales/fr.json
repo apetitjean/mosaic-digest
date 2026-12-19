@@ -549,5 +549,15 @@
   "Mosaic {latest} is available (you have {current}).": "Mosaic {latest} est disponible (vous avez la {current}).",
   "Release notes": "Notes de version",
   "To update, run in the Mosaic folder:": "Pour mettre à jour, lancez dans le dossier de Mosaic :",
-  "Dismiss": "Masquer"
+  "Dismiss": "Masquer",
+  "Unknown language code: {code}": "Code de langue inconnu : {code}",
+  "Language of “{name}” saved.": "Langue de « {name} » enregistrée.",
+  "Language of the feed": "Langue du flux",
+  "Language: from the feed": "Langue : celle du flux",
+  "Detect per item (AI)": "Détecter par élément (IA)",
+  "Readers can choose the languages of their sources. Detect per item: for a feed that mixes languages or declares a wrong one.": "Chaque lecteur peut choisir les langues de ses sources. Détecter par élément : pour un flux qui mélange les langues ou en déclare une fausse.",
+  "Source languages": "Langues des sources",
+  "Only receive the articles and videos written in these languages. None checked: every language.": "Ne recevoir que les articles et vidéos écrits dans ces langues. Aucune cochée : toutes les langues.",
+  "Include items whose language is unknown": "Inclure les éléments de langue inconnue",
+  "The language of an item comes from its feed (Feeds page); when the feed does not give it, the AI names it during scoring. This box decides for the items whose language stays unknown.": "La langue d'un élément vient de son flux (page Flux) ; quand le flux ne la donne pas, l'IA l'indique pendant la notation. Cette case décide pour les éléments dont la langue reste inconnue."
 }

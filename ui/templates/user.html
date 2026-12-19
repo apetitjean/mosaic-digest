@@ -217,6 +217,25 @@
         </div>
     </div>
     <hr class="my-4">
+    <h6 class="fw-semibold mb-2">🌐 {{ _("Source languages") }}</h6>
+    <p class="text-muted small mb-2">
+      {{ _("Only receive the articles and videos written in these languages. None checked: every language.") }}
+    </p>
+    <input type="hidden" name="source_languages_field" value="1">
+    <div class="d-flex flex-wrap gap-3 mb-2">
+      {% for code, label in source_language_options.items() %}
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" name="source_languages" value="{{ code }}" id="srcLang-{{ code }}"{% if code in (profile.source_languages or []) %} checked{% endif %}>
+        <label class="form-check-label small" for="srcLang-{{ code }}">{{ label }}</label>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="form-check form-switch mb-1">
+      <input class="form-check-input" type="checkbox" name="include_unknown_language" id="includeUnknownLang"{% if profile.include_unknown_language %} checked{% endif %}>
+      <label class="form-check-label" for="includeUnknownLang">{{ _("Include items whose language is unknown") }}</label>
+    </div>
+    <div class="form-text">{{ _("The language of an item comes from its feed (Feeds page); when the feed does not give it, the AI names it during scoring. This box decides for the items whose language stays unknown.") }}</div>
+    <hr class="my-4">
     <h6 class="fw-semibold mb-2">🌤️ {{ _("Weather & daily info") }}</h6>
     <p class="text-muted small mb-3">
       {{ _("Block shown in the newsletter just before the highlights. Geocoding through Open-Meteo (free, no API key).") }}

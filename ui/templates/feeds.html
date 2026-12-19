@@ -59,6 +59,14 @@
         <a href="{{ feed.url }}" target="_blank" class="text-muted small">{{ feed.url[:70] }}{% if feed.url|length > 70 %}…{% endif %}</a>
       </span>
       <span class="d-flex gap-2">
+        <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/feed/language" class="d-inline">
+          <input type="hidden" name="feed_url" value="{{ feed.url }}">
+          <select name="language" class="form-select form-select-sm w-auto" title="{{ _('Language of the feed') }}" aria-label="{{ _('Language of the feed') }}" onchange="this.form.submit()">
+            <option value=""{% if not feed.language %} selected{% endif %}>{{ _("Language: from the feed") }}</option>
+            <option value="auto"{% if feed.language == 'auto' %} selected{% endif %}>{{ _("Detect per item (AI)") }}</option>
+            {% for code, label in source_language_options.items() %}<option value="{{ code }}"{% if feed.language == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </form>
         {% if not is_yt %}
         <button class="btn btn-sm btn-outline-secondary" onclick="testFeed('{{ feed.url | e }}', this)">{{ _("Test") }}</button>
         {% endif %}
@@ -166,6 +174,15 @@
                 <label class="form-label">{{ _("Feed name") }}</label>
                 <input name="feed_name" id="feedName" class="form-control" placeholder="{{ _("Filled in automatically after detection") }}" required>
               </div>
+              <div class="mb-3">
+                <label class="form-label" for="feedLanguage">{{ _("Language of the feed") }}</label>
+                <select name="feed_language" id="feedLanguage" class="form-select feed-language-select">
+                  <option value="">{{ _("Language: from the feed") }}</option>
+                  <option value="auto">{{ _("Detect per item (AI)") }}</option>
+                  {% for code, label in source_language_options.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                </select>
+                <div class="form-text">{{ _("Readers can choose the languages of their sources. Detect per item: for a feed that mixes languages or declares a wrong one.") }}</div>
+              </div>
               <div class="modal-footer px-0">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
                 <button type="submit" class="btn btn-primary">{{ _("Add") }}</button>
@@ -187,6 +204,15 @@
               <div class="mb-3">
                 <label class="form-label">{{ _("Channel name") }}</label>
                 <input name="feed_name" id="ytName" class="form-control" placeholder="{{ _("Fetched automatically") }}" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label" for="ytLanguage">{{ _("Language of the feed") }}</label>
+                <select name="feed_language" id="ytLanguage" class="form-select feed-language-select">
+                  <option value="">{{ _("Language: from the feed") }}</option>
+                  <option value="auto">{{ _("Detect per item (AI)") }}</option>
+                  {% for code, label in source_language_options.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                </select>
+                <div class="form-text">{{ _("Readers can choose the languages of their sources. Detect per item: for a feed that mixes languages or declares a wrong one.") }}</div>
               </div>
               <input type="hidden" name="feed_url" id="ytRssUrl">
               <div class="modal-footer px-0">
@@ -227,6 +253,7 @@ document.getElementById('addFeedModal').addEventListener('show.bs.modal', functi
   document.getElementById('ytName').value   = '';
   document.getElementById('ytRssUrl').value = '';
   document.getElementById('ytResult').innerHTML = '';
+  document.querySelectorAll('.feed-language-select').forEach(function(el) { el.value = ''; });
   document.getElementById('ytSubmitBtn').disabled = true;
 });
 
@@ -262,13 +289,14 @@ async function detectFeed() {
     }
 
     if (d.feeds.length === 1) {
-      selectFeed(d.feeds[0].url, d.feeds[0].name);
+      selectFeed(d.feeds[0].url, d.feeds[0].name, d.feeds[0].language);
     } else {
       const items = d.feeds.map(f => {
         const safeUrl  = f.url.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
         const safeName = (f.name||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        const safeLang = (f.language||'').replace(/[^a-z]/g,'');
         return `<a href="#" class="list-group-item list-group-item-action py-2 small"
-                   onclick="selectFeed('${safeUrl}','${safeName}');return false;">
+                   onclick="selectFeed('${safeUrl}','${safeName}','${safeLang}');return false;">
                   <div class="fw-semibold">${f.name || f.url}</div>
                   <div class="text-muted">${f.url}</div>
                 </a>`;
@@ -283,7 +311,10 @@ async function detectFeed() {
   }
 }
 
-function selectFeed(url, name) {
+function selectFeed(url, name, language) {
+  // Language of the RSS feed (<language>), when the list has it (issue #11)
+  const langSel = document.getElementById('feedLanguage');
+  if (language && langSel.querySelector('option[value="' + language + '"]')) langSel.value = language;
   document.getElementById('feedUrl').value  = url;
   document.getElementById('feedName').value = name || '';
   document.getElementById('detectResult').innerHTML =
