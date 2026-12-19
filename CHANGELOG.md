@@ -11,6 +11,9 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - For such an item, the scoring pass picks the best-fitting category among those it was found in (#6, part 2): the candidates are listed next to the item and the model answers in a `categories` object of the same JSON, with no extra LLM call. A missing or invalid answer keeps the item in its first category. The scoring report shows `found in A, B → B`.
 - Scoring prompts: new `{{CATEGORY_RULE}}` placeholder, filled only when some item has several categories. A customised `prompts/<lang>/scoring.txt` without it still works; the category is then the first one.
 
+### Documentation
+- New French newsletter screenshot (`docs/screenshots/fr/newsletter.png`), made with this version: no release notes, a video that passed the score threshold.
+
 ## [1.0.2] - 2026-12-19
 
 ### Fixed
