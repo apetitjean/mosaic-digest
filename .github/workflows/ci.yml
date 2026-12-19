@@ -26,19 +26,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed++ }
           }
           if ($failed) { throw "$failed script(s) with syntax errors" }
-      - name: Unit tests (no network, no LLM)
-        shell: pwsh
-        run: |
-          $failed = 0
-          foreach ($t in 'Test-ARetenir', 'Test-LlmProviders', 'Test-Resumes', 'Test-Scheduler', 'Test-Selection', 'Test-Tides', 'Test-Youtube') {
-            pwsh -NoProfile -File "tests/$t.ps1"
-            if ($LASTEXITCODE -ne 0) { $failed++ }
-          }
-          if ($failed) { throw "$failed test file(s) failed" }
       - name: Install Pester
         shell: pwsh
         run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
-      - name: Pester unit tests
+      - name: Unit tests (Pester, no network, no LLM)
         shell: pwsh
         run: pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -ResultPath test-results/junit-unit.xml
       - name: Keep the unit test report
@@ -61,19 +52,10 @@ jobs:
         run: pip install -r ui/requirements.txt
       - name: Python syntax
         run: python -m py_compile ui/*.py
-      - name: Smoke test (every page, English and French)
-        shell: pwsh
-        run: pwsh -NoProfile -File tests/Test-UiSmoke.ps1 -Require
-      - name: Setup wizard, settings, renaming
-        shell: pwsh
-        run: pwsh -NoProfile -File tests/Test-Setup.ps1 -Require
-      - name: Subscriber path checks (raw HTTP, scheduler, generators)
-        shell: pwsh
-        run: pwsh -NoProfile -File tests/Test-PathSafety.ps1 -Require
       - name: Install Pester
         shell: pwsh
         run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
-      - name: Pester integration tests
+      - name: Interface tests (Pester, real server, every page in English and French)
         shell: pwsh
         run: pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Integration -RequireUi -ResultPath test-results/junit-integration.xml
       - name: Keep the integration test report

@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.6] - 2026-12-19
+
+### Tests
+- End of the move to Pester: the former `tests/Test-*.ps1` files are removed, and CI runs and reports the Pester tests only (`tests/Invoke-Tests.ps1`). Every former check has its Pester test. To run them: `AGENTS.md` › *Checks before committing*.
+
 ## [1.1.5] - 2026-12-19
 
 ### Contributing
