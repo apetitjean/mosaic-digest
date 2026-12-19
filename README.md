@@ -261,13 +261,13 @@ Fields (only `name` and `email` are required):
 | `categories` | `null` | Active categories (`null` = none, not "all") |
 | `category_order` | `null` | Display order of the categories |
 | `max_per_cat` | `6` | Max articles per category |
-| `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos) |
+| `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos); a video must also reach `score_threshold` |
 | `a_retenir_max` | `3` | Number of highlights (1-5) |
 | `delivery_time` | — | Delivery time `"HH:MM"` (local time) |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
 | `feed_overrides` | `{}` | Per-feed overrides |
 | `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters |
-| `score_threshold` | `7` | Minimum score to keep an article |
+| `score_threshold` | `7` | Minimum score to keep an article or a video |
 | `min_articles_kept` | `3` | Articles kept even below the threshold |
 | `think_scoring` / `think_resumes` | unset | `true`/`false`: the model's reasoning for scoring / for summaries and highlights (fast mode = `false`); wins over `OLLAMA_THINK_*` |
 | `score_offset` | unset | Integer added to the scores (kept within 1-10), e.g. `2` for a model without reasoning; wins over `SCORE_OFFSET` |

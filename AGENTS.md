@@ -48,7 +48,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
-- **Tests**: `pwsh tests/Test-*.ps1` (no network, no LLM): `Test-Resumes`, `Test-Tides`, `Test-Youtube`, `Test-ARetenir`, `Test-LlmProviders`, `Test-Scheduler`; interface: `Test-UiSmoke` (every page) and `Test-Setup` (wizard and settings), which need `pip install -r ui/requirements.txt`. With Docker, prefix with `docker compose run --rm worker`.
+- **Tests**: `pwsh tests/Test-*.ps1` (no network, no LLM): `Test-Resumes`, `Test-Tides`, `Test-Youtube`, `Test-ARetenir`, `Test-LlmProviders`, `Test-Scheduler`, `Test-Selection`; interface: `Test-UiSmoke` (every page) and `Test-Setup` (wizard and settings), which need `pip install -r ui/requirements.txt`. With Docker, prefix with `docker compose run --rm worker`.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
 - Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax and tests, Python syntax, the interface smoke test, the Docker builds and a secret scan (gitleaks).
 
@@ -88,7 +88,7 @@ For each user, in this order:
 2. **De-duplication** — `Get-UserSeenUrls`. Reads `users/<n>/seen_articles.json`, 7-day window. The URL is the identity key.
 3. **Articles vs YouTube videos** — split by a regex on the URL.
 4. **Scoring** — `Invoke-LLMCall` with `provider=ollama|openai|openrouter` (`openai` and `openrouter` share the `/chat/completions` code). Returns `{ "scores": { "C01": 8, ... } }`. All articles and videos are scored.
-5. **Score filter** — keeps score ≥ `score_threshold`. With fewer than `min_articles_kept`, adds the next best and logs a WARN `Scores < 7 accepted…`.
+5. **Score filter** — keeps score ≥ `score_threshold`. With fewer than `min_articles_kept`, adds the next best and logs a WARN `Scores < 7 accepted…`. Videos (`Select-TopVideos`) follow the same threshold, with no padding: an unscored video is left out; only when scoring failed entirely are the most recent videos kept.
 6. **`max_per_cat` cap** — sorts by score DESC then date DESC, keeps N per category. **The final selection is made HERE, in PowerShell, not by the LLM.**
 7. **Summaries** — `Invoke-LLMCall` in batches of `RESUME_BATCH_SIZE`. The LLM gets the ALREADY filtered list and must summarise EACH article.
 8. **HTML** — `Build-NewsletterHtml`, iterating over `$filteredArticles`.

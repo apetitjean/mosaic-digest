@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.0.1"
+$ScriptVersion = "1.0.2"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -1725,20 +1725,31 @@ function Select-ArticlesByScore {
 }
 
 # ─── Best YouTube videos per category ───────────────────
+# Videos follow the reader's score threshold, like articles: a video below it, or that the
+# model did not score, is left out. Only when scoring failed entirely (no score at all) are
+# the most recent videos kept, so a newsletter still has its videos.
 function Select-TopVideos {
     param(
         [System.Collections.Specialized.OrderedDictionary]$VideosByCategory,
         [hashtable]$Scores,
-        [int]$MaxPerCat = 3
+        [int]$MaxPerCat = 3,
+        [int]$Threshold = 7
     )
+    $noScores = -not $Scores -or $Scores.Count -eq 0
     $result = [ordered]@{}
     foreach ($cat in $VideosByCategory.Keys) {
         $ranked = @($VideosByCategory[$cat]) | ForEach-Object {
             $key   = if ($_.Link) { $_.Link } else { $_.Title }
-            $score = if ($Scores -and $Scores.ContainsKey($key)) { $Scores[$key] } else { 5 }
-            [PSCustomObject]@{ Video = $_; Score = $score }
-        } | Sort-Object Score -Descending | Select-Object -First $MaxPerCat
-        $top = @($ranked | ForEach-Object { $_.Video })
+            $score = if (-not $noScores -and $Scores.ContainsKey($key)) { [int]$Scores[$key] } else { $null }
+            [PSCustomObject]@{ Video = $_; Score = $score; Date = $_.Date }
+        }
+        $ranked = if ($noScores) {
+            @($ranked | Sort-Object Date -Descending)
+        } else {
+            @($ranked | Where-Object { $null -ne $_.Score -and $_.Score -ge $Threshold } |
+                Sort-Object @{ Expression = 'Score'; Descending = $true }, @{ Expression = 'Date'; Descending = $true })
+        }
+        $top = @($ranked | Select-Object -First $MaxPerCat | ForEach-Object { $_.Video })
         if ($top.Count -gt 0) { $result[$cat] = $top }
     }
     return $result
@@ -2134,16 +2145,19 @@ foreach ($userDir in $userDirs) {
 
         # ── Top videos by score ────────────────────────────────────────
         $maxVids  = if ($null -ne $profile.max_videos_per_cat) { [int]$profile.max_videos_per_cat } else { 3 }
+        $videoThreshold = ($null -ne $profile.score_threshold) ? [int]$profile.score_threshold : $script:DefaultScoreThreshold
         $topVideos = if ($allVideos.Count -gt 0 -and $maxVids -gt 0) {
             Select-TopVideos -VideosByCategory $allVideos `
                              -Scores $(if ($scoringResult) { $scoringResult.Scores } else { $null }) `
-                             -MaxPerCat $maxVids
+                             -MaxPerCat $maxVids `
+                             -Threshold $videoThreshold
         } else { $null }
 
         $selectedVidCount = if ($topVideos) {
             ($topVideos.Values | ForEach-Object { @($_).Count } | Measure-Object -Sum).Sum
         } else { 0 }
         if (-not $selectedVidCount) { $selectedVidCount = 0 }
+        if ($videoCount -gt 0) { Write-Log "Videos: $selectedVidCount/$videoCount selected (threshold ≥ $videoThreshold, at most $maxVids per category)" -UserName $userName }
 
         # ── Score filtering (between scoring and summaries) ──────────────────
         $scoreFilterResult = if ($scoringResult -and $scoringResult.Scores.Count -gt 0) {

@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.0.2] - 2026-12-19
+
+### Fixed
+- YouTube videos now follow the reader's score threshold (`score_threshold`), like articles (#5). A low-scored video, or one the model did not score, is no longer sent; only when scoring fails entirely are the most recent videos kept. New tests: `tests/Test-Selection.ps1`.
+
 ## [1.0.1] - 2026-12-19
 
 ### Fixed
