@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.0.2"
+$ScriptVersion = "1.1.0"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
@@ -921,6 +921,9 @@ function Build-ArticleIndex {
             $map[$shortKey] = $key
             [void]$sb.AppendLine("- $(Tr 'llm.idx.key'): $shortKey")
             [void]$sb.AppendLine("  $(Tr 'llm.idx.title'): $($a.Title)")
+            if ($a.PSObject.Properties['Candidates'] -and @($a.Candidates).Count -gt 1) {
+                [void]$sb.AppendLine("  $(Tr 'llm.idx.categories'): $((@($a.Candidates) | ForEach-Object { (Get-CategoryMeta $_).Label }) -join ' | ')")
+            }
             if ($Scores -and $Scores.ContainsKey($key)) {
                 [void]$sb.AppendLine("  SCORE: $($Scores[$key])/10")
             }
@@ -1036,6 +1039,114 @@ function Get-FeedItems {
 }
 
 # ─── Filtering by the user's categories ──────────────────────────────────────
+# ─── Duplicates across categories (issue #6) ───────────────────────────────────
+# Identity of an item within one run: YouTube video id, or the URL without scheme, "www.",
+# fragment, trailing slash and tracking parameters (utm_*, fbclid, gclid…).
+function ConvertTo-NormalizedUrl([string]$Url) {
+    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
+    $u = $Url.Trim()
+    if ($u -match '(?i)(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})') { return "youtube:$($Matches[1])" }
+    $u = $u -replace '#.*$', ''
+    $query = ''
+    if ($u -match '^([^?]*)\?(.*)$') {
+        $u = $Matches[1]
+        $kept = @($Matches[2] -split '&' | Where-Object { $_ -and $_ -notmatch '(?i)^(utm_[^=]*|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|cmpid|xtor)(=|$)' })
+        if ($kept.Count -gt 0) { $query = '?' + ($kept -join '&') }
+    }
+    $u = $u -replace '(?i)^https?://', '' -replace '(?i)^www\.', ''
+    $slash = $u.IndexOf('/')
+    $hostPart = if ($slash -ge 0) { $u.Substring(0, $slash) } else { $u }
+    $path     = if ($slash -ge 0) { $u.Substring($slash) } else { '' }
+    $path = $path.TrimEnd('/')
+    return $hostPart.ToLowerInvariant() + $path + $query
+}
+
+# Keeps each item once, in the first category where it appears (in the reader's order), and
+# records every category it was found in as its candidates (property Candidates).
+function Merge-DuplicateItems {
+    param([System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory)
+    $byId   = @{}
+    $result = [System.Collections.Specialized.OrderedDictionary]::new()
+    $merged = 0
+    foreach ($cat in $ArticlesByCategory.Keys) {
+        $list = [System.Collections.Generic.List[object]]::new()
+        foreach ($a in @($ArticlesByCategory[$cat])) {
+            if ($null -eq $a) { continue }
+            $id = ConvertTo-NormalizedUrl $a.Link
+            if (-not $id) { $id = "title:" + "$($a.Title)".Trim().ToLowerInvariant() }
+            if ($byId.ContainsKey($id)) {
+                $first = $byId[$id]
+                if ($cat -notin $first.Candidates) { $first.Candidates = @($first.Candidates) + $cat }
+                $merged++
+                continue
+            }
+            $copy = $a.PSObject.Copy()
+            $copy | Add-Member -NotePropertyName Candidates -NotePropertyValue @($cat) -Force
+            $byId[$id] = $copy
+            $list.Add($copy)
+        }
+        $result[$cat] = @($list)
+    }
+    return [PSCustomObject]@{ Articles = $result; Merged = $merged }
+}
+
+# Moves each item with several candidate categories to the one chosen at scoring
+# ($Chosen: item key → category name). An answer outside the candidates is ignored: the
+# item stays in its first candidate. Category order is that of $ArticlesByCategory.
+function Set-ChosenCategories {
+    param(
+        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
+        [hashtable]$Chosen
+    )
+    $target = [ordered]@{}
+    foreach ($cat in $ArticlesByCategory.Keys) { $target[$cat] = [System.Collections.Generic.List[object]]::new() }
+    foreach ($cat in $ArticlesByCategory.Keys) {
+        foreach ($a in @($ArticlesByCategory[$cat])) {
+            if ($null -eq $a) { continue }
+            $key  = if ($a.Link) { $a.Link } else { $a.Title }
+            $dest = $cat
+            if ($Chosen -and $Chosen.ContainsKey($key) -and $a.PSObject.Properties['Candidates'] -and
+                $Chosen[$key] -in @($a.Candidates)) { $dest = $Chosen[$key] }
+            if (-not $target.Contains($dest)) { $target[$dest] = [System.Collections.Generic.List[object]]::new() }
+            $target[$dest].Add($a)
+        }
+    }
+    $result = [System.Collections.Specialized.OrderedDictionary]::new()
+    foreach ($cat in $target.Keys) { if ($target[$cat].Count -gt 0) { $result[$cat] = @($target[$cat]) } }
+    return $result
+}
+
+# Reads the "categories" part of the scoring answer: short key → category label or name.
+# Keeps only answers that name one of the item's candidates; returns item key → category name.
+function Resolve-ChosenCategories {
+    param(
+        $Answer,                                   # the "categories" object of the JSON answer
+        [System.Collections.Specialized.OrderedDictionary]$KeyMap,
+        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
+        [hashtable]$Labels = @{}                   # category name → label shown to the model
+    )
+    $chosen = @{}
+    if (-not $Answer) { return $chosen }
+    $byKey = @{}
+    foreach ($cat in $ArticlesByCategory.Keys) {
+        foreach ($a in @($ArticlesByCategory[$cat])) {
+            $k = if ($a.Link) { $a.Link } else { $a.Title }
+            if ($a.PSObject.Properties['Candidates'] -and @($a.Candidates).Count -gt 1) { $byKey[$k] = @($a.Candidates) }
+        }
+    }
+    foreach ($p in $Answer.PSObject.Properties) {
+        if (-not $KeyMap.Contains($p.Name)) { continue }
+        $key = $KeyMap[$p.Name]
+        if (-not $byKey.ContainsKey($key)) { continue }
+        $said = "$($p.Value)".Trim()
+        foreach ($cand in $byKey[$key]) {
+            $label = if ($Labels.ContainsKey($cand)) { $Labels[$cand] } else { $cand }
+            if ($said -ieq $cand -or $said -ieq $label) { $chosen[$key] = $cand; break }
+        }
+    }
+    return $chosen
+}
+
 function Get-UserArticles {
     param(
         [System.Collections.Specialized.OrderedDictionary]$AllArticles,
@@ -1082,7 +1193,11 @@ function Get-UserArticles {
         $userArticles = $unordered
     }
 
-    return $userArticles
+    # The same item reached through several categories is kept once (issue #6)
+    $dedup = Merge-DuplicateItems -ArticlesByCategory $userArticles
+    if ($dedup.Merged -gt 0) { Write-Log "$($dedup.Merged) item(s) found in several categories: kept once, category chosen at scoring" -UserName $Profile.name }
+
+    return $dedup.Articles
 }
 
 # ─── LLM call: JSON summaries ─────────────────────────────────
@@ -1481,8 +1596,16 @@ function Save-ScoringReport {
         [hashtable]$Scores,
         [hashtable]$ResumesMap,
         [System.Collections.Specialized.OrderedDictionary]$TopVideos,
-        [string]$Timestamp
+        [string]$Timestamp,
+        [hashtable]$ChosenCategories = @{}
     )
+    # "found in A, B → B" for an item reached through several categories (issue #6)
+    $catNote = {
+        param($a, $key)
+        if (-not $a.PSObject.Properties['Candidates'] -or @($a.Candidates).Count -lt 2) { return '' }
+        $dest = if ($ChosenCategories.ContainsKey($key)) { $ChosenCategories[$key] } else { @($a.Candidates)[0] }
+        " _(found in $(@($a.Candidates) -join ', ') → $dest)_"
+    }
 
     $reportsDir = Join-Path $UserPath "reports"
     if (-not (Test-Path $reportsDir)) { New-Item -ItemType Directory -Path $reportsDir -Force | Out-Null }
@@ -1545,7 +1668,7 @@ function Save-ScoringReport {
                 $titleMd  = $a.Title -replace '\|', '｜' -replace '\[', '﹇' -replace '\]', '﹈'
                 $titleStr = if ($a.Link) { "[$titleMd]($($a.Link))" } else { $titleMd }
                 $feedStr  = $a.Feed -replace '\|', '｜'
-                [void]$sb.AppendLine("| $titleStr | $feedStr | $scoreStr | $retained |")
+                [void]$sb.AppendLine("| $titleStr$(& $catNote $a $key) | $feedStr | $scoreStr | $retained |")
             }
             [void]$sb.AppendLine("")
 
@@ -1586,7 +1709,7 @@ function Save-ScoringReport {
                 $titleMd  = $a.Title -replace '\|', '｜' -replace '\[', '﹇' -replace '\]', '﹈'
                 $titleStr = if ($a.Link) { "[$titleMd]($($a.Link))" } else { $titleMd }
                 $feedStr  = $a.Feed -replace '\|', '｜'
-                [void]$sb.AppendLine("| $titleStr | $feedStr | $scoreStr | $retained |")
+                [void]$sb.AppendLine("| $titleStr$(& $catNote $a $key) | $feedStr | $scoreStr | $retained |")
             }
             [void]$sb.AppendLine("")
         }
@@ -1620,7 +1743,7 @@ function Invoke-OllamaScoring {
             }
         }
         Write-Log "MockAI — simulated scoring ($($mockScores.Count) articles, scores 5-9)" -UserName $Profile.name
-        return [PSCustomObject]@{ Scores = $mockScores }
+        return [PSCustomObject]@{ Scores = $mockScores; Categories = @{} }
     }
 
     $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
@@ -1639,6 +1762,8 @@ function Invoke-OllamaScoring {
     $prompt = $prompt.Replace('{{LANGUAGE}}',       (Get-LanguageName $Profile.language))
     $prompt = $prompt.Replace('{{ARTICLE_COUNT}}',  [string]$articleCount)
     $prompt = $prompt.Replace('{{ARTICLES}}',       $idx.Text)
+    $hasChoice = $idx.Text.Contains("  $(Tr 'llm.idx.categories'): ")
+    $prompt = $prompt.Replace('{{CATEGORY_RULE}}',  $(if ($hasChoice) { Tr 'llm.scoring.category_rule' } else { '' }))
 
     Write-Log "Scoring LLM ($effectiveProvider/$effectiveModel, $articleCount articles)..." -UserName $Profile.name
     $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think (Get-EffectiveThink $Profile 'think_scoring' $script:OllamaThinkScoring) -NumCtx $script:OllamaNumCtxScoring).Trim()
@@ -1667,7 +1792,12 @@ function Invoke-OllamaScoring {
             }
         }
         Write-Log "DEBUG scoring — final scores ($($scoresHt.Count) entries)" -Level "DEBUG" -UserName $Profile.name
-        return [PSCustomObject]@{ Scores = $scoresHt }
+        $labels = @{}
+        foreach ($c in $ArticlesByCategory.Keys) { $labels[$c] = (Get-CategoryMeta $c).Label }
+        $catAnswer = if ($result.PSObject.Properties['categories']) { $result.categories } else { $null }
+        $chosen = Resolve-ChosenCategories -Answer $catAnswer -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
+        if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
+        return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen }
     } catch {
         Write-Log "Scoring JSON parsing error: $_ — single-pass fallback" -Level "WARN" -UserName $Profile.name
         Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
@@ -2143,11 +2273,16 @@ foreach ($userDir in $userDirs) {
         }
         $timeScoring = $sw.Elapsed
 
+        # ── Items found in several categories go to the one chosen at scoring (issue #6) ──
+        $chosenCats = if ($scoringResult -and $scoringResult.PSObject.Properties['Categories']) { $scoringResult.Categories } else { @{} }
+        $varArticles = Set-ChosenCategories -ArticlesByCategory $pureArticles -Chosen $chosenCats
+        $varVideos   = Set-ChosenCategories -ArticlesByCategory $allVideos    -Chosen $chosenCats
+
         # ── Top videos by score ────────────────────────────────────────
         $maxVids  = if ($null -ne $profile.max_videos_per_cat) { [int]$profile.max_videos_per_cat } else { 3 }
         $videoThreshold = ($null -ne $profile.score_threshold) ? [int]$profile.score_threshold : $script:DefaultScoreThreshold
-        $topVideos = if ($allVideos.Count -gt 0 -and $maxVids -gt 0) {
-            Select-TopVideos -VideosByCategory $allVideos `
+        $topVideos = if ($varVideos.Count -gt 0 -and $maxVids -gt 0) {
+            Select-TopVideos -VideosByCategory $varVideos `
                              -Scores $(if ($scoringResult) { $scoringResult.Scores } else { $null }) `
                              -MaxPerCat $maxVids `
                              -Threshold $videoThreshold
@@ -2161,11 +2296,11 @@ foreach ($userDir in $userDirs) {
 
         # ── Score filtering (between scoring and summaries) ──────────────────
         $scoreFilterResult = if ($scoringResult -and $scoringResult.Scores.Count -gt 0) {
-            Select-ArticlesByScore -ArticlesByCategory $pureArticles `
+            Select-ArticlesByScore -ArticlesByCategory $varArticles `
                                    -Scores $scoringResult.Scores `
                                    -Profile $profile
         } else { $null }
-        $filteredArticles = if ($scoreFilterResult) { $scoreFilterResult.Articles } else { $pureArticles }
+        $filteredArticles = if ($scoreFilterResult) { $scoreFilterResult.Articles } else { $varArticles }
         $filteredCount    = if ($scoreFilterResult) { $scoreFilterResult.KeptCount } else { $articleCount }
 
         # ── Enforce max_per_cat (articles) and max_videos_per_cat (videos) separately ────
@@ -2369,7 +2504,8 @@ foreach ($userDir in $userDirs) {
                                -Scores $scoresArg `
                                -ResumesMap $aiResult.ResumesMap `
                                -TopVideos $topVideos `
-                               -Timestamp $reportTimestamp
+                               -Timestamp $reportTimestamp `
+                               -ChosenCategories $chosenCats
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName
         }

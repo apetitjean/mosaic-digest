@@ -95,6 +95,8 @@
   "llm.idx.key": "CLE",
   "llm.idx.title": "TITRE",
   "llm.idx.context": "CONTEXTE",
+  "llm.idx.categories": "CATÉGORIES",
+  "llm.scoring.category_rule": "- CATÉGORIES : certains articles indiquent plusieurs CATÉGORIES. Pour chacun d'eux, ajoute aussi au JSON un objet \"categories\" donnant la plus adaptée, recopiée EXACTEMENT depuis sa propre liste, par exemple \"categories\": { \"C05\": \"Sciences\" }. N'y mets pas les autres articles.",
   "llm.highlight_line": "{0}. [Catégorie : {1}] Résumé : {2}",
   "llm.mock_summary": "[MockAI] Résumé simulé — vérification du pipeline sans appel IA.",
   "llm.mock_highlight.1": "[MockAI] Test du pipeline newsletter sans IA.",

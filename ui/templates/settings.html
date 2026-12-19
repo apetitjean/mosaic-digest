@@ -281,7 +281,7 @@
         </ul>
         <div class="tab-content">
 {% set prompt_panes = [
-  ("scoring", scoring_prompt, _("Sent to the LLM to score each article from 1 to 10 against the subscriber's profile."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "ARTICLES"]),
+  ("scoring", scoring_prompt, _("Sent to the LLM to score each article from 1 to 10 against the subscriber's profile."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "ARTICLES", "CATEGORY_RULE"]),
   ("summaries", summaries_prompt, _("Sent to the LLM to write the summaries of the selected articles."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "MAX_PER_CAT", "ARTICLES"]),
   ("highlights", highlights_prompt, _("Sent to the LLM to write the one-line takeaways of the “Highlights” block."), ["COUNT", "LANGUAGE", "ARTICLES"]),
 ] %}

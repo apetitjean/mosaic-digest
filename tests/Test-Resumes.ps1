@@ -29,7 +29,7 @@ $script:LastBody = ''
 function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec); $script:LastBody = [System.Text.Encoding]::UTF8.GetString($Body); return [pscustomobject]@{ response = 'ok' } }
 
 . (Join-Path $Repo 'Mosaic-I18n.ps1')
-foreach ($name in 'ConvertTo-OptionalBool', 'Get-EffectiveThink', 'Get-EffectiveScoreOffset', 'Build-ArticleIndex', 'Invoke-LLMCall', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants') {
+foreach ($name in 'ConvertTo-OptionalBool', 'Get-EffectiveThink', 'Get-EffectiveScoreOffset', 'Build-ArticleIndex', 'Invoke-LLMCall', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants', 'Resolve-ChosenCategories') {
     $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     if (-not $f) { throw "Function not found in the script: $name" }
     Invoke-Expression $f.Extent.Text
@@ -193,6 +193,23 @@ $script:Calls.Clear(); $script:OllamaThinkScoring = $false; $script:ScoreOffset 
 $r = Invoke-ScoringTest $pNone
 Assert 'global setting: think=false and offset −1 (1 stays clamped to 1)' ($script:Calls[0].Think -eq $false -and $r.Scores['https://test/2'] -eq 8 -and $r.Scores['https://test/4'] -eq 1)
 $script:OllamaThinkScoring = $null; $script:ScoreOffset = 0
+
+Section 'Scoring: category choice for items found in several categories (issue #6)'
+$script:Calls.Clear()
+$r = Invoke-ScoringTest $pNone
+Assert 'no candidates: no category rule in the prompt' ($script:Calls[0].Prompt -notmatch 'CATÉGORIES' -and $script:Calls[0].Prompt -notmatch '\{\{CATEGORY_RULE\}\}')
+Assert 'no candidates: nothing chosen' ($r.Categories.Count -eq 0)
+$d = New-ScoringArticles
+$d['Cat A'][0] | Add-Member -NotePropertyName Candidates -NotePropertyValue @('Cat A', 'Cat B')
+$script:ScoreJson = '{"scores": {"C01": 8, "C02": 9, "C03": 5, "C04": 1}, "categories": {"C01": "Cat B", "C02": "Cat B"}}'
+$script:Calls.Clear()
+$r = Invoke-OllamaScoring -ArticlesByCategory $d -PromptTemplate $template -Profile $pNone
+Assert 'candidates listed under the item' ($script:Calls[0].Prompt -match 'CATÉGORIES : Cat A \| Cat B' -or $script:Calls[0].Prompt -match 'CATÉGORIES: Cat A \| Cat B')
+Assert 'category rule added to the prompt' ($script:Calls[0].Prompt -match '"categories"')
+Assert 'the model''s choice is kept' ($r.Categories['https://test/1'] -eq 'Cat B')
+Assert 'a choice for a single-category item is ignored' (-not $r.Categories.ContainsKey('https://test/2'))
+Assert 'scores still read' ($r.Scores['https://test/1'] -eq 8)
+$script:ScoreJson = '{"scores": {"C01": 3, "C02": 9, "C03": 5, "C04": 1}}'
 
 Section 'Highlights: follow the think setting of the summaries'
 $script:Calls.Clear(); $script:ScoreJson = '{"faits": ["Fact one.", "Fact two."]}'

@@ -2,6 +2,15 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.0] - 2026-12-19
+
+### Fixed
+- An item reached through several of the reader's categories (a feed listed in two categories, or two feeds publishing the same link) is now scored once and sent once (#6, part 1). Items are matched by URL, ignoring the scheme, `www.`, a trailing slash, the fragment and tracking parameters (`utm_*`, `fbclid`…); YouTube videos by their id.
+
+### Added
+- For such an item, the scoring pass picks the best-fitting category among those it was found in (#6, part 2): the candidates are listed next to the item and the model answers in a `categories` object of the same JSON, with no extra LLM call. A missing or invalid answer keeps the item in its first category. The scoring report shows `found in A, B → B`.
+- Scoring prompts: new `{{CATEGORY_RULE}}` placeholder, filled only when some item has several categories. A customised `prompts/<lang>/scoring.txt` without it still works; the category is then the first one.
+
 ## [1.0.2] - 2026-12-19
 
 ### Fixed

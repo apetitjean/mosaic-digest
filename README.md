@@ -303,6 +303,8 @@ With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose 
 
 A list of categories, each with a name, an emoji, an optional `color` (hex, used in the e-mail) and a list of feeds. Edited from the interface (`/feeds`). Not versioned: created from `feeds.example.json` (12 categories, about 90 checked feeds: AI, tech, cybersecurity, open source, science, space, robotics, home automation…) on first start. YouTube channels can be added from a channel URL or imported from a Google Takeout export.
 
+A feed may sit in several categories. An item found in more than one of a reader's categories is scored and sent once, in the category the scoring model finds best among them (the first one if it gives no valid answer).
+
 ---
 
 ## Admin interface

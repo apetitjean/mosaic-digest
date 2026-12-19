@@ -95,6 +95,8 @@
   "llm.idx.key": "KEY",
   "llm.idx.title": "TITLE",
   "llm.idx.context": "CONTEXT",
+  "llm.idx.categories": "CATEGORIES",
+  "llm.scoring.category_rule": "- CATEGORIES: some articles list several CATEGORIES. For each of them, also add to the JSON a \"categories\" object giving the best-fitting one, copied EXACTLY from its own list, e.g. \"categories\": { \"C05\": \"Science\" }. Do not add the other articles to it.",
   "llm.highlight_line": "{0}. [Category: {1}] Summary: {2}",
   "llm.mock_summary": "[MockAI] Simulated summary — pipeline check without any AI call.",
   "llm.mock_highlight.1": "[MockAI] Newsletter pipeline test without AI.",
