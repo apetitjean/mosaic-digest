@@ -133,7 +133,7 @@ The prompts of every language ask for the same JSON keys (`scores`, `resumes`, `
 
 A subscriber name from a URL, a form, a trigger file or `-User` never goes into a path as is. In the UI, every route gets the folder name from `_resolve_user_dir()`: it returns only an existing folder directly inside `users/` (name matching `USER_DIR_RE`, `[A-Za-z0-9_-]{1,64}`, not a symbolic link, holding `profile.json`) and answers 404 otherwise, before any file is touched. `shutil.rmtree` and `rename` check `_confined()` again just before acting. The scheduler queues a trigger only for an existing `users/<name>/profile.json` with the same name rule; both generators validate `-User` with the same pattern. New folder names come from `user_dirname()` and must match `USER_DIR_RE`.
 
-**Why**: `_resolve_user_dir()` once returned the URL value when no folder matched, so a delete request naming `..` as the subscriber deleted the whole Mosaic data folder (fixed in 1.1.1). Tests: `tests/Test-PathSafety.ps1` (raw HTTP against the real server: no file may change).
+**Why**: a name used unchecked in a path could reach files outside `users/`. Tests: `tests/Test-PathSafety.ps1`.
 
 ## UI (FastAPI + Jinja2, Docker)
 
