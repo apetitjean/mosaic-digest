@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($MockAI.IsPresent) { $TestMode = $true }
-$ScriptVersion = "1.1.2"
+$ScriptVersion = "1.1.3"
 $BaseDir = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 
 # ─── Lock file: prevents two concurrent runs for the same user ──────────────
