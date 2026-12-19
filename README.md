@@ -328,7 +328,7 @@ A list of categories, each with a name, an emoji, an optional `color` (hex, used
 - Any change under `ui/` or `docker/` needs a rebuild: `docker compose up -d --build`.
 - Logs: `docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page.
 
-See [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md) for the architecture, the invariants and the conventions.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) to contribute (pull request checklist, release process), and [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md) for the architecture, the invariants and the conventions.
 
 ---
 

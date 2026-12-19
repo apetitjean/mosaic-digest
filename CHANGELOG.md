@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [Unreleased]
+
+### Documentation
+- `CONTRIBUTING.md`: how to report a bug or suggest a source, the pull request steps and the release process (the Git tag `vX.Y.Z` must match the version in every place listed in `CLAUDE.md` › *Versioning*). Each rule is written in one file only: `CONTRIBUTING.md` links to `CLAUDE.md` for the coding rules and checks and to `README.md` for the setup; `README.md`, `AGENTS.md` and `CLAUDE.md` link to it.
+
 ## [1.0.0] - 2026-12-17 — first public release
 
 Mosaic ran privately every day from April 2026 before this release.

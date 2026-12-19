@@ -6,7 +6,8 @@
 
 1. [`CLAUDE.md`](CLAUDE.md) — architecture, invariants not to break, conventions and pitfalls (valid for **every** agent, not only Claude).
 2. [`README.md`](README.md) — what it does, installation and configuration.
-3. [`CHANGELOG.md`](CHANGELOG.md) then [`ROADMAP.md`](ROADMAP.md) — history and what comes next.
+3. [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to contribute, pull request checklist and the release process.
+4. [`CHANGELOG.md`](CHANGELOG.md) then [`ROADMAP.md`](ROADMAP.md) — history and what comes next.
 
 ## Minimal rules (details in CLAUDE.md)
 

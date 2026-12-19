@@ -197,6 +197,7 @@ The prompts of every language ask for the same JSON keys (`scores`, `resumes`, `
 - `$ScriptVersion` in `Invoke-NewsletterGeneration.ps1` and `Invoke-DigestGeneration.ps1`; `APP_VERSION` in `ui/config.py`
 - `CHANGELOG.md`: `## [X.Y.Z] - YYYY-MM-DD`
 - **Bump the version on every code change, update the changelog and the docs, in the same commit.**
+- **Releases**: follow `CONTRIBUTING.md` › *Releasing*, the only reference for the release process.
 
 ### Checks before committing
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>`
