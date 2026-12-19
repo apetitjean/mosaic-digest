@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.4.0] - 2026-12-19
+
+### Added
+- Newsletters in German, Spanish, Italian, Portuguese, Russian and simplified Chinese now have their headings, weather, dates, footer and Sunday digest in the reader's language, not in English (#2): new `i18n/newsletter.<code>.json` files for `de`, `es`, `it`, `pt`, `ru` and `zh`, each with its date culture. They use the English prompts, which ask for the summaries in the reader's language. Chinese (`zh`) is added to the languages of the reader page and of the setup wizard.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added

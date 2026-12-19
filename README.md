@@ -191,12 +191,12 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 | What | Where | How |
 |------|-------|-----|
 | Newsletter language | `language` field of each profile (Profile page) | `DEFAULT_LANGUAGE` in `.env` for profiles without one |
-| Newsletter texts (titles, dates, weather…) | `i18n/newsletter.<lang>.json` | `en` is the base; another file only needs the keys it translates |
+| Newsletter texts (titles, dates, weather…) | `i18n/newsletter.<lang>.json`: `en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `zh` (simplified Chinese) | `en` is the base; another file only needs the keys it translates. Another language gets the English texts, with the summaries in its language |
 | Prompts | `prompts/<lang>/scoring.txt`, `summaries.txt`, `highlights.txt` | editable per language on the Settings page (AI settings > Advanced settings); no set for a language → English prompts + "write in <language>" |
 | Interface | `ui/locales/fr.json` (English text → French) | `UI_LANGUAGE` in `.env` (Settings > General), EN/FR switch in the menu bar (cookie) |
 | Category names | `labels` of each category in `feeds.json` (`"labels": {"fr": "Sciences"}`) | Feeds page > Rename: one field per language; no translation → the name itself |
 
-To add a full newsletter language, copy `i18n/newsletter.en.json` and `prompts/en/` to the new language code and translate them. To add an interface language, add a `ui/locales/<code>.json` file and its code to `SUPPORTED` in `ui/i18n.py`.
+To add a newsletter language, copy `i18n/newsletter.en.json` to the new language code and translate every key but the `llm.*` ones (the instructions inserted into the English prompts); set `culture`, `html_lang` and `llm.language_name` (the English name of the language, used in "write in <language>"). For prompts in that language too, copy `prompts/en/` as well and translate the `llm.*` keys, as `fr` does. `tests/unit/NewsletterLanguages.Tests.ps1` checks a new file once its code is added to the test. To add an interface language, add a `ui/locales/<code>.json` file and its code to `SUPPORTED` in `ui/i18n.py`.
 
 The French name-day line is shown to French readers only. Tides use api-maree.fr, which covers the French coast.
 

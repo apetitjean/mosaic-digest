@@ -72,7 +72,7 @@ Where the texts live and how to add a language: README, *Languages*. Rules for t
 |-------|------|
 | Newsletter texts (`i18n/newsletter.<lang>.json`, loaded by `Mosaic-I18n.ps1`) | Flat keys, .NET `{0}` placeholders. `en` is the base, other languages overlay it. Use `Tr 'key' args…` for every visible text |
 | Prompts (`prompts/<lang>/`) | `Get-PromptPath` falls back to `prompts/en/`. Keep the JSON keys identical in every language (invariant 7) |
-| Language name sent to the LLM | `Get-LanguageName`: `llm.language_name` of the loaded strings, else the English culture name (`Russian`) |
+| Language name sent to the LLM | `Get-LanguageName`: `llm.language_name` of the loaded strings, else the English culture name (`Russian`). A strings file without its own `prompts/<lang>/` (de, es, it, pt, ru, zh) keeps the `llm.*` keys in English and sets `llm.language_name` to the English name (`German`): the base file would otherwise answer `English` |
 | Admin interface (`ui/i18n.py`, `ui/locales/fr.json`) | English text is the key: `{{ _("Save") }}` in templates, `t(request, "…")` in `main.py`. Add every new English string to `fr.json`. JS strings: `{{ _("…")|tojson }}` |
 
 - The profile `language` drives the newsletter strings, the prompts and the geocoding language. Strings are reloaded for each user (`Import-MosaicStrings`).
