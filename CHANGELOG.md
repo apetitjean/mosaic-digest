@@ -12,7 +12,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - Scoring prompts: new `{{CATEGORY_RULE}}` placeholder, filled only when some item has several categories. A customised `prompts/<lang>/scoring.txt` without it still works; the category is then the first one.
 
 ### Documentation
-- New French newsletter screenshot (`docs/screenshots/fr/newsletter.png`), made with this version: no release notes, a video that passed the score threshold.
+- Newsletter screenshots: the README shows the top of each newsletter and links to the whole one (`docs/screenshots/<lang>/newsletter-preview.webp` and `newsletter.webp`, WebP instead of PNG). Both are captured at the same zoom and carry the same date. The French one is made with this version: no release notes, a video that passed the score threshold.
 
 ## [1.0.2] - 2026-12-19
 

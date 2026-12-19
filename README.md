@@ -7,10 +7,10 @@ Mosaic builds a personal newsletter for each reader, every day. It collects the 
 
 | | Admin interface | Reader profile | Newsletter |
 |---|---|---|---|
-| **English** | [![Dashboard](docs/screenshots/en/dashboard.png)](docs/screenshots/en/dashboard.png) | [![Reader profile](docs/screenshots/en/reader.png)](docs/screenshots/en/reader.png) | [![A newsletter in English](docs/screenshots/en/newsletter.png)](docs/screenshots/en/newsletter.png) |
-| **Français** | [![Tableau de bord](docs/screenshots/fr/dashboard.png)](docs/screenshots/fr/dashboard.png) | [![Profil de lecteur](docs/screenshots/fr/reader.png)](docs/screenshots/fr/reader.png) | [![Une newsletter en français](docs/screenshots/fr/newsletter.png)](docs/screenshots/fr/newsletter.png) |
+| **English** | [![Dashboard](docs/screenshots/en/dashboard.png)](docs/screenshots/en/dashboard.png) | [![Reader profile](docs/screenshots/en/reader.png)](docs/screenshots/en/reader.png) | [![A newsletter in English](docs/screenshots/en/newsletter-preview.webp)](docs/screenshots/en/newsletter.webp) |
+| **Français** | [![Tableau de bord](docs/screenshots/fr/dashboard.png)](docs/screenshots/fr/dashboard.png) | [![Profil de lecteur](docs/screenshots/fr/reader.png)](docs/screenshots/fr/reader.png) | [![Une newsletter en français](docs/screenshots/fr/newsletter-preview.webp)](docs/screenshots/fr/newsletter.webp) |
 
-<sub>Demo data: fictitious readers; newsletters generated with gemma4 (e4b for scoring, e2b for summaries) on a small home server, CPU only.</sub>
+<sub>Demo data: fictitious readers; newsletters generated with gemma4 (e4b for scoring, e2b for summaries) on a small home server, CPU only. Click a newsletter to see it whole.</sub>
 
 ---
 
