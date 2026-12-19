@@ -24,6 +24,10 @@
   "provider.ollama": "local Ollama",
   "provider.openrouter": "OpenRouter",
   "provider.openai": "OpenAI-compatible API",
+  "footer.provider_think": "{0}, {1}",
+  "footer.think.fast": "fast mode",
+  "footer.think.on": "reasoning on",
+  "footer.think.default": "model default reasoning",
 
   "weather.temps": "Temperatures",
   "weather.wind": "Max wind",
@@ -56,11 +60,11 @@
   "wmo.99": "Severe thunderstorm with hail",
 
   "risk.storm": "⛈️ Thunderstorm risk",
-  "risk.heat": "🌡️ Heatwave (max {0}°C)",
-  "risk.cold": "🥶 Severe cold (min {0}°C)",
-  "risk.wind_violent": "💨 Violent wind ({0} km/h)",
-  "risk.wind_strong": "💨 Strong wind ({0} km/h)",
-  "risk.rain": "🌧️ Heavy precipitation ({0} mm)",
+  "risk.heat": "🌡️ Heatwave (max {0})",
+  "risk.cold": "🥶 Severe cold (min {0})",
+  "risk.wind_violent": "💨 Violent wind ({0})",
+  "risk.wind_strong": "💨 Strong wind ({0})",
+  "risk.rain": "🌧️ Heavy precipitation ({0})",
   "risk.uv_very_high": "☀️ Very high UV (index {0})",
   "risk.uv_high": "☀️ High UV (index {0})",
 

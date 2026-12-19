@@ -26,6 +26,7 @@ import cron_utils
 import git_utils
 import i18n
 import settings_store
+import update_check
 from i18n import t
 
 def announce_first_run():
@@ -43,6 +44,7 @@ def announce_first_run():
 @asynccontextmanager
 async def lifespan(_app):
     announce_first_run()
+    update_check.refresh_if_due()   # new release check, in the background (issue #9)
     yield
 
 
@@ -67,6 +69,8 @@ async def same_origin_writes(request: Request, call_next):
 LOG_FILE = Path(os.environ.get("MOSAIC_LOG_FILE", "/var/log/newsletter.log"))
 
 templates = Jinja2Templates(directory="templates")
+# Newer Mosaic release, for the footer badge and the dashboard banner (issue #9); reads a cache, never waits
+templates.env.globals["update_info"] = update_check.status
 i18n.install(templates)
 security = HTTPBasic(auto_error=False)
 
@@ -188,6 +192,7 @@ def load_user(username: str) -> dict:
     p.setdefault("weather_enabled", False)
     p.setdefault("weather_city", "")
     p.setdefault("weather_country_code", "FR")
+    p.setdefault("weather_units", "auto")
     p.setdefault("weather_ephemeris", True)
     p.setdefault("weather_nameday", True)
     p.setdefault("weather_tides", False)
@@ -602,6 +607,39 @@ def category_names(feeds_data: dict) -> list[str]:
     return [c["name"] for c in feeds_data.get("categories", [])]
 
 
+def unknown_categories(profile: dict, known: list[str]) -> list[str]:
+    """Categories of a profile that feeds.json no longer has (deleted category, file edited by hand).
+    Names compared ignoring case, as the generator does (issue #1)."""
+    known_folded = {n.casefold() for n in known}
+    return [c for c in (profile.get("categories") or []) if c and c.casefold() not in known_folded]
+
+
+def remove_category_from_profiles(cat_name: str) -> list[str]:
+    """Removes a deleted category from every profile: categories, display order, feed choices.
+    Returns the profile files changed."""
+    changed = []
+    for user_dir in sorted(config.USERS_DIR.iterdir()) if config.USERS_DIR.is_dir() else []:
+        if not _is_user_dir(user_dir):
+            continue
+        profile_file = user_dir / "profile.json"
+        try:
+            p = json.loads(profile_file.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        modified = False
+        for key in ("categories", "category_order"):
+            if isinstance(p.get(key), list) and cat_name in p[key]:
+                p[key] = [c for c in p[key] if c != cat_name]
+                modified = True
+        if isinstance(p.get("feed_overrides"), dict) and cat_name in p["feed_overrides"]:
+            del p["feed_overrides"][cat_name]
+            modified = True
+        if modified:
+            profile_file.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            changed.append(f"users/{user_dir.name}/profile.json")
+    return changed
+
+
 
 
 def _extract_execution_logs(log_file_path: Path, timestamp_str: str) -> str:
@@ -697,6 +735,9 @@ def set_ui_language(code: str, request: Request):
 def dashboard(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
     users = list_users()
+    known = category_names(feeds_data)
+    for u in users:
+        u["_unknown_cats"] = unknown_categories(u, known)
     cat_count = len(feeds_data.get("categories", []))
     feed_count = sum(len(c.get("feeds", [])) for c in feeds_data.get("categories", []))
     return templates.TemplateResponse(request, "dashboard.html", {
@@ -789,9 +830,12 @@ def _parse_feed_errors(days: int = 7) -> dict:
 def feeds_page(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
     feed_health = _parse_feed_errors(days=7)
+    reader_cats = [u.get("categories") or [] for u in list_users()]   # how many readers use each category
     return templates.TemplateResponse(request, "feeds.html", {
         "request": request,
         "categories": feeds_data.get("categories", []),
+        "category_readers": {c["name"]: sum(1 for cats in reader_cats if c["name"] in cats)
+                             for c in feeds_data.get("categories", [])},
         "feed_health": feed_health,
         "label_languages": {k: v for k, v in config.LANGUAGES.items() if k != "en"},
         "version": config.APP_VERSION,
@@ -884,11 +928,16 @@ def delete_category(request: Request, cat_name: str, _=Depends(verify)):
     data = load_feeds()
     data["categories"] = [c for c in data["categories"] if c["name"] != cat_name]
     save_feeds(data)
+    # The readers lose it too, as a rename updates them (issue #1)
+    profiles = remove_category_from_profiles(cat_name)
     git_utils.commit(
         f'feat(feeds): remove category "{cat_name}"',
-        ["feeds.json"]
+        ["feeds.json", *profiles]
     )
-    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category “{name}” deleted.', name=cat_name))}&toast_type=warning", status_code=303)
+    msg = t(request, 'Category “{name}” deleted.', name=cat_name)
+    if profiles:
+        msg += " " + t(request, "It was removed from {n} reader profile(s).", n=len(profiles))
+    return RedirectResponse(f"/feeds?toast={quote(msg)}&toast_type=warning", status_code=303)
 
 
 @app.post("/feeds/category/{cat_name}/feed")
@@ -1720,6 +1769,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "profile": profile,
         "dirname": dirname,
         "cats_state": cats_state,
+        "unknown_categories": unknown_categories(profile, [c["name"] for c in all_cats_data]),
         "languages": config.LANGUAGES,
         "version": config.APP_VERSION,
         "profile_description": profile_description,
@@ -1758,6 +1808,7 @@ def save_user_profile(
     weather_enabled: Optional[str] = Form(None),
     weather_city: str = Form(""),
     weather_country_code: str = Form("FR"),
+    weather_units: str = Form("auto"),
     weather_ephemeris: Optional[str] = Form(None),
     weather_nameday: Optional[str] = Form(None),
     weather_tides: Optional[str] = Form(None),
@@ -1822,6 +1873,7 @@ def save_user_profile(
     profile["weather_enabled"] = weather_enabled == "on"
     profile["weather_city"] = weather_city.strip()
     profile["weather_country_code"] = (weather_country_code.strip().upper() or "FR")[:2]
+    profile["weather_units"] = weather_units if weather_units in ("auto", "metric", "imperial") else "auto"
     profile["weather_ephemeris"] = weather_ephemeris == "on"
     profile["weather_nameday"] = weather_nameday == "on"
     profile["weather_tides"] = weather_tides == "on"
@@ -2202,6 +2254,7 @@ def current_settings(request: Request) -> dict:
         "timezone": get("MOSAIC_TIMEZONE", "Europe/Paris"),
         "timezone_default": not settings_store.read_all().get("MOSAIC_TIMEZONE"),
         "timezone_groups": timezone_groups(request, get("MOSAIC_TIMEZONE", "Europe/Paris")),
+        "update_check": update_check.enabled(),
         "username": settings_store.username(),
         "password_mode": settings_store.password_mode(),
         "provider": provider if provider in LLM_PROVIDERS else "ollama",
@@ -2344,6 +2397,8 @@ def save_settings_general(
     ui_language: str = Form("en"),
     default_language: str = Form("en"),
     timezone: str = Form("Europe/Paris"),
+    update_check_field: str = Form(""),
+    update_check: Optional[str] = Form(None),
     next: str = Form(""),
     _=Depends(verify),
 ):
@@ -2351,16 +2406,27 @@ def save_settings_general(
     timezone = timezone.strip()
     if timezone not in zoneinfo.available_timezones():
         return _back_with_error(request, next, "general", t(request, "Unknown time zone: {tz}", tz=timezone), "/setup/1")
-    settings_store.set_values({
+    values = {
         "UI_LANGUAGE": ui_language if ui_language in i18n.SUPPORTED else "en",
         "DEFAULT_LANGUAGE": default_language if default_language in config.LANGUAGES else "en",
         "MOSAIC_TIMEZONE": timezone,
-    })
+    }
+    # The check box is only read from a form that has it (an unticked box sends nothing)
+    if update_check_field:
+        values["UPDATE_CHECK"] = "true" if update_check == "on" else "false"
+    settings_store.set_values(values)
     resp = _after_save(request, next, "general", t(request, "Settings saved."))
     # The browser follows the language just chosen (the EN/FR selector can still switch it)
     if ui_language in i18n.SUPPORTED:
         resp.set_cookie(i18n.COOKIE, ui_language, max_age=365 * 86400, samesite="lax")
     return resp
+
+
+@app.post("/update/dismiss")
+def dismiss_update(version: str = Form(""), _=Depends(verify)):
+    """Hides the new release banner of the dashboard until the next release (issue #9)."""
+    update_check.dismiss(version)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.post("/settings/security")

@@ -2,6 +2,35 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.5.0] - 2026-12-19
+
+### Added
+- The interface tells the administrator when a new version of Mosaic is published (#9): a banner on the dashboard, with the release notes link and the update command, and a badge next to the version in the footer. The banner can be dismissed until the next version. The latest release is read from the GitHub API once a day in the background (pages never wait for it); drafts and pre-releases are ignored, errors are only logged. Nothing about the install is sent. On by default; *Tell me when a new version of Mosaic is available* in Settings > General (`UPDATE_CHECK=false`) turns it off.
+
+## [1.4.0] - 2026-12-19
+
+### Added
+- Newsletters in German, Spanish, Italian, Portuguese, Russian and simplified Chinese now have their headings, weather, dates, footer and Sunday digest in the reader's language, not in English (#2): new `i18n/newsletter.<code>.json` files for `de`, `es`, `it`, `pt`, `ru` and `zh`, each with its date culture. They use the English prompts, which ask for the summaries in the reader's language. Chinese (`zh`) is added to the languages of the reader page and of the setup wizard.
+
+## [1.3.0] - 2026-12-19
+
+### Added
+- Imperial units in the weather block (#4): a per-reader `weather_units` setting (Units, next to the weather town on the reader page): `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`, the default: imperial for the United States, Liberia and Myanmar, metric elsewhere. The weather alerts follow the same units with unchanged thresholds; only the display is converted. The interface and newsletter languages stay independent of the units.
+
+## [1.2.0] - 2026-12-19
+
+### Added
+- The newsletter footer says, for each pass run on Ollama, whether reasoning was off (fast mode), on, or left to the model default, next to its model: two newsletters, or the two of a reader in "compare" mode, can now be told apart (#3). Nothing is shown for OpenRouter and OpenAI-compatible servers, which do not receive this setting.
+
+## [1.1.8] - 2026-12-19
+
+### Fixed
+- A reader whose categories are not in `feeds.json` no longer gets nothing in silence (#1):
+  - deleting a category on the Feeds page removes it from the readers' profiles (categories, order, feed choices), as renaming already updated them; the confirmation says how many readers use it;
+  - the dashboard strikes through an unknown category, with a "No known category: nothing to send" badge when none is left;
+  - the reader page names the categories that no longer exist (saving the profile removes them);
+  - the log says `Unknown categories ignored: …`, and explains a skipped newsletter (no category, or none known) instead of `No content`.
+
 ## [1.1.7] - 2026-12-19
 
 ### Docker

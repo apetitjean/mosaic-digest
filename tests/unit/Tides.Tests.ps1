@@ -12,7 +12,7 @@ BeforeAll {
 
     . (Join-Path $repo 'Mosaic-I18n.ps1')
     Import-MosaicStrings -BaseDir $repo -Lang 'fr'
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-Haversine', 'Get-LocalExtrema', 'Import-TidesLocalPorts', 'Get-TidesLocalPort', 'Add-TideMinutes', 'ConvertFrom-TideExtrema', 'Get-TidesData', 'Get-TideCoeffLevel', 'Build-TideCurveHtml', 'Build-DailyInfoHtml')
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-Haversine', 'Get-LocalExtrema', 'Import-TidesLocalPorts', 'Get-TidesLocalPort', 'Add-TideMinutes', 'ConvertFrom-TideExtrema', 'Get-TidesData', 'Get-TideCoeffLevel', 'Build-TideCurveHtml', 'Build-DailyInfoHtml', 'Format-WeatherValue')
 
     # Fictional local port "Village-sur-Mer": reference port Arcachon-Eyrac, +10 min
     $script:portsFile = Join-Path $TestDrive 'tides-local-ports.json'

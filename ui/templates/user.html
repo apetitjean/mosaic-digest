@@ -117,6 +117,12 @@
             <a href="#" onclick="setAllFeeds(false);return false;">{{ _("None") }}</a>
           </span>
         </div>
+        {% if unknown_categories %}
+        <div class="alert alert-warning small py-2">
+          {{ _("These categories no longer exist in the feed list: {names}.", names=unknown_categories | join(", ")) }}
+          {{ _("They are ignored; saving this profile removes them.") }}
+        </div>
+        {% endif %}
 
         <style>
           .accordion-button { display: flex; align-items: center; }
@@ -237,6 +243,16 @@
           <input type="text" name="weather_country_code" class="form-control form-control-sm"
                  value="{{ profile.weather_country_code or 'FR' }}"
                  maxlength="2" placeholder="FR" style="text-transform:uppercase">
+        </div>
+        <div class="col-sm-12">
+          <label class="form-label small mb-1">{{ _("Units") }}</label>
+          {% set units = profile.weather_units or "auto" %}
+          <select name="weather_units" class="form-select form-select-sm">
+            <option value="auto" {% if units == "auto" %}selected{% endif %}>{{ _("Automatic (from the country)") }}</option>
+            <option value="metric" {% if units == "metric" %}selected{% endif %}>{{ _("Metric (°C, km/h, mm)") }}</option>
+            <option value="imperial" {% if units == "imperial" %}selected{% endif %}>{{ _("Imperial (°F, mph, in)") }}</option>
+          </select>
+          <div class="form-text">{{ _("Automatic: imperial for the United States, Liberia and Myanmar, metric elsewhere.") }}</div>
         </div>
       </div>
 

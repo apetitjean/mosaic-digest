@@ -183,6 +183,7 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): the interface writes it readable by its owner only, and `.gitignore` keeps it out of git.
+- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off.
 
 ---
 
@@ -191,12 +192,12 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 | What | Where | How |
 |------|-------|-----|
 | Newsletter language | `language` field of each profile (Profile page) | `DEFAULT_LANGUAGE` in `.env` for profiles without one |
-| Newsletter texts (titles, dates, weather…) | `i18n/newsletter.<lang>.json` | `en` is the base; another file only needs the keys it translates |
+| Newsletter texts (titles, dates, weather…) | `i18n/newsletter.<lang>.json`: `en`, `fr`, `de`, `es`, `it`, `pt`, `ru`, `zh` (simplified Chinese) | `en` is the base; another file only needs the keys it translates. Another language gets the English texts, with the summaries in its language |
 | Prompts | `prompts/<lang>/scoring.txt`, `summaries.txt`, `highlights.txt` | editable per language on the Settings page (AI settings > Advanced settings); no set for a language → English prompts + "write in <language>" |
 | Interface | `ui/locales/fr.json` (English text → French) | `UI_LANGUAGE` in `.env` (Settings > General), EN/FR switch in the menu bar (cookie) |
 | Category names | `labels` of each category in `feeds.json` (`"labels": {"fr": "Sciences"}`) | Feeds page > Rename: one field per language; no translation → the name itself |
 
-To add a full newsletter language, copy `i18n/newsletter.en.json` and `prompts/en/` to the new language code and translate them. To add an interface language, add a `ui/locales/<code>.json` file and its code to `SUPPORTED` in `ui/i18n.py`.
+To add a newsletter language, copy `i18n/newsletter.en.json` to the new language code and translate every key but the `llm.*` ones (the instructions inserted into the English prompts); set `culture`, `html_lang` and `llm.language_name` (the English name of the language, used in "write in <language>"). For prompts in that language too, copy `prompts/en/` as well and translate the `llm.*` keys, as `fr` does. `tests/unit/NewsletterLanguages.Tests.ps1` checks a new file once its code is added to the test. To add an interface language, add a `ui/locales/<code>.json` file and its code to `SUPPORTED` in `ui/i18n.py`.
 
 The French name-day line is shown to French readers only. Tides use api-maree.fr, which covers the French coast.
 
@@ -212,6 +213,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `UI_USERNAME` / `UI_PASSWORD_HASH` | Administrator of the web interface; the hash is written by the first page, Settings > Security or `python manage.py set-password`. Also read: `UI_PASSWORD_FILE` (a file holding the password or its hash, e.g. a Docker secret) and a plain `UI_PASSWORD` (not recommended). Without any, the first visitor creates the account in the browser | `admin` / — |
 | `FIRST_RUN_WINDOW_MINUTES` | Minutes after the start during which the account can be created in the browser (`0` = no limit) | `30` |
 | `SETUP_COMPLETED` | `true` once the setup wizard is finished. The wizard opens while it is not `true` and no subscriber exists (an instance set up by hand, with subscribers, is not interrupted) | `false` |
+| `UPDATE_CHECK` | Daily check of the latest Mosaic release on GitHub (Settings > General): a banner on the dashboard and a badge in the footer when a newer version exists, with its release notes and the update command. Only downloads public information: nothing about the install is sent, GitHub sees the IP address of the server as for any download. `false` = no outgoing request | `true` |
 | `GIT_AUTOCOMMIT` | Commit the feeds, prompts and profiles changed from the interface in the git repository of the Mosaic folder | `false` |
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
@@ -220,7 +222,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `OLLAMA_MODEL_RESUMES` | Summaries model (same) | `gemma4:e2b` |
 | `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_RESUMES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
 | `MOSAIC_TIMEZONE` | Time zone of the delivery times | `Europe/Paris` |
-| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_RESUMES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default) | — |
+| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_RESUMES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default). The newsletter footer names the setting used by each pass (fast mode, reasoning on, or model default) | — |
 | `SCORE_OFFSET` | Integer added to the scores (kept within 1-10): `2` makes up for a model without reasoning, which scores about 2 points lower | `0` |
 | `DEFAULT_SCORING_PROVIDER` / `DEFAULT_RESUMES_PROVIDER` | `ollama`, `openai` or `openrouter` | `ollama` |
 | `OPENROUTER_API_KEY` | OpenRouter API key (optional) | — |
@@ -274,6 +276,7 @@ Fields (only `name` and `email` are required):
 | `score_offset` | unset | Integer added to the scores (kept within 1-10), e.g. `2` for a model without reasoning; wins over `SCORE_OFFSET` |
 | `weather_enabled` | `false` | Weather / ephemeris / tides block |
 | `weather_city` / `weather_country_code` | `""` / `FR` | Reference town (Open-Meteo geocoding, in the newsletter language) |
+| `weather_units` | `auto` | `metric` (°C, km/h, mm), `imperial` (°F, mph, in) or `auto`: imperial for US, LR and MM, metric elsewhere. Alerts keep the same thresholds, shown in these units |
 | `weather_ephemeris` | `true` | Sunrise/sunset, moon phase |
 | `weather_nameday` | `true` | Name day (French readers only) |
 | `weather_tides` / `weather_tides_city` | `false` / `""` | Tide times (French coast); empty city = `weather_city`. Ports missing from the API: `tides-local-ports.json` (reference port + offset) |
@@ -305,6 +308,8 @@ With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose 
 A list of categories, each with a name, an emoji, an optional `color` (hex, used in the e-mail) and a list of feeds. Edited from the interface (`/feeds`). Not versioned: created from `feeds.example.json` (12 categories, about 90 checked feeds: AI, tech, cybersecurity, open source, science, space, robotics, home automation…) on first start. YouTube channels can be added from a channel URL or imported from a Google Takeout export.
 
 A feed may sit in several categories. An item found in more than one of a reader's categories is scored and sent once, in the category the scoring model finds best among them (the first one if it gives no valid answer).
+
+Renaming a category on the Feeds page updates the readers' profiles; deleting one removes it from them (the confirmation says how many readers use it). A category a profile names but `feeds.json` no longer has (file edited by hand, for example) is ignored: struck through on the dashboard, named on the reader page (saving the profile removes it) and in the log (`Unknown categories ignored: …`). A reader left with no known category gets no newsletter, and the dashboard and the log say so.
 
 ---
 
