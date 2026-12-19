@@ -82,6 +82,8 @@ function Start-MosaicUi {
         MOSAIC_DATA_DIR = $DataDir; MOSAIC_LOG_FILE = $LogFile
         UI_USERNAME = $null; UI_PASSWORD = $null; UI_PASSWORD_HASH = $null; UI_PASSWORD_FILE = $null
         UI_LANGUAGE = $null; FIRST_RUN_WINDOW_MINUTES = $null
+        # No request to GitHub from the tests: the new release check (#9) is off unless a test turns it on
+        UPDATE_CHECK = 'false'; UPDATE_CHECK_URL = $null
     }
     if ($Username) { $vars.UI_USERNAME = $Username; $vars.UI_PASSWORD = $Password }
     foreach ($k in $Environment.Keys) { $vars[$k] = $Environment[$k] }

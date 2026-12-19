@@ -53,7 +53,7 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
         Copy-Item "$repo/.env.example" "$script:data/.env"
         @{ name = 'Hana'; email = 'hana@example.com'; enabled = $true; categories = @('Science') } | ConvertTo-Json | Set-Content "$script:data/users/hana/profile.json"
         $script:cache = "$script:data/cache/update-check.json"
-        $script:ui = Start-MosaicUi -DataDir $script:data -Port 18590 -Username 'upd' -Password 'upd-test' -Environment @{ UPDATE_CHECK_URL = "$($script:mock.Url)$($script:releasePath)" }
+        $script:ui = Start-MosaicUi -DataDir $script:data -Port 18590 -Username 'upd' -Password 'upd-test' -Environment @{ UPDATE_CHECK = $null; UPDATE_CHECK_URL = "$($script:mock.Url)$($script:releasePath)" }
 
         function Get-Page([string]$Path = '/') { (Invoke-MosaicUi $script:ui -Path $Path -Lang 'en').Content }
         function Get-ReleaseRequests { @($script:mock.Requests.ToArray() | Where-Object Path -eq $script:releasePath) }

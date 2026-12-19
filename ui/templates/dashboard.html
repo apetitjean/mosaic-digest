@@ -15,6 +15,15 @@
   </form>
 </div>
 {% endif %}
+{% if feedback_invite %}
+<div class="alert alert-light border d-flex flex-wrap align-items-center gap-2 mb-4">
+  <div class="me-auto">💬 {{ _("Mosaic has sent {n} newsletters. Tell us how it goes?", n=feedback_invite.sent) }}</div>
+  <a href="/feedback" class="btn btn-sm btn-primary">{{ _("Give feedback") }}</a>
+  <form method="post" action="/feedback/dismiss" class="d-inline">
+    <button type="submit" class="btn btn-sm btn-outline-secondary">{{ _("No thanks") }}</button>
+  </form>
+</div>
+{% endif %}
 <div class="row g-3 mb-4">
   <div class="col-md-4">
     <div class="card text-center p-3">

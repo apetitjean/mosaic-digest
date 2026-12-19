@@ -214,6 +214,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `FIRST_RUN_WINDOW_MINUTES` | Minutes after the start during which the account can be created in the browser (`0` = no limit) | `30` |
 | `SETUP_COMPLETED` | `true` once the setup wizard is finished. The wizard opens while it is not `true` and no subscriber exists (an instance set up by hand, with subscribers, is not interrupted) | `false` |
 | `UPDATE_CHECK` | Daily check of the latest Mosaic release on GitHub (Settings > General): a banner on the dashboard and a badge in the footer when a newer version exists, with its release notes and the update command. Only downloads public information: nothing about the install is sent, GitHub sees the IP address of the server as for any download. `false` = no outgoing request | `true` |
+| `FEEDBACK_INVITE` | `done` once the dashboard invitation to give feedback (three weeks after the first newsletter sent) was dismissed or feedback was given | empty |
 | `GIT_AUTOCOMMIT` | Commit the feeds, prompts and profiles changed from the interface in the git repository of the Mosaic folder | `false` |
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
@@ -332,6 +333,7 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |
 | `/tracking` | Open heatmap |
+| `/feedback` | *Give feedback* (link in the footer): opens a new GitHub issue filled in with the text typed and, if the box stays checked, the version, AI providers and models and Ollama's CPU or GPU use, all shown before. Mosaic sends nothing itself; readers, addresses and feeds are never added. Three weeks after the first newsletter sent, the dashboard invites once to give feedback (*No thanks* ends it, `FEEDBACK_INVITE=done` in `.env`) |
 | `/logs` | Live logs |
 | `/api/status` | JSON status of the running generations |
 

@@ -2,6 +2,16 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.7.0] - 2026-12-19
+
+### Added
+- *Give feedback* at the bottom of every page (#13): a short form (what works, what does not, an idea, or a bug report) that opens a new GitHub issue filled in with the text and, if the box stays checked, the Mosaic version, the AI providers and models and whether Ollama runs the model on CPU or GPU, all shown on the form first. Mosaic sends nothing itself: the administrator reads and edits the issue on GitHub before submitting it. Readers, addresses, feeds and descriptions are never added.
+- Three weeks after the first newsletter sent, the dashboard invites once to give feedback; *No thanks* ends it.
+- *Feedback* and *Bug report* issue templates in the repository.
+
+### Fixed
+- The interface tests no longer contact GitHub: the new release check (#9) is off in `Start-MosaicUi` unless a test turns it on. Its late answer could make a path-safety test fail at random, and tests must not use the network.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added

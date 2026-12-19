@@ -559,5 +559,20 @@
   "Source languages": "Langues des sources",
   "Only receive the articles and videos written in these languages. None checked: every language.": "Ne recevoir que les articles et vidéos écrits dans ces langues. Aucune cochée : toutes les langues.",
   "Include items whose language is unknown": "Inclure les éléments de langue inconnue",
-  "The language of an item comes from its feed (Feeds page); when the feed does not give it, the AI names it during scoring. This box decides for the items whose language stays unknown.": "La langue d'un élément vient de son flux (page Flux) ; quand le flux ne la donne pas, l'IA l'indique pendant la notation. Cette case décide pour les éléments dont la langue reste inconnue."
+  "The language of an item comes from its feed (Feeds page); when the feed does not give it, the AI names it during scoring. This box decides for the items whose language stays unknown.": "La langue d'un élément vient de son flux (page Flux) ; quand le flux ne la donne pas, l'IA l'indique pendant la notation. Cette case décide pour les éléments dont la langue reste inconnue.",
+  "Give feedback": "Donner mon avis",
+  "Write at least one of the fields.": "Remplissez au moins un des champs.",
+  "Mosaic has sent {n} newsletters. Tell us how it goes?": "Mosaic a envoyé {n} newsletters. Un retour sur votre expérience ?",
+  "No thanks": "Non merci",
+  "What works, what does not, an idea: everything helps to improve Mosaic. The button opens a new issue on GitHub, filled in with your text; Mosaic sends nothing itself, and you can read and change everything before submitting it (a free GitHub account is needed).": "Ce qui marche, ce qui ne marche pas, une idée : tout aide à améliorer Mosaic. Le bouton ouvre une nouvelle issue sur GitHub, remplie avec votre texte ; Mosaic n'envoie rien lui-même, et vous pouvez tout relire et modifier avant de l'envoyer (un compte GitHub gratuit est nécessaire).",
+  "Kind": "Type",
+  "Feedback or idea": "Avis ou idée",
+  "Bug report": "Signaler un bug",
+  "What works well": "Ce qui marche bien",
+  "What does not work": "Ce qui ne marche pas",
+  "For a bug: what happened, what you expected, and when": "Pour un bug : ce qui s'est passé, ce que vous attendiez, et quand",
+  "An idea": "Une idée",
+  "Add these details, which help to understand a report:": "Ajouter ces détails, qui aident à comprendre un retour :",
+  "Never added: your readers, their addresses, your feeds or descriptions.": "Jamais ajoutés : vos lecteurs, leurs adresses, vos flux ni les descriptions.",
+  "Continue on GitHub": "Continuer sur GitHub"
 }

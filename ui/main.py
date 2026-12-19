@@ -24,6 +24,7 @@ from fastapi.templating import Jinja2Templates
 import config
 import cron_utils
 import git_utils
+import feedback
 import i18n
 import settings_store
 import update_check
@@ -749,7 +750,44 @@ def dashboard(request: Request, _=Depends(verify)):
         "feed_count": feed_count,
         "version": config.APP_VERSION,
         "languages": config.LANGUAGES,
+        "feedback_invite": feedback.invitation(),
     })
+
+
+# ── Feedback (issue #13): a pre-filled GitHub issue, Mosaic sends nothing itself ──
+@app.get("/feedback", response_class=HTMLResponse)
+def feedback_page(request: Request, kind: str = "feedback", _=Depends(verify)):
+    return templates.TemplateResponse(request, "feedback.html", {
+        "request": request,
+        "kind": kind if kind in feedback.KINDS else "feedback",
+        "details": feedback.details(load_env_models(), ollama_url()),
+        "version": config.APP_VERSION,
+    })
+
+
+@app.post("/feedback")
+def send_feedback(
+    request: Request,
+    kind: str = Form("feedback"),
+    works: str = Form(""),
+    not_working: str = Form(""),
+    idea: str = Form(""),
+    include_details: Optional[str] = Form(None),
+    _=Depends(verify),
+):
+    lines = feedback.details(load_env_models(), ollama_url()) if include_details == "on" else []
+    url = feedback.issue_url(kind, works, not_working, idea, lines)
+    if not url:
+        msg = t(request, "Write at least one of the fields.")
+        return RedirectResponse(f"/feedback?kind={quote(kind)}&toast={quote(msg)}&toast_type=warning", status_code=303)
+    feedback.close_invitation()
+    return RedirectResponse(url, status_code=303)
+
+
+@app.post("/feedback/dismiss")
+def dismiss_feedback_invitation(_=Depends(verify)):
+    feedback.close_invitation()
+    return RedirectResponse("/", status_code=303)
 
 
 def _parse_feed_errors(days: int = 7) -> dict:
