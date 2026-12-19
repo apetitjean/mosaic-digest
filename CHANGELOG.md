@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`).
 
+## [1.1.3] - 2026-12-19
+
+### Tests
+- The unit tests are now Pester tests in `tests/unit/` (`ARetenir`, `LlmProviders`, `Resumes`, `Scheduler`, `Selection`, `Tides`, `Youtube`): 231 tests, one per former check, with table-driven cases where a check was repeated over values. The checks that a script parses and defines a function are gone: loading the functions already fails otherwise. The scheduler tests that need `/proc` are reported as skipped, with the reason, instead of silently left out. The former `tests/Test-*.ps1` unit files still run until the move is complete.
+
 ## [1.1.2] - 2026-12-19
 
 ### Tests
