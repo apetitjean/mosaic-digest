@@ -44,6 +44,19 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
+  # Tests only, never started by "up": the worker image plus Pester (stage "test" of docker/worker.Dockerfile)
+  #   docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit
+  worker-test:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+      target: test
+    profiles: ["test"]
+    volumes:
+      - .:/opt/mosaic
+    environment:
+      MOSAIC_DIR: /opt/mosaic
+
   # Optional local Ollama: docker compose --profile ollama up -d
   # then: docker compose exec ollama ollama pull gemma4:e4b && docker compose exec ollama ollama pull gemma4:e2b
   # and choose http://ollama:11434 as the Ollama address (setup wizard or Settings). CPU only as written; see the Ollama docs for GPUs.
