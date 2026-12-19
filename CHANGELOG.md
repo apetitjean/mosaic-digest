@@ -1,5 +1,20 @@
 # Changelog — Mosaic website
 
+## [1.2.0] - 2026-12-19 — Whole newsletters, same zoom for both readers
+
+- Both demo newsletters are now captured whole, at the same zoom (760 px window: Léa's was
+  captured narrower before, so her text looked bigger), as WebP: `assets/screens/en-newsletter.webp`
+  (Alex) and `fr-newsletter.webp` (Léa). The PNGs are kept, cropped to the top, for link previews
+  (`og:image`).
+- Both newsletters carry the same date, Saturday 19 December 2026: Alex's was moved from the 17th
+  (header, article dates +2 days, sunrise and sunset, moon age). Léa's keeps its Home Automation
+  section first, so the video is in view.
+- The newsletter in the hero frame scrolls, with a "scroll to read the whole newsletter" hint that
+  fades once the reader scrolls.
+- The reader cards (taller: 470 px) and the gallery show "See the whole newsletter" over a fade.
+- The lightbox shows a tall image at a readable width (760 px at most) and scrolls it, back to the
+  top at each image, instead of shrinking it to the screen height.
+
 ## [1.1.1] - 2026-12-19 — New screenshot of Léa's newsletter
 
 - `assets/screens/fr-newsletter.png` replaced: the old one showed three ESPHome release entries

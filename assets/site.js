@@ -11,6 +11,8 @@ document.querySelectorAll('.tabs button').forEach(function (b) {
   var items = [], i = 0, x0 = null;
   function show() {
     var a = items[i];
+    lb.classList.remove('tall'); lb.scrollTop = 0;
+    img.onload = function () { lb.classList.toggle('tall', img.naturalHeight > img.naturalWidth * 1.8); lb.scrollTop = 0; };
     img.src = a.href; img.alt = a.dataset.caption || '';
     cap.innerHTML = (items.length > 1 ? '<b>' + (i + 1) + ' / ' + items.length + '</b>' : '') + (a.dataset.caption || '');
     lb.querySelector('.prev').style.display = lb.querySelector('.next').style.display = items.length > 1 ? '' : 'none';
@@ -54,4 +56,11 @@ document.querySelectorAll('.tabs button').forEach(function (b) {
       a.href = a.getAttribute('href').split('#')[0] + (cur ? '#' + cur : '');
     });
   });
+})();
+
+// Hero: hide the "scroll" hint once the reader scrolls the newsletter
+(function () {
+  var v = document.querySelector('.mail .viewport');
+  if (!v) return;
+  v.addEventListener('scroll', function () { v.parentNode.classList.toggle('scrolled', v.scrollTop > 40); }, { passive: true });
 })();

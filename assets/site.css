@@ -46,10 +46,16 @@ nav ul a{color:var(--muted)} nav ul a:hover{color:var(--text);text-decoration:no
 .hero h1 em{font-style:normal;background:linear-gradient(135deg,var(--blue),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero p.sub{color:var(--muted);font-size:1.18rem;margin:0 0 28px}
 .hero .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
-.mail{border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.55);background:#10101a}
+.mail{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.55);background:#10101a}
 .mail .bar{display:flex;gap:7px;padding:11px 14px;background:#1a1a28;border-bottom:1px solid var(--line)}
 .mail .bar i{width:11px;height:11px;border-radius:50%;background:#3a3a52;display:block}
-.mail .viewport{height:520px;overflow:hidden}
+.mail .viewport{height:520px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3a3a52 transparent}
+.mail .viewport img{display:block;width:100%;height:auto}
+/* "the newsletter continues" hints */
+.more{position:absolute;left:0;right:0;bottom:0;padding:56px 12px 12px;text-align:center;font-size:.86rem;font-weight:600;color:#fff;background:linear-gradient(rgba(10,10,18,0),rgba(10,10,18,.94) 72%);pointer-events:none;transition:opacity .3s}
+.mail.scrolled .more{opacity:0}
+.reader .shot,.gallery .frame{position:relative}
+.reader .shot:hover .more,.gallery a:hover .more{color:var(--teal)}
 
 /* proof strip */
 .strip{padding:28px 0;border-top:1px solid var(--line)}
@@ -66,7 +72,7 @@ nav ul a{color:var(--muted)} nav ul a:hover{color:var(--text);text-decoration:no
 .reader .who{display:flex;align-items:center;gap:12px}
 .avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:800}
 .reader blockquote{margin:0;padding:14px 16px;background:var(--panel2);border-left:3px solid var(--violet);border-radius:8px;color:var(--text);font-size:.95rem}
-.reader .shot{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);height:360px;background:#0f0f1a;cursor:zoom-in}
+.reader .shot{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);height:470px;background:#0f0f1a;cursor:zoom-in}
 
 /* sovereignty */
 .split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -140,10 +146,14 @@ footer{border-top:1px solid var(--line);padding:44px 0;color:var(--muted);font-s
 footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 footer b{color:var(--text)}
 
+/* lightbox: a tall image (a whole newsletter) is shown at a readable width and scrolls */
+.lb.tall{justify-content:flex-start;overflow-y:auto;overscroll-behavior:contain}
+.lb.tall img{max-height:none;width:min(760px,100%)}
+.lb.tall button{position:fixed}
 /* lightbox */
 .lb{position:fixed;inset:0;z-index:100;background:rgba(5,5,10,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:56px 70px 20px}
 .lb.open{display:flex}
-.lb img{max-width:100%;max-height:calc(100vh - 140px);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.6);object-fit:contain}
+.lb img{max-width:100%;max-height:calc(100vh - 140px);flex:none;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.6);object-fit:contain}
 .lb .cap{color:var(--muted);margin-top:14px;font-size:.95rem;text-align:center}
 .lb .cap b{color:var(--text);margin-right:10px;font-variant-numeric:tabular-nums}
 .lb button{position:absolute;background:rgba(255,255,255,.08);border:1px solid var(--line);color:#fff;border-radius:50%;width:48px;height:48px;font-size:1.5rem;line-height:1;cursor:pointer}
