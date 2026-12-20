@@ -132,6 +132,9 @@ Describe 'Web interface smoke test' -Skip:$skipUi -Because 'the web interface re
             $r = Get-Page '/users/alice/archives/2026-12-17.html'
             $r.StatusCode | Should-Be 200
             $r.Content | Should-MatchString 'Newsletter of Alice'
+            $r.Headers['content-security-policy'] | Should-BeString "sandbox; default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; font-src https: http: data:; base-uri 'none'; form-action 'none'"
+            $r.Headers['x-content-type-options'] | Should-BeString 'nosniff'
+            $r.Headers['referrer-policy'] | Should-BeString 'no-referrer'
         }
 
         It 'still accepts old names (HHMM) and refuses bad ones' {

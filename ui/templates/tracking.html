@@ -200,14 +200,21 @@ document.addEventListener('DOMContentLoaded', function() {
       var uname = user.toLowerCase();
       var data  = (TRACKING[uname] || {})[date] || {};
       document.getElementById('detailTitle').textContent = user + ' — ' + date;
-      var html = '<p class="text-muted small mb-3">'
-               + '<strong>' + (data.count || 0) + '</strong> ' + {{ _('open(s)')|tojson }} + '</p>';
-      html += '<ol class="list-group list-group-numbered list-group-flush">';
+      var body = document.getElementById('detailBody');
+      var summary = document.createElement('p');
+      summary.className = 'text-muted small mb-3';
+      var count = document.createElement('strong');
+      count.textContent = data.count || 0;
+      summary.append(count, document.createTextNode(' ' + {{ _('open(s)')|tojson }}));
+      var list = document.createElement('ol');
+      list.className = 'list-group list-group-numbered list-group-flush';
       (data.times || []).forEach(function(t) {
-        html += '<li class="list-group-item px-0 py-2 time-entry">' + t + '</li>';
+        var item = document.createElement('li');
+        item.className = 'list-group-item px-0 py-2 time-entry';
+        item.textContent = t;
+        list.appendChild(item);
       });
-      html += '</ol>';
-      document.getElementById('detailBody').innerHTML = html;
+      body.replaceChildren(summary, list);
       oc.show();
     });
   });
