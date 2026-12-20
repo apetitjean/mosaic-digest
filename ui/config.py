@@ -40,3 +40,51 @@ A_RETENIR_MIN = 1
 A_RETENIR_MAX = 5
 # Instance settings (.env at the root of the Mosaic folder): read through settings_store.py
 ENV_FILE    = DATA_DIR / ".env"
+
+# Settings renamed to English (issue #19), old name -> new name. Same tables as lib/Mosaic.Config.ps1
+# (tests/unit/ConfigMigration.Tests.ps1 checks it). The worker rewrites the files at startup
+# (tools/Update-MosaicConfig.ps1); until then, and until Mosaic 2.0, an old name is still read.
+CONFIG_SCHEMA = 2
+RENAMED_ENV_KEYS = {
+    "OLLAMA_MODEL_RESUMES": "OLLAMA_MODEL_SUMMARIES",
+    "OLLAMA_NUM_CTX_RESUMES": "OLLAMA_NUM_CTX_SUMMARIES",
+    "OLLAMA_THINK_RESUMES": "OLLAMA_THINK_SUMMARIES",
+    "DEFAULT_RESUMES_PROVIDER": "DEFAULT_SUMMARIES_PROVIDER",
+    "RESUME_BATCH_SIZE": "SUMMARY_BATCH_SIZE",
+}
+RENAMED_PROFILE_KEYS = {
+    "a_retenir_max": "highlights_max",
+    "think_resumes": "think_summaries",
+    "or_resumes_model": "or_summaries_model",
+    "model_resumes": "model_summaries",
+}
+# Keys of each entry of compare_variants (profile.json)
+RENAMED_VARIANT_KEYS = {
+    "resumes_provider": "summaries_provider",
+    "resumes_model": "summaries_model",
+}
+
+
+def rename_profile_keys(profile: dict) -> list:
+    """Renames the old keys of a profile in place (compare_variants included); the new key wins when both
+    are set. Returns "old → new" for each one found."""
+    done = []
+    def rename(obj: dict, table: dict, prefix: str = "") -> None:
+        if not any(k in obj for k in table):
+            return
+        items = list(obj.items())
+        obj.clear()
+        keys = {k for k, _ in items}
+        for k, v in items:
+            if k in table:
+                done.append(f"{prefix}{k} → {table[k]}")
+                if table[k] in keys:
+                    continue
+                k = table[k]
+            obj[k] = v
+    if isinstance(profile, dict):
+        rename(profile, RENAMED_PROFILE_KEYS)
+        for variant in profile.get("compare_variants") or []:
+            if isinstance(variant, dict):
+                rename(variant, RENAMED_VARIANT_KEYS, "compare_variants: ")
+    return done

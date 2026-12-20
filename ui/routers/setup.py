@@ -19,7 +19,7 @@ SETUP_STEPS = 6
 
 def _setup_summary(request: Request, s: dict) -> list:
     lang_label = i18n.SUPPORTED.get(s["ui_language"], s["ui_language"])
-    model_info = f'{s["provider"]} — {s["model_scoring"]} / {s["model_resumes"]}'
+    model_info = f'{s["provider"]} — {s["model_scoring"]} / {s["model_summaries"]}'
     if s["provider"] == "ollama":
         model_info += f' — {s["ollama_url"]}'
         if s["num_thread"]:
@@ -28,7 +28,7 @@ def _setup_summary(request: Request, s: dict) -> list:
         (True, t(request, "Language and region"),
          f'{lang_label} · {config.LANGUAGES.get(s["default_language"], s["default_language"])} · {s["timezone"]}', "/setup/1"),
         (True, t(request, "Administrator account"), s["username"], "/settings#security"),
-        (bool(s["model_scoring"] and s["model_resumes"]), t(request, "AI engine"), model_info, "/setup/2"),
+        (bool(s["model_scoring"] and s["model_summaries"]), t(request, "AI engine"), model_info, "/setup/2"),
         (s["mail_ready"], t(request, "E-mails"),
          (f'{s["smtp_host"] or "msmtp"} — {s["mail_from"]}') if s["mail_ready"] else t(request, "Not set: newsletters are only archived"), "/setup/3"),
         (s["feeds_count"] > 0, t(request, "Feeds"), t(request, "{c} categories, {f} feeds", c=s["feeds_cat_count"], f=s["feeds_count"]), "/setup/4"),

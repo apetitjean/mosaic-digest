@@ -69,7 +69,7 @@ def current_settings(request: Request) -> dict:
         "password_mode": settings_store.password_mode(),
         "provider": provider if provider in LLM_PROVIDERS else "ollama",
         "model_scoring": models["OLLAMA_MODEL_SCORING"],
-        "model_resumes": models["OLLAMA_MODEL_RESUMES"],
+        "model_summaries": models["OLLAMA_MODEL_SUMMARIES"],
         "server_models": server_models,
         # Wizard: the provider cards start unchecked until the AI step was saved once
         "provider_chosen": bool(settings_store.read_all().get("DEFAULT_SCORING_PROVIDER")) or settings_store.get_bool("SETUP_COMPLETED"),
@@ -81,10 +81,10 @@ def current_settings(request: Request) -> dict:
         "openrouter_key_set": settings_store.is_set("OPENROUTER_API_KEY"),
         "num_thread": settings_store.get_int("OLLAMA_NUM_THREAD", 0),
         "num_ctx_scoring": settings_store.get_int("OLLAMA_NUM_CTX_SCORING", 48000),
-        "num_ctx_resumes": settings_store.get_int("OLLAMA_NUM_CTX_RESUMES", 20480),
+        "num_ctx_summaries": settings_store.get_int("OLLAMA_NUM_CTX_SUMMARIES", 20480),
         # Fast mode = no reasoning, one switch per pass (default: reasoning on)
         "fast_scoring": get("OLLAMA_THINK_SCORING").lower() == "false",
-        "fast_resumes": get("OLLAMA_THINK_RESUMES").lower() == "false",
+        "fast_summaries": get("OLLAMA_THINK_SUMMARIES").lower() == "false",
         "smtp_host": get("SMTP_HOST"),
         "smtp_port": get("SMTP_PORT", "587"),
         "smtp_security": get("SMTP_SECURITY", "starttls"),

@@ -36,7 +36,7 @@
       <form method="post" action="/settings/models" id="modelsForm">
         <input type="hidden" name="fast_fields" value="1">
         <input type="hidden" name="scoring_provider" id="scoring_provider_hidden" value="{{ scoring_provider }}">
-        <input type="hidden" name="resumes_provider" id="resumes_provider_hidden" value="{{ resumes_provider }}">
+        <input type="hidden" name="summaries_provider" id="summaries_provider_hidden" value="{{ summaries_provider }}">
 
         <div class="row g-4">
           {% set passes = [
@@ -44,9 +44,9 @@
              "help": _("Scores each article from 1 to 10. Needs reliable JSON output."),
              "provider": scoring_provider, "model": model_scoring,
              "reco": "gemma4:e4b", "reco_note": _("reliable JSON")},
-            {"key": "resumes", "badge": _("Pass 2"), "color": "success", "title": _("Summaries"),
+            {"key": "summaries", "badge": _("Pass 2"), "color": "success", "title": _("Summaries"),
              "help": _("Writes the summaries and the highlights. Favours text quality."),
-             "provider": resumes_provider, "model": model_resumes,
+             "provider": summaries_provider, "model": model_summaries,
              "reco": "gemma4:e2b", "reco_note": _("fast, good writing")},
           ] %}
           {% for ps in passes %}
@@ -252,8 +252,8 @@
               <input type="number" name="num_ctx_scoring" id="ctx_scoring" class="form-control form-control-sm" min="0" max="262144" value="{{ s.num_ctx_scoring }}">
             </div>
             <div class="col-md-3">
-              <label class="form-label small mb-1" for="ctx_resumes">{{ _("Context, summaries (tokens)") }}</label>
-              <input type="number" name="num_ctx_resumes" id="ctx_resumes" class="form-control form-control-sm" min="0" max="262144" value="{{ s.num_ctx_resumes }}">
+              <label class="form-label small mb-1" for="ctx_summaries">{{ _("Context, summaries (tokens)") }}</label>
+              <input type="number" name="num_ctx_summaries" id="ctx_summaries" class="form-control form-control-sm" min="0" max="262144" value="{{ s.num_ctx_summaries }}">
             </div>
             <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save") }}</button></div>
           </div>
@@ -377,11 +377,11 @@ function testLlm(pass, btn) {
 
 function syncProviders() {
   // Before form submit, sync the visible model input to the hidden field used by the POST handler
-  ['scoring', 'resumes'].forEach(function(pass) {
+  ['scoring', 'summaries'].forEach(function(pass) {
     const provider = document.getElementById(pass + '_provider_hidden').value;
     const form = document.getElementById('modelsForm');
     const modelVal = currentModel(pass);
-    // Inject into hidden input named "model_scoring" / "model_resumes"
+    // Inject into hidden input named "model_scoring" / "model_summaries"
     let hidden = form.querySelector('[name="model_' + pass + '"]');
     if (!hidden) {
       hidden = document.createElement('input');

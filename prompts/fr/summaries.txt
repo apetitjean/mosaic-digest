@@ -8,7 +8,7 @@ ARTICLES :
 
 Reponds UNIQUEMENT avec du JSON valide, sans texte avant ni apres, sans balises markdown, dans ce format exact :
 {
-  "resumes": {
+  "summaries": {
     "C01": "Resume en 2-3 phrases en {{LANGUAGE}}. Explique pourquoi c est pertinent pour {{USER_NAME}}.",
     "C02": "Resume..."
   }
@@ -16,10 +16,10 @@ Reponds UNIQUEMENT avec du JSON valide, sans texte avant ni apres, sans balises 
 
 REGLES :
 - IMPERATIF : la liste d articles ci-dessus a DEJA ete filtree et selectionnee par le systeme amont. Ta SEULE tache est de generer EXACTEMENT {{ARTICLE_COUNT}} resumes — UN par article fourni, sans exception, sans omission, sans re-selection. Tu ne dois PAS choisir, exclure ou ignorer d articles.
-- Toute cle Cnn presente dans la liste d articles DOIT figurer dans "resumes". Le nombre total d entrees dans "resumes" doit etre EXACTEMENT {{ARTICLE_COUNT}}.
-- Chaque cle du champ resumes doit correspondre EXACTEMENT a la valeur CLE de l article (C01, C02, C03...).
+- Toute cle Cnn presente dans la liste d articles DOIT figurer dans "summaries". Le nombre total d entrees dans "summaries" doit etre EXACTEMENT {{ARTICLE_COUNT}}.
+- Chaque cle du champ summaries doit correspondre EXACTEMENT a la valeur CLE de l article (C01, C02, C03...).
 - Les titres des articles sont conserves tels quels (en anglais si c est leur langue originale).
 - Langue des resumes et de a_retenir : {{LANGUAGE}} exclusivement.
 - Ton : factuel et direct, avec un angle pratique (que peut faire {{USER_NAME}} avec cette info ?). Adresse toi directement a {{USER_NAME}} en utilisant le tutoiement.
 - Resumes : 2-3 phrases, aller droit au but, conclure par l action ou l interet concret pour {{USER_NAME}}.
-- VALIDATION OBLIGATOIRE avant de repondre : (1) compte les entrees de "resumes" — le total doit etre EXACTEMENT {{ARTICLE_COUNT}} ; si tu en as moins, complete avec les cles manquantes ; (2) chaque valeur de "resumes" est une chaine terminee par un guillemet fermant avant la virgule ou l accolade suivante ; (3) il n y a aucun texte apres l accolade fermante finale.
+- VALIDATION OBLIGATOIRE avant de repondre : (1) compte les entrees de "summaries" — le total doit etre EXACTEMENT {{ARTICLE_COUNT}} ; si tu en as moins, complete avec les cles manquantes ; (2) chaque valeur de "summaries" est une chaine terminee par un guillemet fermant avant la virgule ou l accolade suivante ; (3) il n y a aucun texte apres l accolade fermante finale.

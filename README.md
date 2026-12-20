@@ -72,7 +72,7 @@ Mosaic builds a personal newsletter for each reader, every day. It collects the 
 | Highlights | One-line takeaways of the top articles | same as pass 2 | `prompts/<lang>/highlights.txt` |
 | Sunday editorial | 3 to 5 sentences on the themes of the week, from the titles of the week (no scoring: the digest reuses the week's scores and summaries) | same as pass 2 | `prompts/<lang>/digest.txt` |
 
-Models are set globally (`.env`, or the Settings page) and can be overridden per reader (see [Connecting an LLM](#connecting-an-llm)). The defaults are public Ollama models (`ollama pull gemma4:e4b && ollama pull gemma4:e2b`); Mosaic sends the context size with each call (`OLLAMA_NUM_CTX_SCORING`, `OLLAMA_NUM_CTX_RESUMES`), so no custom model is needed. `modelfiles/Modelfile.example` shows how to build one anyway (e.g. to pin `num_thread`).
+Models are set globally (`.env`, or the Settings page) and can be overridden per reader (see [Connecting an LLM](#connecting-an-llm)). The defaults are public Ollama models (`ollama pull gemma4:e4b && ollama pull gemma4:e2b`); Mosaic sends the context size with each call (`OLLAMA_NUM_CTX_SCORING`, `OLLAMA_NUM_CTX_SUMMARIES`), so no custom model is needed. `modelfiles/Modelfile.example` shows how to build one anyway (e.g. to pin `num_thread`).
 
 ---
 
@@ -125,6 +125,8 @@ Ollama:
 
 More readers are added on the web interface; **Generate now** on their page starts a newsletter at once. Update: `git pull && docker compose up -d --build`.
 
+Settings renamed by an update are migrated by the worker when it starts: it rewrites `.env` and each `profile.json` that still use an old name, after copying the file as `<file>.pre-migration-<date>`, and writes one `[MIGRATION]` line per change in the log. Until then the old names keep working, and the configuration check lists them. To see what would change first: `docker compose run --rm worker pwsh tools/Update-MosaicConfig.ps1 -WhatIf`. Renamed after 1.4.0 (old names read until 2.0): `OLLAMA_MODEL_RESUMES`, `OLLAMA_NUM_CTX_RESUMES`, `OLLAMA_THINK_RESUMES`, `DEFAULT_RESUMES_PROVIDER`, `RESUME_BATCH_SIZE` (now `…_SUMMARIES`, `SUMMARY_BATCH_SIZE`); in `profile.json`, `a_retenir_max` (now `highlights_max`), `think_resumes`, `or_resumes_model`, and `resumes_provider` / `resumes_model` in `compare_variants` (now `…summaries…`).
+
 ### Unattended install
 
 To deploy without any click, give the account and the settings in advance; the account page and the wizard are then skipped:
@@ -156,7 +158,7 @@ A value left empty in `.env` falls back to the container environment. Forgotten 
 
 ## Connecting an LLM
 
-Each pass (scoring, summaries) uses one of three providers, chosen in **Settings → AI settings** (or `DEFAULT_SCORING_PROVIDER` / `DEFAULT_RESUMES_PROVIDER` in `.env`). The **Test the connection** button checks the provider and the model before you save.
+Each pass (scoring, summaries) uses one of three providers, chosen in **Settings → AI settings** (or `DEFAULT_SCORING_PROVIDER` / `DEFAULT_SUMMARIES_PROVIDER` in `.env`). The **Test the connection** button checks the provider and the model before you save.
 
 | Provider | For | Configuration (`.env`) |
 |----------|-----|------------------------|
@@ -214,6 +216,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `UI_USERNAME` / `UI_PASSWORD_HASH` | Administrator of the web interface; the hash is written by the first page, Settings > Security or `python manage.py set-password`. Also read: `UI_PASSWORD_FILE` (a file holding the password or its hash, e.g. a Docker secret) and a plain `UI_PASSWORD` (not recommended). Without any, the first visitor creates the account in the browser | `admin` / — |
 | `FIRST_RUN_WINDOW_MINUTES` | Minutes after the start during which the account can be created in the browser (`0` = no limit) | `30` |
 | `SETUP_COMPLETED` | `true` once the setup wizard is finished. The wizard opens while it is not `true` and no subscriber exists (an instance set up by hand, with subscribers, is not interrupted) | `false` |
+| `CONFIG_SCHEMA` | Version of the setting names, written by the worker after it migrates old names (see *Quick start*); leave it as it is | set by Mosaic |
 | `UPDATE_CHECK` | Daily check of the latest Mosaic release on GitHub (Settings > General): a banner on the dashboard and a badge in the footer when a newer version exists, with its release notes and the update command. Only downloads public information: nothing about the install is sent, GitHub sees the IP address of the server as for any download. `false` = no outgoing request | `true` |
 | `FEEDBACK_INVITE` | `done` once the dashboard invitation to give feedback (three weeks after the first newsletter sent) was dismissed or feedback was given | empty |
 | `GIT_AUTOCOMMIT` | Commit the files changed from the interface in the git repository of the Mosaic folder. Only files that git versions are committed: the prompts by default. `feeds.json` and `users/` hold personal data and are ignored by the default `.gitignore`, so they stay local (remove them from `.gitignore` only in a private repository). A git failure never blocks the change: it is written to the log (`[GIT]`) and shown at the top of the interface until a commit works again | `false` |
@@ -221,12 +224,12 @@ One file for the generator and the web interface, written by the setup wizard an
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
 | `OLLAMA_NUM_THREAD` | CPU threads per Ollama call (`num_thread`); `0` lets Ollama choose (about the number of physical cores) — set it to the cores given to Ollama when its machine or container sees more threads | `0` |
 | `OLLAMA_MODEL_SCORING` | Scoring model (of the chosen provider, despite the name) | `gemma4:e4b` |
-| `OLLAMA_MODEL_RESUMES` | Summaries model (same) | `gemma4:e2b` |
-| `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_RESUMES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
+| `OLLAMA_MODEL_SUMMARIES` | Summaries model (same) | `gemma4:e2b` |
+| `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_SUMMARIES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
 | `MOSAIC_TIMEZONE` | Time zone of the delivery times | `Europe/Paris` |
-| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_RESUMES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default). The newsletter footer names the setting used by each pass (fast mode, reasoning on, or model default) | — |
+| `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_SUMMARIES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default). The newsletter footer names the setting used by each pass (fast mode, reasoning on, or model default) | — |
 | `SCORE_OFFSET` | Integer added to the scores (kept within 1-10): `2` makes up for a model without reasoning, which scores about 2 points lower | `0` |
-| `DEFAULT_SCORING_PROVIDER` / `DEFAULT_RESUMES_PROVIDER` | `ollama`, `openai` or `openrouter` | `ollama` |
+| `DEFAULT_SCORING_PROVIDER` / `DEFAULT_SUMMARIES_PROVIDER` | `ollama`, `openai` or `openrouter` | `ollama` |
 | `OPENROUTER_API_KEY` | OpenRouter API key (optional) | — |
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` | OpenAI-compatible server (provider `openai`); key optional | — |
 | `OPENAI_TIMEOUT_SEC` | Timeout of one OpenAI-compatible call | `1800` |
@@ -235,7 +238,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `LOG_LEVEL` | `DEBUG` adds the raw LLM answers, the scoring details and the subscribers found valid by the configuration check to the log (troubleshooting) | `INFO` |
 | `HOURS_BACK` | Collection window, in hours | `48` |
 | `MAX_PER_FEED` | Max articles per feed | `3` |
-| `RESUME_BATCH_SIZE` | Articles per summaries call | `15` |
+| `SUMMARY_BATCH_SIZE` | Articles per summaries call | `15` |
 | `YT_CACHE_PREFER_HOURS` | A YouTube feed cache newer than this is used without a request | `12` |
 | `YT_CACHE_MAX_HOURS` | Max age of the fallback cache when YouTube answers with an error | `72` |
 | `API_TIDES_KEY` | api-maree.fr key for the tides | — |
@@ -275,14 +278,14 @@ Fields (only `name` and `email` are required):
 | `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos); a video must also reach `score_threshold` |
 | `source_languages` | `[]` | Languages of the sources the reader receives (ISO 639-1 codes, e.g. `["fr", "ru"]`); empty = every language. See *Feeds and categories* for how the language of an item is known |
 | `include_unknown_language` | `true` | With `source_languages` set: keep the items whose language stays unknown (`false` drops them) |
-| `a_retenir_max` | `3` | Number of highlights (1-5) |
+| `highlights_max` | `3` | Number of highlights (1-5) |
 | `delivery_time` | — | Delivery time `"HH:MM"` (local time, `00:00` to `23:59`; empty = no scheduled delivery). The interface refuses any other value and saves nothing |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
 | `feed_overrides` | `{}` | Per-feed overrides |
 | `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters: a longer text is refused, never cut |
 | `score_threshold` | `7` | Minimum score to keep an article or a video |
 | `min_articles_kept` | `3` | Articles kept even below the threshold |
-| `think_scoring` / `think_resumes` | unset | `true`/`false`: the model's reasoning for scoring / for summaries and highlights (fast mode = `false`); wins over `OLLAMA_THINK_*` |
+| `think_scoring` / `think_summaries` | unset | `true`/`false`: the model's reasoning for scoring / for summaries and highlights (fast mode = `false`); wins over `OLLAMA_THINK_*` |
 | `score_offset` | unset | Integer added to the scores (kept within 1-10), e.g. `2` for a model without reasoning; wins over `SCORE_OFFSET` |
 | `weather_enabled` | `false` | Weather / ephemeris / tides block |
 | `weather_city` / `weather_country_code` | `""` / `FR` | Reference town (Open-Meteo geocoding, in the newsletter language) |
@@ -292,10 +295,10 @@ Fields (only `name` and `email` are required):
 | `weather_tides` / `weather_tides_city` | `false` / `""` | Tide times (French coast); empty city = `weather_city`. Ports missing from the API: `tides-local-ports.json` (reference port + offset) |
 | `weather_tides_offset_min` | automatic | Manual tide offset, in minutes |
 | `or_provider` | `openrouter` | Provider of the reader's own models: `openrouter` or `openai` |
-| `or_scoring_model` / `or_resumes_model` | `""` | The reader's own models (summaries: same as scoring when empty) |
+| `or_scoring_model` / `or_summaries_model` | `""` | The reader's own models (summaries: same as scoring when empty) |
 | `or_enabled` | `false` | Use the reader's own models |
 | `or_mode` | `replace` | `replace`: instead of the global models; `compare`: in addition (two newsletters) |
-| `compare_variants` | — | Advanced, by hand only: `[{name, scoring_provider, scoring_model, resumes_provider, resumes_model}]`, one newsletter per variant |
+| `compare_variants` | — | Advanced, by hand only: `[{name, scoring_provider, scoring_model, summaries_provider, summaries_model}]`, one newsletter per variant |
 
 ---
 

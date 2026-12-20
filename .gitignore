@@ -1,6 +1,8 @@
 # ── Secrets ────────────────────────────────────────────
 .env
 ui/.env
+# Copies kept by the settings migration (tools/Update-MosaicConfig.ps1), .env ones included
+*.pre-migration-*
 
 # ── Instance-specific configuration (the *.example.* templates are versioned) ──
 feeds.json

@@ -142,7 +142,7 @@ Describe 'Get-ModelVariant' {
     }
 
     It 'OpenAI-compatible override' {
-        $v = Get-Variant @{ or_provider = 'openai'; or_scoring_model = 'qwen'; or_resumes_model = 'qwen-small'; or_enabled = $true; or_mode = 'replace' }
+        $v = Get-Variant @{ or_provider = 'openai'; or_scoring_model = 'qwen'; or_summaries_model = 'qwen-small'; or_enabled = $true; or_mode = 'replace' }
         $v.Count | Should-Be 1
         $v[0].ScoringProvider | Should-BeString 'openai'
         $v[0].ResumesProvider | Should-BeString 'openai'

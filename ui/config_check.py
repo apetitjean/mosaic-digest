@@ -41,6 +41,7 @@ MESSAGES = {
     "description_long": ("WARN", "Description of {n} characters, above the limit of {max}"),
     "or_no_model":      ("WARN", "Other models are on without a scoring model: the global models are used"),
     "or_no_key":        ("ERROR", "Other models use OpenRouter but OPENROUTER_API_KEY is empty: the newsletter will fail"),
+    "old_names":        ("WARN",  "Old setting names, still read, renamed at the next start of the worker: {names}"),
 }
 
 
@@ -133,7 +134,15 @@ def check_all() -> Dict:
         except OSError:
             continue
         if isinstance(p, dict):
+            renamed = config.rename_profile_keys(p)   # checked with the names the generator reads (issue #19)
+            if renamed:
+                problems.append(_problem(d.name, "old_names", names=", ".join(renamed)))
             problems.extend(check_profile(d.name, p, known))
+    old_env = settings_store.old_names()
+    if old_env:
+        problem = _problem("", "old_names", names=", ".join(f"{o} → {config.RENAMED_ENV_KEYS[o]}" for o in old_env))
+        problem["where"] = ".env"
+        problems.append(problem)
     return {"subscribers": count, "problems": problems}
 
 
@@ -161,7 +170,7 @@ def log_startup() -> None:
     problems = result["problems"]
     _log("INFO", f"Configuration check: {result['subscribers']} subscriber(s), {len(problems)} problem(s)")
     for p in problems:
-        _log(p["level"], f"{p['user'] or 'feeds.json'}: {text(p)}")
+        _log(p["level"], f"{p.get('where') or p['user'] or 'feeds.json'}: {text(p)}")
     if str(settings_store.get("LOG_LEVEL") or "").strip().lower() == "debug":
         with_problems = {p["user"] for p in problems}
         for d in sorted(config.USERS_DIR.iterdir()) if config.USERS_DIR.is_dir() else []:

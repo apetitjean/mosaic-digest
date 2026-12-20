@@ -34,6 +34,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **English** for code, comments, logs, docs and commits. **Every visible text is translatable** (see [Localisation](#localisation)).
 - **PowerShell names**: every function, in the scripts and in the tests, is `Verb-Noun` with an approved verb (`Get-Verb`), a singular noun and English words (`Get-FeedItem`, not `Get-FeedItems`; no provider name in a function that works with every provider). `tests/unit/Naming.Tests.ps1` checks it (its `$script:Pending` list of names left to rename is empty since issue #19; keep it so). A short alias is fine where a name is called very often: `Tr` for `Get-LocalizedString`.
 - **No hard-coded IP, infrastructure URL or machine-specific path**: the root is `MOSAIC_DIR` on the host (otherwise the scripts' folder) and `/data` in the UI container; generic variable names (`OLLAMA_URL`, not a machine name).
+- **Renaming a setting** (`.env` key, `profile.json` key, JSON key asked of the LLM) is a migration: add it to the tables of `lib/Mosaic.Config.ps1` and `ui/config.py`, raise `CONFIG_SCHEMA` when a new step is needed, keep reading the old name until the next major version, and test both names. Never rename one by hand in the code only: installs would lose the setting.
 - **Configuration only through `.env`**: no secret and no infrastructure value in the source; document every new variable in `.env.example` and in the README's `.env` table.
 - **No secret and no personal data in the repository**: `.env`, `ui/.env`, `feeds.json`, `tides-local-ports.json` and `users/*` (except `users/example/`) are never versioned.
 - **Optional services degrade gracefully** (OpenRouter, OpenAI-compatible server, Cloudflare tracking, tides): Ollama alone must work with no cloud key.
@@ -53,8 +54,8 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/Test-PowerShellSyntax.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -m py_compile ui/*.py ui/routers/*.py`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
-  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`).
-  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `ReferenceNewsletter` (see below). Without the requirements they are skipped, with the reason in the report.
+  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`, `ConfigMigration`).
+  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `SettingNames` (old setting names still read, new ones written), `ReferenceNewsletter` (see below). Without the requirements they are skipped, with the reason in the report.
   - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
   - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
@@ -87,7 +88,7 @@ The **two-pass** design (scoring, then summaries and highlights; see the README,
 
 Variants, computed by `Get-ModelVariant`, highest priority first:
 
-1. **Per-user override** (`or_provider` = `openrouter`|`openai`, `or_scoring_model`, `or_resumes_model`), only when `or_enabled=true`
+1. **Per-user override** (`or_provider` = `openrouter`|`openai`, `or_scoring_model`, `or_summaries_model`), only when `or_enabled=true`
    - `or_mode=replace` (default) → 1 newsletter with the override models
    - `or_mode=compare` → 2 newsletters (override + global models; variants named `<provider>` and `local`)
 2. **`compare_variants`** (advanced, set by hand in `profile.json`) → N newsletters
@@ -106,7 +107,7 @@ For each user, in this order:
 4. **Scoring** — `Invoke-LLMCall` with `provider=ollama|openai|openrouter` (`openai` and `openrouter` share the `/chat/completions` code). Returns `{ "scores": { "C01": 8, ... } }`. All articles and videos are scored. An item with several `Candidates` is listed with them (`CATEGORIES:` line) and `{{CATEGORY_RULE}}` asks for a `"categories": { "C05": "<label>" }` object; `Resolve-ChosenCategory` keeps only answers among the candidates and `Set-ChosenCategory` moves the item, per model variant. A missing or invalid answer leaves it in its first candidate. Items of unknown language, when the reader chose source languages, get a `LANGUAGE: ?` line (`Build-ArticleIndex -MarkUnknownLanguage`) and `{{LANGUAGE_RULE}}` asks for a `"languages": { "C07": "de" }` object, read by `Resolve-DetectedLanguage` (a prompt without the placeholder gets the rule at its end). The scoring report shows `found in A, B → B`.
 5. **Score filter** — keeps score ≥ `score_threshold`. With fewer than `min_articles_kept`, adds the next best and logs a WARN `Scores < 7 accepted…`. Videos (`Select-TopVideo`) follow the same threshold, with no padding: an unscored video is left out; only when scoring failed entirely are the most recent videos kept.
 6. **`max_per_cat` cap** — sorts by score DESC then date DESC, keeps N per category. **The final selection is made HERE, in PowerShell, not by the LLM.**
-7. **Summaries** — `Invoke-LLMCall` in batches of `RESUME_BATCH_SIZE`. The LLM gets the ALREADY filtered list and must summarise EACH article.
+7. **Summaries** — `Invoke-LLMCall` in batches of `SUMMARY_BATCH_SIZE`. The LLM gets the ALREADY filtered list and must summarise EACH article.
 8. **HTML** — `Build-NewsletterHtml`, iterating over `$filteredArticles`.
 9. **Markdown archive** — `Save-MarkdownArchive`. Regexes with inline `(?si)` (invariant 3).
 10. **Delivery, then mark as seen** — `Complete-Delivery` sends the newsletter (`Send-Newsletter`, or archives it when no e-mail is configured), records `sent` / `archived` / `failed` in `delivery.json`, and only then calls `Save-UserSeenUrl` (issue #16). A failed sending remembers nothing: the articles stay eligible for "Generate now" or the next run. In compare mode they are remembered once, by the first variant delivered. Accepted windows: an e-mail accepted by the server but reported as failed (timeout), or a crash between sending and remembering, can send the same articles again — a duplicate, never a silent loss.
@@ -143,7 +144,7 @@ A category is active ONLY when listed in `profile.categories`. `null` = no activ
 
 ### 7. Prompt JSON keys
 
-The prompts of every language ask for the same JSON keys (`scores`, `resumes`, `faits`) and the article index labels come from the strings (`llm.idx.*`). Translating a prompt must not translate these keys.
+The prompts of every language ask for the same JSON keys (`scores`, `summaries`, `highlights`) and the article index labels come from the strings (`llm.idx.*`). Translating a prompt must not translate these keys. The code also reads `resumes` and `faits`, the keys of the prompts before issue #19, so a prompt customised then keeps working.
 
 ### 8. Subscriber paths come from `_resolve_user_dir()` only
 
@@ -234,6 +235,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.Mail.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
 | `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`, `Read-JsonState`: atomic writes and damaged state files of the worker (invariant 9) |
 | `lib/Mosaic.YouTube.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
+| `lib/Mosaic.Config.ps1`, `tools/Update-MosaicConfig.ps1` | Renamed settings (issue #19): tables old → new name (same as `ui/config.py`, a test checks it), old names read in memory (`Rename-SettingKey`, `Rename-ProfileKey`), migration of `.env`, `ui/.env` and the profiles (`Invoke-ConfigMigration`, run by the worker at startup, `-WhatIf`) |
 | `i18n/newsletter.<lang>.json` | Newsletter texts |
 | `prompts/<lang>/scoring.txt` | Scoring prompt |
 | `prompts/<lang>/summaries.txt` | Summaries prompt (NEVER put selection back in it) |

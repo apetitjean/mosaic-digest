@@ -239,9 +239,9 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
     Context 'step 2: AI engine' {
         Context 'saved with fast mode' {
             BeforeAll {
-                $script:r = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_resumes', 'mock-model'),
+                $script:r = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_summaries', 'mock-model'),
                     @('ollama_url', $script:mock.Url), @('openrouter_api_key', 'sk-or-secret-123'), @('num_thread', '6'),
-                    @('num_ctx_scoring', '32000'), @('num_ctx_resumes', '16000'), @('fast_mode', '1'), @('next', '/setup/2'))
+                    @('num_ctx_scoring', '32000'), @('num_ctx_summaries', '16000'), @('fast_mode', '1'), @('next', '/setup/2'))
             }
 
             It 'saves' {
@@ -253,13 +253,13 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
                 Get-EnvValue 'OLLAMA_URL' | Should-BeString $script:mock.Url
                 Get-EnvValue 'OLLAMA_NUM_THREAD' | Should-BeString '6'
                 Get-EnvValue 'OLLAMA_NUM_CTX_SCORING' | Should-BeString '32000'
-                Get-EnvValue 'DEFAULT_RESUMES_PROVIDER' | Should-BeString 'ollama'
+                Get-EnvValue 'DEFAULT_SUMMARIES_PROVIDER' | Should-BeString 'ollama'
                 Get-EnvValue 'OLLAMA_MODEL_SCORING' | Should-BeString 'mock-model'
             }
 
             It 'fast mode: no reasoning and a score offset' {
                 Get-EnvValue 'OLLAMA_THINK_SCORING' | Should-BeString 'false'
-                Get-EnvValue 'OLLAMA_THINK_RESUMES' | Should-BeString 'false'
+                Get-EnvValue 'OLLAMA_THINK_SUMMARIES' | Should-BeString 'false'
                 Get-EnvValue 'SCORE_OFFSET' | Should-BeString '2'
             }
 
@@ -401,23 +401,23 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             It 'shows one switch per pass, both off (reasoning on)' {
                 $page = (Invoke-Ui GET '/setup/2').Content
                 $page | Should-MatchString 'name="fast_scoring" id="fast_scoring" value="1"\s+onchange'
-                $page | Should-MatchString 'name="fast_resumes" id="fast_resumes" value="1"\s+onchange'
+                $page | Should-MatchString 'name="fast_summaries" id="fast_summaries" value="1"\s+onchange'
                 $page | Should-NotMatchString 'name="fast_mode"'
                 $page | Should-NotMatchString 'name="num_ctx_scoring"'
             }
 
             It 'fast mode of the scoring only' {
-                $null = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_resumes', 'mock-model'),
+                $null = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_summaries', 'mock-model'),
                     @('ollama_url', $script:mock.Url), @('fast_fields', '1'), @('fast_scoring', '1'), @('next', '/setup/3'))
                 Get-EnvValue 'OLLAMA_THINK_SCORING' | Should-BeString 'false'
                 Get-EnvValue 'SCORE_OFFSET' | Should-BeString '2'
-                Get-EnvValue 'OLLAMA_THINK_RESUMES' | Should-BeNull
+                Get-EnvValue 'OLLAMA_THINK_SUMMARIES' | Should-BeNull
             }
 
             It 'fast mode of the summaries only (no score offset)' {
-                $null = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_resumes', 'mock-model'),
-                    @('ollama_url', $script:mock.Url), @('fast_fields', '1'), @('fast_resumes', '1'), @('next', '/setup/3'))
-                Get-EnvValue 'OLLAMA_THINK_RESUMES' | Should-BeString 'false'
+                $null = Invoke-Ui POST '/settings/ai-engine' @(@('provider', 'ollama'), @('model_scoring', 'mock-model'), @('model_summaries', 'mock-model'),
+                    @('ollama_url', $script:mock.Url), @('fast_fields', '1'), @('fast_summaries', '1'), @('next', '/setup/3'))
+                Get-EnvValue 'OLLAMA_THINK_SUMMARIES' | Should-BeString 'false'
                 Get-EnvValue 'SCORE_OFFSET' | Should-BeNull
                 Get-EnvValue 'OLLAMA_THINK_SCORING' | Should-BeNull
             }
@@ -643,40 +643,40 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             }
 
             It 'has one fast mode switch per pass, in the models form' {
-                $script:page | Should-MatchString '(?s)id="modelsForm".*name="fast_scoring".*name="fast_resumes".*</form>'
+                $script:page | Should-MatchString '(?s)id="modelsForm".*name="fast_scoring".*name="fast_summaries".*</form>'
                 [regex]::Matches($script:page, 'name="fast_scoring"').Count | Should-Be 1
             }
         }
 
         It 'saves the fast modes with the models' {
-            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('resumes_provider', 'ollama'), @('model_resumes', 'mock-model'), @('fast_fields', '1'), @('fast_resumes', '1'))
-            Get-EnvValue 'OLLAMA_THINK_RESUMES' | Should-BeString 'false'
+            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'), @('fast_fields', '1'), @('fast_summaries', '1'))
+            Get-EnvValue 'OLLAMA_THINK_SUMMARIES' | Should-BeString 'false'
             Get-EnvValue 'OLLAMA_THINK_SCORING' | Should-BeNull
             Get-EnvValue 'SCORE_OFFSET' | Should-BeNull
         }
 
         It 'keeps fast modes and contexts when the AI server is saved from Settings' {
             $null = Invoke-Ui POST '/settings/ai-engine' @(@('ollama_url', $script:mock.Url), @('num_thread', '4'), @('next', ''))
-            Get-EnvValue 'OLLAMA_THINK_RESUMES' | Should-BeString 'false'
+            Get-EnvValue 'OLLAMA_THINK_SUMMARIES' | Should-BeString 'false'
             Get-EnvValue 'OLLAMA_NUM_CTX_SCORING' | Should-BeString '32000'
             Get-EnvValue 'OLLAMA_NUM_THREAD' | Should-BeString '4'
         }
 
         It 'warns for context 0 on a model without num_ctx' {
-            $r = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_resumes', '20480'))
+            $r = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_summaries', '20480'))
             $r.Location | Should-MatchString 'toast_type=warning'
             $r.Location | Should-BeLikeString '*#context'
             Get-EnvValue 'OLLAMA_NUM_CTX_SCORING' | Should-BeString '0'
         }
 
         It 'does not warn for context 0 on a model whose Modelfile sets it' {
-            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'ctx-model'), @('resumes_provider', 'ollama'), @('model_resumes', 'mock-model'))
-            (Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_resumes', '20480'))).Location | Should-MatchString 'toast_type=success'
+            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'ctx-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'))
+            (Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_summaries', '20480'))).Location | Should-MatchString 'toast_type=success'
         }
 
         It 'saves from Settings and goes back to its tab' {
-            $null = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '48000'), @('num_ctx_resumes', '20480'))
-            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('resumes_provider', 'ollama'), @('model_resumes', 'mock-model'), @('fast_fields', '1'))
+            $null = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '48000'), @('num_ctx_summaries', '20480'))
+            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'), @('fast_fields', '1'))
             $r = Invoke-Ui POST '/settings/general' @(@('ui_language', 'en'), @('default_language', 'de'), @('timezone', 'Europe/Paris'), @('next', ''))
             $r.Location | Should-BeLikeString '/settings?*#general'
             Get-EnvValue 'DEFAULT_LANGUAGE' | Should-BeString 'de'

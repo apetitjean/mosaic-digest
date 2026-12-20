@@ -36,6 +36,9 @@ $cfg = @{}
 Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } | ForEach-Object {
     $k, $v = $_ -split '=', 2; $cfg[$k.Trim()] = $v.Trim()
 }
+# Old (French) setting names still read until Mosaic 2.0; the worker renames them in the files (issue #19)
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Config.ps1')
+$null = Rename-SettingKey -Setting $cfg
 
 $MailFrom      = if ($cfg["MAIL_FROM"])     { $cfg["MAIL_FROM"] }     else { "mosaic@localhost" }
 # Digest content (issue #7): no cap by default; the optional caps drop the lowest scores
@@ -169,7 +172,7 @@ function Invoke-DigestEditorial {
     $variants = @(Get-ModelVariant -Profile $Profile)
     $v = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
     if (-not $v) { $v = $variants[0] }
-    $think  = Get-EffectiveThink $Profile 'think_resumes' $script:OllamaThinkResumes
+    $think  = Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes
     $numCtx = if ($v.ResumesProvider -eq 'ollama') { [int]$script:OllamaNumCtxResumes } else { 0 }
     $prompt = Get-DigestEditorialPrompt -Template $Template -Articles $Articles -UserName ([string]$Profile.name) -LanguageName $LanguageName
     try {
@@ -350,6 +353,7 @@ if (-not (Test-Path $profileFile)) {
 }
 
 $profile = Get-Content $profileFile -Raw | ConvertFrom-Json
+$null = Rename-ProfileKey -Profile $profile   # old setting names (issue #19)
 $language = if ($profile.PSObject.Properties['language'] -and $profile.language) { [string]$profile.language } else { $DefaultLanguage }
 Import-MosaicString -BaseDir $BaseDir -Lang $language
 Write-Log "════ Digest v$ScriptVersion — started ════" -UserName $profile.name

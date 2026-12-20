@@ -600,6 +600,7 @@
   "Description of {n} characters, above the limit of {max}": "Description de {n} caractères, au-delà de la limite de {max}",
   "Other models are on without a scoring model: the global models are used": "Autres modèles activés sans modèle de notation : les modèles globaux sont utilisés",
   "Other models use OpenRouter but OPENROUTER_API_KEY is empty: the newsletter will fail": "Les autres modèles passent par OpenRouter mais OPENROUTER_API_KEY est vide : la newsletter échouera",
+  "Old setting names, still read, renamed at the next start of the worker: {names}": "Anciens noms de réglages, encore lus, renommés au prochain démarrage du worker : {names}",
   "Configuration check: {n} problem(s) found": "Contrôle de la configuration : {n} problème(s) trouvé(s)",
   "Warning": "Avertissement",
   "Show the warnings and errors of the log": "Voir les avertissements et erreurs du journal",

@@ -367,7 +367,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "today_str": today_str,
         "opens_stats": opens_stats,
         "or_scoring_model": profile.get("or_scoring_model", ""),
-        "or_resumes_model": profile.get("or_resumes_model", ""),
+        "or_summaries_model": profile.get("or_summaries_model", ""),
         "or_enabled": profile.get("or_enabled", False),
         "or_provider": profile.get("or_provider", "openrouter"),
         "or_mode": profile.get("or_mode", "replace"),
@@ -382,7 +382,7 @@ def save_user_profile(
     email: str = Form(...),
     enabled: Optional[str] = Form(None),
     max_per_cat: int = Form(6),
-    a_retenir_max: int = Form(config.A_RETENIR_DEFAULT),
+    highlights_max: int = Form(config.A_RETENIR_DEFAULT),
     max_videos_per_cat: int = Form(3),
     language: str = Form(""),
     delivery_time: str = Form(""),
@@ -399,7 +399,7 @@ def save_user_profile(
     weather_tides: Optional[str] = Form(None),
     weather_tides_city: str = Form(""),
     or_scoring_model: Optional[str] = Form(default=""),
-    or_resumes_model: Optional[str] = Form(default=""),
+    or_summaries_model: Optional[str] = Form(default=""),
     or_enabled: Optional[str] = Form(None),
     or_provider: str = Form("openrouter"),
     or_mode: str = Form("replace"),
@@ -425,7 +425,7 @@ def save_user_profile(
     profile["email"] = email
     profile["enabled"] = enabled == "on"
     profile["max_per_cat"] = max(1, min(20, max_per_cat))
-    profile["a_retenir_max"] = _clamp_a_retenir(a_retenir_max)
+    profile["highlights_max"] = _clamp_a_retenir(highlights_max)
     profile["max_videos_per_cat"] = max(0, min(10, max_videos_per_cat))
     profile["language"] = language if language in config.LANGUAGES else default_newsletter_language()
     profile["delivery_time"] = valid_time
@@ -471,7 +471,7 @@ def save_user_profile(
     profile["weather_tides"] = weather_tides == "on"
     profile["weather_tides_city"] = weather_tides_city.strip()
     profile["or_scoring_model"] = (or_scoring_model or "").strip()
-    profile["or_resumes_model"] = (or_resumes_model or "").strip()
+    profile["or_summaries_model"] = (or_summaries_model or "").strip()
     profile["or_enabled"] = or_enabled == "on"
     profile["or_provider"] = or_provider if or_provider in ("openrouter", "openai") else "openrouter"
     profile["or_mode"] = "compare" if or_mode == "compare" else "replace"

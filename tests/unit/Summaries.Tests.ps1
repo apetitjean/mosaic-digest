@@ -31,7 +31,7 @@ BeforeAll {
     $script:template = "Summarise {{ARTICLE_COUNT}} articles for {{USER_NAME}} in {{LANGUAGE}}.`n{{ARTICLES}}`nMax {{MAX_PER_CAT}}"
     $script:testProfile = [pscustomobject]@{ name = 'Test'; language = 'fr'; max_per_cat = 6 }
     $script:pNone = [pscustomobject]@{ name = 'T'; language = 'fr'; max_per_cat = 6 }
-    $script:pFalse = [pscustomobject]@{ name = 'T'; language = 'fr'; max_per_cat = 6; think_scoring = $false; think_resumes = $false; score_offset = 2 }
+    $script:pFalse = [pscustomobject]@{ name = 'T'; language = 'fr'; max_per_cat = 6; think_scoring = $false; think_summaries = $false; score_offset = 2 }
     $script:pTrue = [pscustomobject]@{ name = 'T'; language = 'fr'; max_per_cat = 6; think_scoring = $true }
     function New-Article([int]$i) { [pscustomobject]@{ Title = "Article $i"; Link = "https://test/$i"; Feed = 'Source'; Date = [datetime]'2026-10-03'; Summary = "context $i" } }
 }
@@ -87,14 +87,14 @@ Describe 'Invoke-LlmSummary' {
         # Fake model: answers one summary per article of the prompt, except the omitted ones
         $script:FirstCallOmit = @()        # titles omitted on the first call only
         $script:AlwaysOmit = @()           # titles omitted on every call
-        $script:Mode = 'normal'            # normal | invalidfirst | flatfirst
+        $script:Mode = 'normal'            # normal | invalidfirst | flatfirst | oldkey
         $script:ItemRegex = '(?m)^- (?:CLE|KEY): (C\d+)\r?\n  (?:TITRE|TITLE): ([^\r\n]+)'
         function Invoke-LLMCall {
             param([string]$Provider = 'ollama', [string]$Model, [string]$Prompt, [double]$Temperature = 0.3, [object]$Think = $null)
             $items = @([regex]::Matches($Prompt, $script:ItemRegex) | ForEach-Object { [pscustomobject]@{ Key = $_.Groups[1].Value; Title = $_.Groups[2].Value.Trim() } })
             $script:Calls.Add([pscustomobject]@{ Titles = @($items.Title); Think = $Think; Temperature = $Temperature; Prompt = $Prompt })
             $n = $script:Calls.Count
-            if ($script:Mode -eq 'invalidfirst' -and $n -eq 1) { return '{ "resumes": { "C01": "text with "unescaped" quotes" ' }
+            if ($script:Mode -eq 'invalidfirst' -and $n -eq 1) { return '{ "summaries": { "C01": "text with "unescaped" quotes" ' }
             $res = [ordered]@{}
             foreach ($it in $items) {
                 if ($script:AlwaysOmit -contains $it.Title) { continue }
@@ -102,7 +102,8 @@ Describe 'Invoke-LlmSummary' {
                 $res[$it.Key] = "Summary of $($it.Title)"
             }
             if ($script:Mode -eq 'flatfirst' -and $n -eq 1) { return ($res | ConvertTo-Json -Compress) }
-            @{ resumes = $res } | ConvertTo-Json -Compress
+            if ($script:Mode -eq 'oldkey') { return (@{ resumes = $res } | ConvertTo-Json -Compress) }
+            @{ summaries = $res } | ConvertTo-Json -Compress
         }
         function New-TestArticle {
             $d = [ordered]@{}
@@ -131,12 +132,22 @@ Describe 'Invoke-LlmSummary' {
         }
     }
 
+    Context 'answer with the old "resumes" key (a prompt customised before issue #19)' {
+        It 'still reads every summary, without a retry' {
+            Reset-Mock
+            $script:Mode = 'oldkey'
+            $r = Invoke-TestSummary
+            $script:Calls.Count | Should-Be 1
+            $r.ResumesMap.Count | Should-Be 6
+        }
+    }
+
     Context 'think option' {
         AfterAll {
             $script:OllamaThinkResumes = $null
         }
 
-        It 'passes think=false to the model when OLLAMA_THINK_RESUMES=false' {
+        It 'passes think=false to the model when OLLAMA_THINK_SUMMARIES=false' {
             Reset-Mock; $script:OllamaThinkResumes = $false
             $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-HaveType ([bool])
@@ -222,7 +233,7 @@ Describe 'Invoke-LlmSummary' {
             $r.ResumesMap.Count | Should-Be 6
         }
 
-        It 'retries the full batch, not a targeted one, after JSON without the "resumes" wrapper' {
+        It 'retries the full batch, not a targeted one, after JSON without the "summaries" wrapper' {
             Reset-Mock; $script:Mode = 'flatfirst'
             $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 2
@@ -232,7 +243,7 @@ Describe 'Invoke-LlmSummary' {
     }
 
     Context 'per-user setting' {
-        It 'sends think=false for a profile with think_resumes=false (no global value)' {
+        It 'sends think=false for a profile with think_summaries=false (no global value)' {
             Reset-Mock; $script:OllamaThinkResumes = $null
             $null = Invoke-TestSummary -Profile $script:pFalse
             $script:Calls[0].Think | Should-BeFalse
@@ -304,7 +315,7 @@ Describe 'Scoring, highlights and prompts' {
         $script:top = @(
             [pscustomobject]@{ Article = [pscustomobject]@{ Title = 'A1' }; Category = 'Cat A'; Score = 9; Key = 'k1' },
             [pscustomobject]@{ Article = [pscustomobject]@{ Title = 'A2' }; Category = 'Cat B'; Score = 8; Key = 'k2' })
-        $script:faits = '{"faits": ["Fact one.", "Fact two."]}'
+        $script:faits = '{"highlights": ["Fact one.", "Fact two."]}'
     }
     AfterAll {
         $script:OllamaThinkScoring = $null; $script:ScoreOffset = 0
@@ -413,7 +424,14 @@ Describe 'Scoring, highlights and prompts' {
             $script:ScoreJson = $script:faits
         }
 
-        It 'sends think=false for a profile with think_resumes=false' {
+        It 'reads the old "faits" key too (a prompt customised before issue #19)' {
+            $script:ScoreJson = '{"faits": ["Old one.", "Old two."]}'
+            try { $f = Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
+            finally { $script:ScoreJson = $script:faits }
+            @($f).Count | Should-Be 2
+        }
+
+        It 'sends think=false for a profile with think_summaries=false' {
             $script:Calls.Clear()
             $f = Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pFalse
             $script:Calls[0].Think | Should-BeFalse

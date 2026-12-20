@@ -44,11 +44,25 @@ def read_all() -> dict:
     return values
 
 
+# Old (French) name of each renamed key (issue #19): read when the new one is not set, until Mosaic 2.0
+_OLD_NAME = {new: old for old, new in config.RENAMED_ENV_KEYS.items()}
+
+
 def get(key: str, default: str = "") -> str:
-    v = read_all().get(key, "")
+    values = read_all()
+    v = values.get(key, "")
     if v == "":
         v = os.environ.get(key, "").strip()
+    old = _OLD_NAME.get(key)
+    if v == "" and old:
+        v = values.get(old, "") or os.environ.get(old, "").strip()
     return v if v != "" else default
+
+
+def old_names() -> list:
+    """Old names still set in .env (the worker renames them at its next start)."""
+    values = read_all()
+    return [old for old in config.RENAMED_ENV_KEYS if old in values]
 
 
 def get_bool(key: str, default: bool = False) -> bool:
@@ -83,6 +97,10 @@ def set_values(updates: dict) -> None:
             _write_private(f, example.read_text(encoding="utf-8") if example.exists() else "")
         lines = f.read_text(encoding="utf-8").splitlines()
         pending = dict(updates)
+        # Writing a renamed key removes its old name (issue #19)
+        for k in updates:
+            if k in _OLD_NAME:
+                pending.setdefault(_OLD_NAME[k], None)
         out = []
         # 1. active lines
         for line in lines:

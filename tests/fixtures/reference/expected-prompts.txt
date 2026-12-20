@@ -120,7 +120,7 @@ ABSOLUTE SELECTION RULE: every article whose SCORE is ≥ 7 MUST be summarized, 
 
 Answer ONLY with valid JSON, with no text before or after and no markdown fences, in this exact format:
 {
-  "resumes": {
+  "summaries": {
     "C01": "2-3 sentence summary in English. Explain why it matters to Reference.",
     "C02": "Summary..."
   }
@@ -128,13 +128,13 @@ Answer ONLY with valid JSON, with no text before or after and no markdown fences
 
 RULES:
 - MANDATORY: the article list above has ALREADY been filtered and selected upstream. Your ONLY task is to write EXACTLY 8 summaries — ONE per article provided, with no exception, no omission and no re-selection. You must NOT choose, exclude or skip any article.
-- Every Cnn key in the article list MUST appear in "resumes". The total number of entries in "resumes" must be EXACTLY 8.
-- Each key of the resumes field must match EXACTLY the KEY value of the article (C01, C02, C03...).
+- Every Cnn key in the article list MUST appear in "summaries". The total number of entries in "summaries" must be EXACTLY 8.
+- Each key of the summaries field must match EXACTLY the KEY value of the article (C01, C02, C03...).
 - Article titles are kept as they are (in their original language).
 - Language of the summaries: English only.
 - Tone: factual and direct, with a practical angle (what can Reference do with this information?). Address Reference directly and informally.
 - Summaries: 2-3 sentences, straight to the point, ending with the concrete action or benefit for Reference.
-- MANDATORY CHECK before answering: (1) count the entries of "resumes" — the total must be EXACTLY 8; if you have fewer, add the missing keys; (2) each value of "resumes" is a string closed by a double quote before the next comma or brace; (3) there is no text after the final closing brace.
+- MANDATORY CHECK before answering: (1) count the entries of "summaries" — the total must be EXACTLY 8; if you have fewer, add the missing keys; (2) each value of "summaries" is a string closed by a double quote before the next comma or brace; (3) there is no text after the final closing brace.
 
 
 ===== next LLM call =====
@@ -150,7 +150,7 @@ ARTICLES:
 
 Answer ONLY with valid JSON, with no text before or after:
 {
-  "faits": [
+  "highlights": [
     "Key takeaway 1",
     "Key takeaway 2"
   ]
