@@ -52,8 +52,8 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
-  - `tests/unit/`: functions of the scripts, one file per area (`Resumes`, `Selection`, `ARetenir`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`).
-  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`. Without the requirements they are skipped, with the reason in the report.
+  - `tests/unit/`: functions of the scripts, one file per area (`Resumes`, `Selection`, `ARetenir`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`).
+  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama). Without the requirements they are skipped, with the reason in the report.
   - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
   - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
@@ -182,6 +182,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 - Reads each profile's `delivery_time` → starts the generation ~25 min before.
 - Profile `frequency` (case-insensitive; any other value = `daily`):
   - `daily`: regular newsletter Monday to Saturday; **on Sunday, the digest only** (`Invoke-DigestGeneration.ps1`), at the usual `delivery_time`. If the digest cannot be built or sent, it falls back to the regular newsletter.
+  - The digest never scores: each daily run adds to `users/<n>/weekly_digest_cache.json` the articles it sent at or above the reader's `score_threshold` (not the articles added to reach `min_articles_kept`) and the videos it sent (`"kind": "video"`), with their score and summary (`Save-DigestCache`). The only LLM call of the digest is the optional editorial.
   - `weekly`: regular newsletter on `weekly_day` only (0 = Monday … 6 = Sunday), **never a digest**.
 - Global queue (one generation at a time) to avoid Ollama contention; state in `queue.json`, replaced atomically (temporary file then move): the interface reads it at any time.
 - Running jobs are found in `/proc` by their exact command line (`Invoke-NewsletterGeneration.ps1 -User <dirname>`, exact user name); generations are started detached through `/bin/sh`, output appended to `MOSAIC_LOG_FILE`.
@@ -213,7 +214,8 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | Path | Role |
 |------|------|
 | `Invoke-NewsletterGeneration.ps1` | Main pipeline |
-| `Invoke-DigestGeneration.ps1` | Sunday weekly digest |
+| `Invoke-DigestGeneration.ps1` | Sunday weekly digest (issue #7): `Select-DigestContent` (top stories, rest by category, videos), editorial (`Invoke-DigestEditorial`, optional), `Get-DigestHtml` (size guard) |
+| `Mosaic-Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSettings` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariants`, `Get-EffectiveThink` |
 | `Mosaic-I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
 | `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp) |
 | `Youtube-Feeds.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
@@ -221,6 +223,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `prompts/<lang>/scoring.txt` | Scoring prompt |
 | `prompts/<lang>/summaries.txt` | Summaries prompt (NEVER put selection back in it) |
 | `prompts/<lang>/highlights.txt` | Highlights prompt |
+| `prompts/<lang>/digest.txt` | Sunday editorial prompt (plain text answer; titles of the week only) |
 | `ui/main.py`, `ui/settings_store.py`, `ui/config.py` | Web interface, `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |

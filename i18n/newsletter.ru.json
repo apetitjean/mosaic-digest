@@ -95,12 +95,16 @@
   "llm.language_name": "Russian",
 
   "digest.week_label": "Неделя {0} (с {1} по {2})",
-  "digest.subject": "📰 Mosaic Digest — Лучшее за неделю ({0})",
-  "digest.subtitle": "Лучшее за неделю · {0} · для {1}",
-  "digest.stat_week": "статей отобрано за неделю",
-  "digest.stat_digest": "в этом дайджесте",
+  "digest.subject": "📰 Mosaic Digest — Твоя неделя ({0})",
+  "digest.subtitle": "Твоя неделя · {0} · для {1}",
+  "digest.stat_week": "статей за неделю",
+  "digest.stat_videos": "видео",
   "digest.stat_categories": "категорий",
-  "digest.intro": "Здравствуйте, {0}! Вот ваша неделя вкратце: статьи с самыми высокими оценками, которые вы, возможно, не успели прочитать.",
-  "digest.highlights": "⭐ Не пропустите на этой неделе",
-  "digest.footer": "Mosaic Digest · {0} · отобрано статей: {1} из {2}"
+  "digest.intro": "Привет, {0}! Вот вся твоя неделя: редакционная колонка, главные статьи, лучшие видео, а затем все остальные полученные статьи по категориям.",
+  "digest.editorial": "✍️ Неделя вкратце",
+  "digest.top": "⭐ Главное за неделю",
+  "digest.videos": "▶️ Видео недели",
+  "digest.rest": "📚 Всё остальное за неделю",
+  "digest.more": "… и ещё {0} статей, не показанных, чтобы письмо не обрезалось.",
+  "digest.footer": "Mosaic Digest · {0} · статей: {1}, видео: {2}"
 }

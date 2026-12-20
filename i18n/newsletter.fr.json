@@ -110,12 +110,16 @@
   "llm.mock_highlight.3": "[MockAI] Articles vus NON modifiés.",
 
   "digest.week_label": "Semaine {0} (du {1} au {2})",
-  "digest.subject": "📰 Mosaic Digest — Le meilleur de la semaine ({0})",
-  "digest.subtitle": "Le meilleur de la semaine · {0} · pour {1}",
-  "digest.stat_week": "articles retenus cette semaine",
-  "digest.stat_digest": "dans ce digest",
+  "digest.subject": "📰 Mosaic Digest — Ta semaine ({0})",
+  "digest.subtitle": "Ta semaine · {0} · pour {1}",
+  "digest.stat_week": "articles cette semaine",
+  "digest.stat_videos": "vidéos",
   "digest.stat_categories": "catégories",
-  "digest.intro": "Bonjour {0}, voici ta semaine en un coup d'œil : les articles les mieux notés, ceux que tu n'as peut-être pas eu le temps de lire.",
-  "digest.highlights": "⭐ À ne pas manquer cette semaine",
-  "digest.footer": "Mosaic Digest · {0} · {1} articles sélectionnés sur {2}"
+  "digest.intro": "Bonjour {0}, voici toute ta semaine : l'édito, les articles à la une, les meilleures vidéos, puis tous les autres articles reçus, par catégorie.",
+  "digest.editorial": "✍️ La semaine en bref",
+  "digest.top": "⭐ À la une cette semaine",
+  "digest.videos": "▶️ Les vidéos de la semaine",
+  "digest.rest": "📚 Tout le reste de la semaine",
+  "digest.more": "… et {0} autres articles, retirés pour que ce mail ne soit pas coupé.",
+  "digest.footer": "Mosaic Digest · {0} · {1} articles et {2} vidéos"
 }

@@ -273,7 +273,7 @@
           <code>{{ '{{USER_PROFILE}}' }}</code> {{ _("is replaced by the personal description of each subscriber.") }}
         </p>
         <ul class="nav nav-tabs mb-3" role="tablist">
-          {% for kind, label in [("scoring", _("Pass 1 — Scoring")), ("summaries", _("Pass 2 — Summaries")), ("highlights", _("Highlights"))] %}
+          {% for kind, label in [("scoring", _("Pass 1 — Scoring")), ("summaries", _("Pass 2 — Summaries")), ("highlights", _("Highlights")), ("digest", _("Sunday digest"))] %}
           <li class="nav-item" role="presentation">
             <button class="nav-link {% if loop.first %}active{% endif %}" id="tab-{{ kind }}-btn" data-bs-toggle="tab" data-bs-target="#pane-{{ kind }}" type="button" role="tab">{{ label }}</button>
           </li>
@@ -284,6 +284,7 @@
   ("scoring", scoring_prompt, _("Sent to the LLM to score each article from 1 to 10 against the subscriber's profile."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "ARTICLES", "CATEGORY_RULE", "LANGUAGE_RULE"]),
   ("summaries", summaries_prompt, _("Sent to the LLM to write the summaries of the selected articles."), ["USER_NAME", "USER_PROFILE", "LANGUAGE", "ARTICLE_COUNT", "MAX_PER_CAT", "ARTICLES"]),
   ("highlights", highlights_prompt, _("Sent to the LLM to write the one-line takeaways of the “Highlights” block."), ["COUNT", "LANGUAGE", "ARTICLES"]),
+  ("digest", digest_prompt, _("Sent to the summaries model on Sunday to write the editorial of the week from the titles of the week (DIGEST_EDITORIAL=false turns it off)."), ["USER_NAME", "LANGUAGE", "COUNT", "ARTICLES"]),
 ] %}
 {% for kind, text, help, placeholders in prompt_panes %}
     <div class="tab-pane{% if loop.first %} show active{% endif %}" id="pane-{{ kind }}" role="tabpanel">
@@ -318,12 +319,12 @@
 {% block scripts %}
 <script>
 // Opens the tab (and section) named by the anchor: #general, #engine, #mail, #security,
-// #models, #thresholds, #advanced, #context, #prompts, #scoring, #summaries, #highlights
+// #models, #thresholds, #advanced, #context, #prompts, #scoring, #summaries, #highlights, #digest
 (function() {
   const name = window.location.hash.substring(1);
   if (!name) return;
   const tabs = ['general', 'engine', 'mail', 'security'];
-  const prompts = ['scoring', 'summaries', 'highlights'];
+  const prompts = ['scoring', 'summaries', 'highlights', 'digest'];
   const tab = tabs.indexOf(name) >= 0 ? name : 'engine';
   const btn = document.getElementById('tab-' + tab + '-btn');
   if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();

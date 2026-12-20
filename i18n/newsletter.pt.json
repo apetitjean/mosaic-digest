@@ -95,12 +95,16 @@
   "llm.language_name": "Portuguese",
 
   "digest.week_label": "Semana {0} ({1} a {2})",
-  "digest.subject": "📰 Mosaic Digest — O melhor da semana ({0})",
-  "digest.subtitle": "O melhor da semana · {0} · para {1}",
-  "digest.stat_week": "artigos selecionados esta semana",
-  "digest.stat_digest": "neste resumo",
+  "digest.subject": "📰 Mosaic Digest — A tua semana ({0})",
+  "digest.subtitle": "A tua semana · {0} · para {1}",
+  "digest.stat_week": "artigos esta semana",
+  "digest.stat_videos": "vídeos",
   "digest.stat_categories": "categorias",
-  "digest.intro": "Olá {0}, aqui está a sua semana num relance: os artigos mais bem pontuados, aqueles que talvez não tenha tido tempo de ler.",
-  "digest.highlights": "⭐ A não perder esta semana",
-  "digest.footer": "Mosaic Digest · {0} · {1} artigos selecionados de {2}"
+  "digest.intro": "Olá {0}, aqui está a tua semana inteira: o editorial, os destaques, os melhores vídeos e depois todos os outros artigos que recebeste, por categoria.",
+  "digest.editorial": "✍️ A semana em resumo",
+  "digest.top": "⭐ Destaques da semana",
+  "digest.videos": "▶️ Os vídeos da semana",
+  "digest.rest": "📚 Tudo o resto da semana",
+  "digest.more": "… e mais {0} artigos, deixados de fora para que este e-mail não seja cortado.",
+  "digest.footer": "Mosaic Digest · {0} · {1} artigos e {2} vídeos"
 }

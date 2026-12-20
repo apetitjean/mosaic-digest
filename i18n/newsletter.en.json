@@ -110,12 +110,16 @@
   "llm.mock_highlight.3": "[MockAI] Seen articles NOT updated.",
 
   "digest.week_label": "Week {0} ({1} to {2})",
-  "digest.subject": "📰 Mosaic Digest — Best of the week ({0})",
-  "digest.subtitle": "Best of the week · {0} · for {1}",
-  "digest.stat_week": "articles kept this week",
-  "digest.stat_digest": "in this digest",
+  "digest.subject": "📰 Mosaic Digest — Your week ({0})",
+  "digest.subtitle": "Your week · {0} · for {1}",
+  "digest.stat_week": "articles this week",
+  "digest.stat_videos": "videos",
   "digest.stat_categories": "categories",
-  "digest.intro": "Hi {0}, here is your week at a glance: the best-rated articles, the ones you may not have had time to read.",
-  "digest.highlights": "⭐ Don't miss this week",
-  "digest.footer": "Mosaic Digest · {0} · {1} articles selected out of {2}"
+  "digest.intro": "Hi {0}, here is your whole week: the editorial, the top stories, the best videos, then every other article you received, by category.",
+  "digest.editorial": "✍️ The week in brief",
+  "digest.top": "⭐ Top stories of the week",
+  "digest.videos": "▶️ Videos of the week",
+  "digest.rest": "📚 Everything else this week",
+  "digest.more": "… and {0} more articles, left out so that this e-mail is not cut.",
+  "digest.footer": "Mosaic Digest · {0} · {1} articles and {2} videos"
 }

@@ -4,6 +4,17 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+### Changed
+- The Sunday digest is now the whole week, not a best of 15 articles (#7). It makes no scoring call: it reuses the scores and summaries of the week.
+  - **Editorial of the week** (new): 3 to 5 sentences on the themes of the week, written from the week's titles by the summaries model (its fast mode included). New prompt `prompts/<lang>/digest.txt` (English and French), editable in Settings > AI settings > Advanced settings > *Sunday digest*. `DIGEST_EDITORIAL=false` turns it off; a failed or late call (`DIGEST_EDITORIAL_TIMEOUT_SEC`, 300 s) never stops the digest.
+  - **Top stories**: the 6 best articles of the week (`DIGEST_TOP`), at most 2 of the same category, with their summary.
+  - **Videos of the week** (new): the 8 best videos sent during the week (`DIGEST_MAX_VIDEOS`), at most 2 of the same category, with their thumbnail. Daily runs now keep the videos they send in the weekly cache, so they appear from the first full week after the upgrade.
+  - **Everything else**: every other article sent during the week, by category, one line each (title, source, date).
+  - The digest follows each reader's `score_threshold` instead of a fixed 7, and leaves out the articles added on a quiet day only to reach `min_articles_kept`.
+  - No cap by default: `DIGEST_MAX_ARTICLES` and `DIGEST_MAX_PER_CAT` (formerly 15 and 5 by default) are now optional caps. Remove them from `.env` to get the whole week.
+  - Size guard: above `DIGEST_MAX_BYTES` (95,000), the last titles are counted instead of listed, so that Gmail (about 102 KB) never cuts the message.
+- The LLM access (model settings, `Invoke-LLMCall`, model variants) moves to `Mosaic-Llm.ps1`, shared by the newsletter and the digest; `Invoke-LLMCall` gains an optional time limit.
+
 ### Contributing
 - Changes now pile up under *Unreleased* in this file, and the version is bumped only when releasing (`AGENTS.md` › *Versioning*, `CONTRIBUTING.md` › *Releasing*): one release with several features is one minor version, not one version per feature.
 
