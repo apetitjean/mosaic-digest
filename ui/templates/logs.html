@@ -5,13 +5,17 @@
 <h4 class="mb-4">📋 {{ _("System logs") }}</h4>
 
 <div class="card mb-3">
-  <div class="card-header d-flex justify-content-between align-items-center">
+  <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
     <div class="d-flex align-items-center gap-3">
       <strong>{{ _("Live log") }}</strong>
       <span id="log-status" class="badge bg-success">{{ _("Live") }}</span>
       <span id="log-info" class="text-muted small"></span>
     </div>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+      <div class="btn-group btn-group-sm" role="group" aria-label="{{ _('Lines shown') }}">
+        <button type="button" id="logFilterAll" class="btn btn-outline-secondary" onclick="setLevel('all')">{{ _("All") }}</button>
+        <button type="button" id="logFilterProblems" class="btn btn-outline-secondary" onclick="setLevel('problems')">{{ _("Warnings and errors") }} <span id="levelCount" class="badge bg-danger d-none"></span></button>
+      </div>
       <button id="btn-pause" class="btn btn-outline-warning btn-sm" onclick="togglePause()">⏸ {{ _("Pause") }}</button>
       <button class="btn btn-outline-secondary btn-sm" onclick="clearView()">🗑 {{ _("Clear the view") }}</button>
       <button class="btn btn-outline-danger btn-sm" onclick="archiveLogs()">📦 {{ _("Archive the file") }}</button>
@@ -40,6 +44,31 @@
 <script>
 var _paused       = false;
 var _clearCursor  = 0;
+// Filter (issue #21): "all" or "problems" (WARN and ERROR lines only), kept in the address (?level=problems)
+var _level = new URLSearchParams(location.search).get('level') === 'problems' ? 'problems' : 'all';
+
+function setLevel(level) {
+  _level = level;
+  var url = new URL(location.href);
+  if (level === 'problems') url.searchParams.set('level', 'problems'); else url.searchParams.delete('level');
+  history.replaceState(null, '', url);
+  document.getElementById('logFilterAll').classList.toggle('active', level === 'all');
+  document.getElementById('logFilterProblems').classList.toggle('active', level === 'problems');
+  _allLines = [];
+  document.getElementById('log-output').innerHTML = '';
+  refreshLogs();
+}
+
+function refreshLevelCount() {
+  fetch('/api/logs/levels').then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+    if (!d) return;
+    var b = document.getElementById('levelCount');
+    var n = d.error + d.warn;
+    b.textContent = n;
+    b.classList.toggle('d-none', n === 0);
+    b.title = {{ _("{e} error(s), {w} warning(s) in the log")|tojson }}.replace('{e}', d.error).replace('{w}', d.warn);
+  }).catch(function() {});
+}
 var _lastTotal    = 0;
 var _interval     = null;
 var _allLines     = [];
@@ -122,14 +151,16 @@ function colorize(line) {
 // ── Polling ───────────────────────────────────────────────────────────────────
 function refreshLogs() {
   if (_paused) return;
-  fetch('/api/logs?n=300').then(function(r) {
+  refreshLevelCount();
+  fetch('/api/logs?n=300&level=' + _level).then(function(r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }).then(function(data) {
     _lastTotal = data.total;
     var visible = [];
     for (var i = 0; i < data.lines.length; i++) {
-      if ((data.cursor + i) >= _clearCursor) visible.push(data.lines[i]);
+      var lineNo = data.indexes ? data.indexes[i] : data.cursor + i;
+      if (lineNo >= _clearCursor) visible.push(data.lines[i]);
     }
     if (visible.length === 0) return;
     _allLines = visible;
@@ -144,7 +175,7 @@ function refreshLogs() {
   }).catch(function() {});
 }
 
-refreshLogs();
+setLevel(_level);
 _interval = setInterval(refreshLogs, 3000);
 </script>
 {% endblock %}
