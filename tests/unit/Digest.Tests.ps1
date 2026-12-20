@@ -11,7 +11,7 @@ BeforeAll {
     . (Get-ScriptFunction 'Invoke-DigestGeneration.ps1' 'Select-DigestContent', 'Get-YoutubeVideoId', 'Get-DigestEditorialPrompt',
         'ConvertTo-DigestEditorialText', 'Invoke-DigestEditorial', 'Build-DigestHtml', 'Get-DigestHtml')
     . "$(Get-RepoRoot)/Mosaic-Storage.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-DigestCache')
+    . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
     Add-Type -AssemblyName System.Web
     Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
     Import-CategoryMeta -FeedsFile "$script:repo/feeds.example.json"
