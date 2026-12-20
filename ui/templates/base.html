@@ -65,12 +65,28 @@
 function showToast(msg, type) {
   type = type || 'success';
   var bg = {success:'bg-success', danger:'bg-danger', warning:'bg-warning text-dark', info:'bg-info text-dark'}[type] || 'bg-secondary';
-  var id = 'toast-' + Date.now();
-  var html = '<div id="' + id + '" class="toast align-items-center text-white ' + bg + ' border-0" role="alert" aria-live="assertive" aria-atomic="true">'
-           + '<div class="d-flex"><div class="toast-body">' + msg + '</div>'
-           + '<button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div></div>';
-  document.getElementById('toastContainer').insertAdjacentHTML('beforeend', html);
-  var el = document.getElementById(id);
+  var el = document.createElement('div');
+  el.id = 'toast-' + Date.now();
+  el.className = 'toast align-items-center text-white ' + bg + ' border-0';
+  el.setAttribute('role', 'alert');
+  el.setAttribute('aria-live', 'assertive');
+  el.setAttribute('aria-atomic', 'true');
+
+  var flex = document.createElement('div');
+  flex.className = 'd-flex';
+  var body = document.createElement('div');
+  body.className = 'toast-body';
+  body.textContent = msg;
+  var close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'btn-close btn-close-white me-2 m-auto';
+  close.setAttribute('data-bs-dismiss', 'toast');
+  close.setAttribute('aria-label', {{ _('Close')|tojson }});
+
+  flex.appendChild(body);
+  flex.appendChild(close);
+  el.appendChild(flex);
+  document.getElementById('toastContainer').appendChild(el);
   var t = new bootstrap.Toast(el, {delay: (type === 'warning' || type === 'danger') ? 12000 : 3500});  // time to read a warning
   t.show();
   el.addEventListener('hidden.bs.toast', function() { el.remove(); });
@@ -100,7 +116,7 @@ function confirmThen(msg, callback) {
   var msg = params.get('toast');
   var type = params.get('toast_type') || 'success';
   if (msg) {
-    showToast(decodeURIComponent(msg), type);
+    showToast(msg, type);
     params.delete('toast');
     params.delete('toast_type');
     var qs = params.toString();

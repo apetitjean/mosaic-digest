@@ -311,6 +311,16 @@ pwsh ./Invoke-NewsletterGeneration.ps1 -User alice -TestMode
 
 With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose run --rm worker pwsh Invoke-NewsletterGeneration.ps1 -User alice -MockAI`). The unit tests and the continuous integration are described in [`AGENTS.md`](AGENTS.md) (*Checks before committing*).
 
+The toast rendering browser test starts a real local Uvicorn server with temporary data and replaces the external Bootstrap script with a test double. It needs the UI requirements, Playwright and Chromium, but no account, external service or e-mail:
+
+```bash
+python -m pip install -r ui/requirements.txt playwright==1.58.0
+python -m playwright install --with-deps chromium
+python tests/browser/test_toast_rendering.py
+```
+
+`MOSAIC_TEST_CHROMIUM` can point to an existing Chrome/Chromium executable.
+
 ---
 
 ## Feeds and categories (`feeds.json`)
