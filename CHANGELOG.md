@@ -8,6 +8,9 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - Dynamic feed and tracking results and health details are rendered as text rather than HTML. Feed selection and test buttons use event listeners and data attributes, preserving names and URLs containing quotes. Browser regression tests cover RSS, YouTube, errors, tooltips, tracking details and ordinary controls.
 - Archived newsletters are served with a sandboxed Content Security Policy, `nosniff` and `no-referrer`: their text, inline styles, images and links remain readable, while scripts and forms are blocked and the document receives an opaque origin.
 
+### Fixed
+- A feed with a bare `&` (`<category>FM&M</category>`), which is not valid XML, is read again instead of being lost at every run: the bare `&` are escaped and the feed is read a second time. A feed that still cannot be read gives one short log line (`Fetch error [RSS] <feed>: not a valid RSS/Atom feed: <reason, line and position>`): the whole content of the feed used to be written to the log at each failure, which made the log grow by megabytes a day.
+
 ## [1.5.0] - 2026-12-20
 
 ### Changed

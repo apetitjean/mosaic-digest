@@ -33,6 +33,32 @@ function Save-UserSeenUrl([string]$UserPath, [System.Collections.Specialized.Ord
     Write-TextAtomic -Path $seenFile -Text (ConvertTo-Json -InputObject @(@($existing) + @($newEntries)))
 }
 
+# Text of a feed -> XmlDocument. Some feeds have a bare "&" (<category>FM&M</category>), which is not
+# well-formed XML: those are escaped and the text is read again. A feed still unreadable throws a short
+# message (line and position), never its content: the [xml] cast put the whole feed in the log.
+function ConvertFrom-FeedXml {
+    param([string]$Content)
+    $doc = [System.Xml.XmlDocument]::new()
+    try { $doc.LoadXml($Content); return $doc }
+    catch [System.Xml.XmlException] { $reason = $_.Exception.Message }
+    $fixed = [regex]::Replace($Content, '&(?!(?:[A-Za-z][A-Za-z0-9._-]*|#[0-9]+|#x[0-9A-Fa-f]+);)', '&amp;')
+    if ($fixed -ne $Content) {
+        $doc = [System.Xml.XmlDocument]::new()
+        try { $doc.LoadXml($fixed); return $doc }
+        catch [System.Xml.XmlException] { $reason = $_.Exception.Message }
+    }
+    throw "not a valid RSS/Atom feed: $reason"
+}
+
+# One line of at most 300 characters for the log
+function Get-ShortErrorText {
+    param([string]$Text)
+    $line = (("$Text" -split '\r?\n') | Where-Object { $_.Trim() } | Select-Object -First 1)
+    $line = "$line".Trim()
+    if ($line.Length -gt 300) { $line = $line.Substring(0, 300) + '…' }
+    $line
+}
+
 function Get-FeedItem {
     param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '')
 
@@ -44,11 +70,11 @@ function Get-FeedItem {
             if ($yt.Source -eq 'fallback') {
                 Write-Log "[YouTube] ${FeedName}: feed unavailable ($($yt.Error)) — using a $([math]::Round($yt.AgeHours, 1)) h old cache" -Level "WARN"
             }
-            [xml]$xml = $yt.Content
+            $xml = ConvertFrom-FeedXml $yt.Content
         } else {
             $resp = Invoke-WebRequest -Uri $Url -TimeoutSec 20 -UseBasicParsing `
                         -Headers @{ 'User-Agent' = 'Mozilla/5.0 Newsletter-Bot/1.0' }
-            [xml]$xml = $resp.Content
+            $xml = ConvertFrom-FeedXml $resp.Content
         }
 
         $rssEntries  = $xml.SelectNodes("//channel/item")
@@ -101,7 +127,7 @@ function Get-FeedItem {
         $unit = if ($FeedType -eq "YouTube") { "video(s)" } else { "article(s)" }
         Write-Log "[$FeedType] ${FeedName}: $($items.Count) $unit"
     }
-    catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $($_.Exception.Message)" -Level "WARN" }
+    catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $(Get-ShortErrorText $_.Exception.Message)" -Level "WARN" }
 
     return ,$items
 }
