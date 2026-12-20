@@ -253,7 +253,7 @@ Describe 'Scoring report: items dropped by language' {
         $dropped = @(
             [pscustomobject]@{ Item = (New-Item2 2 'de'); Category = 'Cat A'; Language = 'de'; Stage = 'before' }
             [pscustomobject]@{ Item = (New-Item2 3 ''); Category = 'Cat A'; Language = '?'; Stage = 'after' })
-        Save-ScoringReport -UserPath $dir -Profile ([pscustomobject]@{ name = 'T' }) -UserArticles $arts -Scores @{} -ResumesMap @{} -TopVideos $null `
+        Save-ScoringReport -UserPath $dir -Profile ([pscustomobject]@{ name = 'T' }) -UserArticles $arts -Scores @{} -SummaryMap @{} -TopVideos $null `
             -Timestamp 'ts' -LanguageDropped $dropped -UnknownLanguageKept 4
         $script:report = Get-Content (Join-Path $dir 'reports/scoring-ts.md') -Raw
     }

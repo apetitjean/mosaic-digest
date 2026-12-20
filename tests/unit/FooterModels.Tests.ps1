@@ -8,8 +8,8 @@ BeforeAll {
     . "$script:repo/lib/Mosaic.I18n.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
-    function New-Variant([string]$ScoringProvider = 'ollama', [string]$ResumesProvider = 'ollama') {
-        [pscustomobject]@{ ScoringProvider = $ScoringProvider; ScoringModel = 'model-s'; ResumesProvider = $ResumesProvider; ResumesModel = 'model-r' }
+    function New-Variant([string]$ScoringProvider = 'ollama', [string]$SummaryProvider = 'ollama') {
+        [pscustomobject]@{ ScoringProvider = $ScoringProvider; ScoringModel = 'model-s'; SummaryProvider = $SummaryProvider; SummaryModel = 'model-r' }
     }
 }
 
@@ -35,17 +35,17 @@ Describe 'Get-ModelFooterText (issue #3)' {
 
         It 'gives the state of each pass, from the profile first' {
             $profile = [pscustomobject]@{ think_scoring = $false }
-            $text = Get-ModelFooterText -Variant (New-Variant) -Profile $profile -GlobalThinkScoring $true -GlobalThinkResumes $true
+            $text = Get-ModelFooterText -Variant (New-Variant) -Profile $profile -GlobalThinkScoring $true -GlobalThinkSummary $true
             $text | Should-BeString 'Scoring: model-s (local Ollama, fast mode) · Summaries: model-r (local Ollama, reasoning on)' -CaseSensitive
         }
 
         It 'falls back to the global settings, then to the model default' {
-            $text = Get-ModelFooterText -Variant (New-Variant) -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkResumes $null
+            $text = Get-ModelFooterText -Variant (New-Variant) -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkSummary $null
             $text | Should-BeString 'Scoring: model-s (local Ollama, fast mode) · Summaries: model-r (local Ollama, model default reasoning)' -CaseSensitive
         }
 
         It 'shows the provider alone when it ignores the setting' {
-            $text = Get-ModelFooterText -Variant (New-Variant -ScoringProvider 'openrouter' -ResumesProvider 'openai') -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkResumes $false
+            $text = Get-ModelFooterText -Variant (New-Variant -ScoringProvider 'openrouter' -SummaryProvider 'openai') -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkSummary $false
             $text | Should-BeString 'Scoring: model-s (OpenRouter) · Summaries: model-r (OpenAI-compatible API)' -CaseSensitive
         }
     }
@@ -54,7 +54,7 @@ Describe 'Get-ModelFooterText (issue #3)' {
         BeforeAll { Import-MosaicString -BaseDir $script:repo -Lang 'fr' }
 
         It 'is translated' {
-            $text = Get-ModelFooterText -Variant (New-Variant) -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkResumes $true
+            $text = Get-ModelFooterText -Variant (New-Variant) -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkSummary $true
             $text | Should-MatchString 'mode rapide'
             $text | Should-MatchString 'raisonnement activé'
         }

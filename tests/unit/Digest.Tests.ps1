@@ -22,7 +22,7 @@ BeforeAll {
     function New-Item7 {
         param([string]$Url, [string]$Category = 'Tech', [int]$Score = 8, [string]$Date = '2026-12-15', [string]$Kind = '', [string]$Title = '')
         $o = [ordered]@{ url = $Url; title = $(if ($Title) { $Title } else { "Title of $Url" }); category = $Category; score = $Score
-                         resume = "Summary of $Url."; feed = 'Feed'; date = $Date }
+                         summary = "Summary of $Url."; feed = 'Feed'; date = $Date }
         if ($Kind) { $o['kind'] = $Kind }
         [pscustomobject]$o
     }
@@ -173,7 +173,7 @@ Describe 'Save-DigestCache (daily run)' {
             [pscustomobject]@{ Link = 'https://a/six'; Title = 'Six'; Feed = 'F' }
         ) }
         $script:scores = @{ 'https://a/seven' = 7; 'https://a/six' = 6; 'https://www.youtube.com/watch?v=vid1' = 8 }
-        $script:resumes = @{ 'https://a/seven' = 'S7'; 'https://a/six' = 'S6'; 'https://www.youtube.com/watch?v=vid1' = 'SV' }
+        $script:summaries = @{ 'https://a/seven' = 'S7'; 'https://a/six' = 'S6'; 'https://www.youtube.com/watch?v=vid1' = 'SV' }
     }
 
     It 'caches the articles at or above the reader threshold (<Threshold>)' -ForEach @(
@@ -181,7 +181,7 @@ Describe 'Save-DigestCache (daily run)' {
         @{ Threshold = 6; Expected = @('https://a/seven', 'https://a/six') }
     ) {
         $profile = [pscustomobject]@{ name = 'Reader'; score_threshold = $Threshold }
-        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -Scores $script:scores -ResumesMap $script:resumes
+        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -Scores $script:scores -SummaryMap $script:summaries
         $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
         @($cache.articles.url) | Should-BeCollection $Expected
     }
@@ -189,12 +189,12 @@ Describe 'Save-DigestCache (daily run)' {
     It 'caches the videos sent, marked as videos, with their summary' {
         $profile = [pscustomobject]@{ name = 'Reader'; score_threshold = 7 }
         $videos = [ordered]@{ 'Tech' = @([pscustomobject]@{ Link = 'https://www.youtube.com/watch?v=vid1'; Title = 'Vid'; Feed = 'Chan' }) }
-        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -TopVideos $videos -Scores $script:scores -ResumesMap $script:resumes
+        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -TopVideos $videos -Scores $script:scores -SummaryMap $script:summaries
         $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
         $v = @($cache.articles | Where-Object { $_.kind -eq 'video' })
         $v.Count | Should-Be 1
         $v[0].url | Should-Be 'https://www.youtube.com/watch?v=vid1'
-        $v[0].resume | Should-Be 'SV'
+        $v[0].summary | Should-Be 'SV'
         $v[0].category | Should-Be 'Tech'
     }
 
@@ -202,7 +202,7 @@ Describe 'Save-DigestCache (daily run)' {
         $profile = [pscustomobject]@{ name = 'Reader'; score_threshold = 7 }
         $vid = [pscustomobject]@{ Link = 'https://www.youtube.com/watch?v=vid1'; Title = 'Vid'; Feed = 'Chan' }
         $both = [ordered]@{ 'Tech' = @($script:articles['Tech']) + @($vid) }
-        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $both -TopVideos ([ordered]@{ 'Tech' = @($vid) }) -Scores $script:scores -ResumesMap $script:resumes
+        Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $both -TopVideos ([ordered]@{ 'Tech' = @($vid) }) -Scores $script:scores -SummaryMap $script:summaries
         $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
         @($cache.articles | Where-Object { $_.url -eq 'https://www.youtube.com/watch?v=vid1' }).Count | Should-Be 1
     }
@@ -216,12 +216,12 @@ Describe 'Editorial of the week' {
             (New-Item7 'https://a/2' -Category 'Space' -Title 'A new rocket')
         )
         $script:profile = [pscustomobject]@{ name = 'Alice'; language = 'en' }
-        $script:OllamaModelResumes = 'summ-model'
+        $script:OllamaModelSummary = 'summ-model'
         $script:OllamaModelScoring = 'score-model'
         $script:DefaultScoringProvider = 'ollama'
-        $script:DefaultResumesProvider = 'ollama'
-        $script:OllamaThinkResumes = $false
-        $script:OllamaNumCtxResumes = 20480
+        $script:DefaultSummaryProvider = 'ollama'
+        $script:OllamaThinkSummary = $false
+        $script:OllamaNumCtxSummary = 20480
         $script:DigestEditorialTimeoutSec = 120
     }
 

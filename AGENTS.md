@@ -191,7 +191,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 - Reads each profile's `delivery_time` → starts the generation ~25 min before.
 - Profile `frequency` (case-insensitive; any other value = `daily`):
   - `daily`: regular newsletter Monday to Saturday; **on Sunday, the digest only** (`Invoke-DigestGeneration.ps1`), at the usual `delivery_time`. If the digest cannot be built or sent, it falls back to the regular newsletter.
-  - The digest never scores: each daily run adds to `users/<n>/weekly_digest_cache.json` the articles it sent at or above the reader's `score_threshold` (not the articles added to reach `min_articles_kept`) and the videos it sent (`"kind": "video"`), with their score and summary (`Save-DigestCache`). The only LLM call of the digest is the optional editorial.
+  - The digest never scores: each daily run adds to `users/<n>/weekly_digest_cache.json` the articles it sent at or above the reader's `score_threshold` (not the articles added to reach `min_articles_kept`) and the videos it sent (`"kind": "video"`), with their score and summary (`Save-DigestCache`; field `summary`, read from `resume` in a cache written before issue #19). The only LLM call of the digest is the optional editorial.
   - `weekly`: regular newsletter on `weekly_day` only (0 = Monday … 6 = Sunday), **never a digest**.
 - Global queue (one generation at a time) to avoid Ollama contention; state in `queue.json`, replaced atomically (temporary file then move): the interface reads it at any time.
 - Running jobs are found in `/proc` by their exact command line (`Invoke-NewsletterGeneration.ps1 -User <dirname>`, exact user name); generations are started detached through `/bin/sh`, output appended to `MOSAIC_LOG_FILE`.

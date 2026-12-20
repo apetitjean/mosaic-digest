@@ -172,21 +172,21 @@ function Invoke-DigestEditorial {
     $variants = @(Get-ModelVariant -Profile $Profile)
     $v = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
     if (-not $v) { $v = $variants[0] }
-    $think  = Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes
-    $numCtx = if ($v.ResumesProvider -eq 'ollama') { [int]$script:OllamaNumCtxResumes } else { 0 }
+    $think  = Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary
+    $numCtx = if ($v.SummaryProvider -eq 'ollama') { [int]$script:OllamaNumCtxSummary } else { 0 }
     $prompt = Get-DigestEditorialPrompt -Template $Template -Articles $Articles -UserName ([string]$Profile.name) -LanguageName $LanguageName
     try {
-        $raw  = Invoke-LLMCall -Provider $v.ResumesProvider -Model $v.ResumesModel -Prompt $prompt -Temperature 0.5 `
+        $raw  = Invoke-LLMCall -Provider $v.SummaryProvider -Model $v.SummaryModel -Prompt $prompt -Temperature 0.5 `
                                -Think $think -NumCtx $numCtx -TimeoutSec ([int]$script:DigestEditorialTimeoutSec)
         $text = ConvertTo-DigestEditorialText ([string]$raw)
         if (-not $text) {
-            Write-Log "Weekly editorial not written: empty answer from $($v.ResumesModel)" -Level 'WARN' -UserName $Profile.name
+            Write-Log "Weekly editorial not written: empty answer from $($v.SummaryModel)" -Level 'WARN' -UserName $Profile.name
             return $null
         }
-        Write-Log "Weekly editorial written by $($v.ResumesModel) ($($text.Length) characters)" -UserName $Profile.name
+        Write-Log "Weekly editorial written by $($v.SummaryModel) ($($text.Length) characters)" -UserName $Profile.name
         return $text
     } catch {
-        Write-Log "Weekly editorial not written ($($v.ResumesModel)): $_" -Level 'WARN' -UserName $Profile.name
+        Write-Log "Weekly editorial not written ($($v.SummaryModel)): $_" -Level 'WARN' -UserName $Profile.name
         return $null
     }
 }
@@ -222,7 +222,7 @@ function Build-DigestHtml {
     [void]$sb.AppendLine("<!DOCTYPE html><html lang=`"$(Tr 'html_lang')`"><head>")
     [void]$sb.AppendLine('<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">')
     [void]$sb.AppendLine("<title>Mosaic Digest — $(& $esc $WeekLabel)</title>")
-    [void]$sb.AppendLine('<style>@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background:#1a1a2e!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-stats{background:#16213e!important}.nl-content{background:#1e1e2e!important}.nl-retenir{background:#162033!important;border-left-color:#4a9eff!important}.nl-retenir-title{color:#7ab3f5!important}.nl-retenir-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}.nl-cat{filter:brightness(1.9)!important}}</style></head>')
+    [void]$sb.AppendLine('<style>@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background:#1a1a2e!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-stats{background:#16213e!important}.nl-content{background:#1e1e2e!important}.nl-highlights{background:#162033!important;border-left-color:#4a9eff!important}.nl-highlights-title{color:#7ab3f5!important}.nl-highlights-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}.nl-cat{filter:brightness(1.9)!important}}</style></head>')
     [void]$sb.AppendLine('<body style="margin:0;padding:20px;background:#f0f2f5;font-family:Arial,sans-serif;">')
     [void]$sb.AppendLine('<div style="max-width:700px;margin:0 auto;">')
 
@@ -247,7 +247,7 @@ function Build-DigestHtml {
     [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:18px 30px 14px;">')
     [void]$sb.AppendLine("    <p class=`"nl-text`" style=`"margin:0;color:#444;font-size:13px;line-height:1.6;`">$(& $esc (Tr 'digest.intro' $userName))</p>")
     if ($Editorial) {
-        [void]$sb.AppendLine("    <h2 class=`"nl-retenir-title`" style=`"margin:18px 0 6px;color:#1a73e8;font-size:15px;`">$(& $esc (Tr 'digest.editorial'))</h2>")
+        [void]$sb.AppendLine("    <h2 class=`"nl-highlights-title`" style=`"margin:18px 0 6px;color:#1a73e8;font-size:15px;`">$(& $esc (Tr 'digest.editorial'))</h2>")
         foreach ($para in ($Editorial -split "\n\s*\n")) {
             [void]$sb.AppendLine("    <p class=`"nl-text`" style=`"margin:0 0 8px;color:#333;font-size:14px;line-height:1.7;`">$(& $esc $para.Trim())</p>")
         }
@@ -256,8 +256,8 @@ function Build-DigestHtml {
 
     # Top stories, with their summary
     if (@($Content.Top).Count -gt 0) {
-        [void]$sb.AppendLine('  <div class="nl-retenir" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
-        [void]$sb.AppendLine("    <p class=`"nl-retenir-title`" style=`"margin:0 0 6px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(& $esc (Tr 'digest.top'))</p>")
+        [void]$sb.AppendLine('  <div class="nl-highlights" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
+        [void]$sb.AppendLine("    <p class=`"nl-highlights-title`" style=`"margin:0 0 6px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(& $esc (Tr 'digest.top'))</p>")
         $i = 0
         foreach ($a in @($Content.Top)) {
             $sep = if ($i -gt 0) { 'border-top:1px solid rgba(26,115,232,0.18);' } else { '' }
@@ -265,8 +265,8 @@ function Build-DigestHtml {
             [void]$sb.AppendLine("      $(& $catLabel $a.category)")
             [void]$sb.AppendLine("      <a class=`"nl-link`" href=`"$(& $escAttr $a.url)`" style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$(& $esc $a.title)</a>")
             [void]$sb.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$(& $esc $a.feed) · $(& $fmtDate $a.date)</span>")
-            if ($a.resume) {
-                [void]$sb.AppendLine("      <p class=`"nl-retenir-list`" style=`"margin:5px 0 0;color:#333;font-size:13px;line-height:1.6;`">$(& $esc $a.resume)</p>")
+            if ($a.summary) {
+                [void]$sb.AppendLine("      <p class=`"nl-highlights-list`" style=`"margin:5px 0 0;color:#333;font-size:13px;line-height:1.6;`">$(& $esc $a.summary)</p>")
             }
             [void]$sb.AppendLine('    </div>')
             $i++
@@ -387,6 +387,12 @@ try {
 } catch {
     Invoke-NewsletterFallback -Reason "unreadable digest cache: $_"
     exit 0
+}
+# Entries written before issue #19 have their summary under "resume"
+foreach ($entry in @($cache.articles)) {
+    if ($entry -and -not $entry.PSObject.Properties['summary'] -and $entry.PSObject.Properties['resume']) {
+        $entry | Add-Member -NotePropertyName 'summary' -NotePropertyValue $entry.resume
+    }
 }
 
 # Check that the cache belongs to the current week

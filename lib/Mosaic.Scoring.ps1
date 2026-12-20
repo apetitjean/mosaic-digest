@@ -14,15 +14,15 @@ function Get-ThinkLabel {
 
 # Footer line: model, provider and reasoning setting of each pass of a variant
 function Get-ModelFooterText {
-    param($Variant, $Profile, $GlobalThinkScoring, $GlobalThinkResumes)
+    param($Variant, $Profile, $GlobalThinkScoring, $GlobalThinkSummary)
     $passes = foreach ($p in @(
             @{ Provider = $Variant.ScoringProvider; Think = (Get-EffectiveThink $Profile 'think_scoring' $GlobalThinkScoring) },
-            @{ Provider = $Variant.ResumesProvider; Think = (Get-EffectiveThink $Profile 'think_summaries' $GlobalThinkResumes) })) {
+            @{ Provider = $Variant.SummaryProvider; Think = (Get-EffectiveThink $Profile 'think_summaries' $GlobalThinkSummary) })) {
         $provider = Tr "provider.$($p.Provider)"
         $think = Get-ThinkLabel -Provider $p.Provider -Think $p.Think
         if ($think) { Tr 'footer.provider_think' $provider $think } else { $provider }
     }
-    Tr 'footer.models' $Variant.ScoringModel $passes[0] $Variant.ResumesModel $passes[1]
+    Tr 'footer.models' $Variant.ScoringModel $passes[0] $Variant.SummaryModel $passes[1]
 }
 
 function Get-ModelLabel {
@@ -111,10 +111,10 @@ function Invoke-LlmSummary {
 
     # Batching: too many articles are split into batches to avoid retries
     $totalArticles = ($ArticlesByCategory.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
-    if ($totalArticles -gt $script:ResumeBatchSize -and -not $script:MockAI.IsPresent) {
-        Write-Log "Summary batching: $totalArticles articles -> batches of $($script:ResumeBatchSize)" -UserName $Profile.name
-        $mergedResumes = @{}
-        $mergedRetenir = [System.Collections.Generic.List[string]]::new()
+    if ($totalArticles -gt $script:SummaryBatchSize -and -not $script:MockAI.IsPresent) {
+        Write-Log "Summary batching: $totalArticles articles -> batches of $($script:SummaryBatchSize)" -UserName $Profile.name
+        $mergedSummaries = @{}
+        $mergedHighlights = [System.Collections.Generic.List[string]]::new()
         $buffer        = [ordered]@{}
         $bufferCount   = 0
 
@@ -123,13 +123,13 @@ function Invoke-LlmSummary {
                 if (-not $buffer.Contains($cat)) { $buffer[$cat] = [System.Collections.Generic.List[object]]::new() }
                 $buffer[$cat].Add($art)
                 $bufferCount++
-                if ($bufferCount -ge $script:ResumeBatchSize) {
+                if ($bufferCount -ge $script:SummaryBatchSize) {
                     $batchDict = [ordered]@{}
                     foreach ($bk in $buffer.Keys) { $batchDict[$bk] = @($buffer[$bk]) }
                     $br = Invoke-LlmSummary -ArticlesByCategory $batchDict -PromptTemplate $PromptTemplate `
                         -Profile $Profile -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel
-                    foreach ($kv in $br.ResumesMap.GetEnumerator()) { $mergedResumes[$kv.Key] = $kv.Value }
-                    foreach ($r in $br.ARetenir) { [void]$mergedRetenir.Add($r) }
+                    foreach ($kv in $br.SummaryMap.GetEnumerator()) { $mergedSummaries[$kv.Key] = $kv.Value }
+                    foreach ($r in $br.Highlights) { [void]$mergedHighlights.Add($r) }
                     $buffer = [ordered]@{}; $bufferCount = 0
                 }
             }
@@ -139,11 +139,11 @@ function Invoke-LlmSummary {
             foreach ($bk in $buffer.Keys) { $batchDict[$bk] = @($buffer[$bk]) }
             $br = Invoke-LlmSummary -ArticlesByCategory $batchDict -PromptTemplate $PromptTemplate `
                 -Profile $Profile -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel
-            foreach ($kv in $br.ResumesMap.GetEnumerator()) { $mergedResumes[$kv.Key] = $kv.Value }
-            foreach ($r in $br.ARetenir) { [void]$mergedRetenir.Add($r) }
+            foreach ($kv in $br.SummaryMap.GetEnumerator()) { $mergedSummaries[$kv.Key] = $kv.Value }
+            foreach ($r in $br.Highlights) { [void]$mergedHighlights.Add($r) }
         }
-        Write-Log "Batching done -- $($mergedResumes.Count) summaries merged" -UserName $Profile.name
-        return [PSCustomObject]@{ ARetenir = @(); ResumesMap = $mergedResumes }
+        Write-Log "Batching done -- $($mergedSummaries.Count) summaries merged" -UserName $Profile.name
+        return [PSCustomObject]@{ Highlights = @(); SummaryMap = $mergedSummaries }
     }
 
     # MockAI: instant answer without any LLM call
@@ -157,12 +157,12 @@ function Invoke-LlmSummary {
         }
         Write-Log "MockAI — simulated summaries ($($mockMap.Count) articles)" -UserName $Profile.name
         return [PSCustomObject]@{
-            ARetenir   = @((Tr 'llm.mock_highlight.1'), (Tr 'llm.mock_highlight.2'), (Tr 'llm.mock_highlight.3'))
-            ResumesMap = $mockMap
+            Highlights   = @((Tr 'llm.mock_highlight.1'), (Tr 'llm.mock_highlight.2'), (Tr 'llm.mock_highlight.3'))
+            SummaryMap = $mockMap
         }
     }
 
-    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelResumes }
+    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelSummary }
     $effectiveProvider = $OverrideProvider
     $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -IncludeSourceDate -Scores $Scores
     $keyMap       = $idx.KeyMap
@@ -196,7 +196,7 @@ function Invoke-LlmSummary {
         }
         $effectiveTemp = if ($attempt -eq 3 -or $missingKeysFromPrev.Count -gt 0) { 0.1 } else { 0.3 }
         Write-Log "LLM summaries call ($effectiveProvider/$effectiveModel, $articleCount articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
-        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
+        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary) -NumCtx $script:OllamaNumCtxSummary).Trim()
         Write-Log "DEBUG summaries — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
         $raw = $rawOrig
         $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
@@ -210,7 +210,7 @@ function Invoke-LlmSummary {
 
         try {
             $result    = $raw | ConvertFrom-Json
-            $resumesHt = @{}
+            $summaryHt = @{}
             $providedShortKeys = @()
             # "summaries"; "resumes" is the key of the prompts customised before issue #19
             $answered = if ($result.summaries) { $result.summaries } else { $result.resumes }
@@ -219,10 +219,10 @@ function Invoke-LlmSummary {
                     $providedShortKeys += $_.Name
                     $matched = $keyMap.Contains($_.Name)
                     $originalKey = if ($matched) { $keyMap[$_.Name] } else { $_.Name }
-                    $resumesHt[$originalKey] = $_.Value
+                    $summaryHt[$originalKey] = $_.Value
                 }
             }
-            Write-Log "DEBUG summaries — ResumesMap parsed ($($resumesHt.Count) entries)" -Level "DEBUG" -UserName $Profile.name
+            Write-Log "DEBUG summaries — SummaryMap parsed ($($summaryHt.Count) entries)" -Level "DEBUG" -UserName $Profile.name
 
             # ── VALIDATION: every article must have a summary ─────────────────────
             $expectedKeys     = @($keyMap.Keys)  # C01, C02, ...
@@ -241,17 +241,17 @@ function Invoke-LlmSummary {
                 }
                 $sub = Invoke-LlmSummary -ArticlesByCategory $subDict -PromptTemplate $PromptTemplate -Profile $Profile `
                     -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel -NoTargetedRetry
-                foreach ($kv in $sub.ResumesMap.GetEnumerator()) {
-                    if ($kv.Value) { $resumesHt[$kv.Key] = $kv.Value }
+                foreach ($kv in $sub.SummaryMap.GetEnumerator()) {
+                    if ($kv.Value) { $summaryHt[$kv.Key] = $kv.Value }
                 }
-                $stillMissing = @($missingOriginal | Where-Object { -not $resumesHt.ContainsKey($_) -or -not $resumesHt[$_] })
+                $stillMissing = @($missingOriginal | Where-Object { -not $summaryHt.ContainsKey($_) -or -not $summaryHt[$_] })
                 if ($stillMissing.Count -gt 0) {
                     Write-Log "Summaries still missing after the targeted retry: $($stillMissing.Count) article(s) — title only" -Level "WARN" -UserName $Profile.name
                 }
-                Write-Log "Summaries received: $($resumesHt.Count)/$articleCount" -UserName $Profile.name
+                Write-Log "Summaries received: $($summaryHt.Count)/$articleCount" -UserName $Profile.name
                 return [PSCustomObject]@{
-                    ARetenir   = @()
-                    ResumesMap = $resumesHt
+                    Highlights   = @()
+                    SummaryMap = $summaryHt
                 }
             }
             if ($missingShortKeys.Count -gt 0 -and $attempt -lt $maxAttempts) {
@@ -262,11 +262,11 @@ function Invoke-LlmSummary {
             if ($missingShortKeys.Count -gt 0) {
                 Write-Log "Summaries still missing after $maxAttempts attempts: $($missingShortKeys -join ',')" -Level "WARN" -UserName $Profile.name
             }
-            Write-Log "Summaries received: $($resumesHt.Count)/$articleCount" -UserName $Profile.name
+            Write-Log "Summaries received: $($summaryHt.Count)/$articleCount" -UserName $Profile.name
 
             return [PSCustomObject]@{
-                ARetenir   = @()
-                ResumesMap = $resumesHt
+                Highlights   = @()
+                SummaryMap = $summaryHt
             }
         } catch {
             $missingKeysFromPrev = @()  # reset: parsing failure, not a missing-keys case
@@ -290,15 +290,15 @@ function Invoke-LlmSummary {
         }
     }
     return [PSCustomObject]@{
-        ARetenir   = @()
-        ResumesMap = $fallbackMap
+        Highlights   = @()
+        SummaryMap = $fallbackMap
     }
 }
 
 function Invoke-LlmHighlight {
     param(
         [object[]]$TopArticles,
-        [hashtable]$ResumesMap,
+        [hashtable]$SummaryMap,
         [PSCustomObject]$Profile,
         [string]$OverrideProvider = 'ollama',
         [string]$OverrideModel    = ''
@@ -309,8 +309,8 @@ function Invoke-LlmHighlight {
     $articlesText = ""
     for ($i = 0; $i -lt $count; $i++) {
         $a      = $TopArticles[$i]
-        $resume = if ($ResumesMap -and $ResumesMap.ContainsKey($a.Key)) { $ResumesMap[$a.Key] } else { $a.Article.Title }
-        $articlesText += (Tr 'llm.highlight_line' ($i + 1) (Get-CategoryMeta $a.Category).Label $resume) + "`n"
+        $summary = if ($SummaryMap -and $SummaryMap.ContainsKey($a.Key)) { $SummaryMap[$a.Key] } else { $a.Article.Title }
+        $articlesText += (Tr 'llm.highlight_line' ($i + 1) (Get-CategoryMeta $a.Category).Label $summary) + "`n"
     }
     $templateFile = Get-PromptPath -BaseDir $script:BaseDir -Lang $Profile.language -Name 'highlights.txt'
     if (-not (Test-Path $templateFile)) { throw "Highlights prompt missing: $templateFile" }
@@ -320,17 +320,17 @@ function Invoke-LlmHighlight {
     for ($attempt = 1; $attempt -le 2; $attempt++) {
         try {
             Write-Log "Highlights ($effectiveProvider/$effectiveModel, $count articles, attempt $attempt/2)..." -UserName $Profile.name
-            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
+            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary) -NumCtx $script:OllamaNumCtxSummary).Trim()
             $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
             if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
             $raw = $raw -replace '(?m)//[^\n]*', ''
             $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
             $result = $raw | ConvertFrom-Json
             # "highlights"; "faits" is the key of the prompts customised before issue #19
-            $faits  = @($(if ($result.highlights) { $result.highlights } else { $result.faits }) | Where-Object { $_ })
-            if ($faits.Count -gt 0) {
-                Write-Log "Highlights generated: $($faits.Count)" -UserName $Profile.name
-                return $faits
+            $highlights  = @($(if ($result.highlights) { $result.highlights } else { $result.faits }) | Where-Object { $_ })
+            if ($highlights.Count -gt 0) {
+                Write-Log "Highlights generated: $($highlights.Count)" -UserName $Profile.name
+                return $highlights
             }
         } catch {
             Write-Log "Highlights error, attempt $attempt/2: $_" -Level "WARN" -UserName $Profile.name
@@ -346,7 +346,7 @@ function Save-ScoringReport {
         [PSCustomObject]$Profile,
         [System.Collections.Specialized.OrderedDictionary]$UserArticles,
         [hashtable]$Scores,
-        [hashtable]$ResumesMap,
+        [hashtable]$SummaryMap,
         [System.Collections.Specialized.OrderedDictionary]$TopVideos,
         [string]$Timestamp,
         [hashtable]$ChosenCategories = @{},
@@ -380,7 +380,7 @@ function Save-ScoringReport {
                 }
             } else {
                 $totalArts++
-                if ($ResumesMap -and $ResumesMap.ContainsKey($key)) { $retenuArts++ }
+                if ($SummaryMap -and $SummaryMap.ContainsKey($key)) { $retenuArts++ }
             }
         }
     }
@@ -418,7 +418,7 @@ function Save-ScoringReport {
         if ($catArts.Count -gt 0) {
             $catRetenu = ($catArts | Where-Object {
                 $key = if ($_.Link) { $_.Link } else { $_.Title }
-                $ResumesMap -and $ResumesMap.ContainsKey($key)
+                $SummaryMap -and $SummaryMap.ContainsKey($key)
             }).Count
             [void]$sb.AppendLine("## $catName ($catRetenu / $($catArts.Count) kept)")
             [void]$sb.AppendLine("")
@@ -427,7 +427,7 @@ function Save-ScoringReport {
             foreach ($a in $catArts) {
                 $key      = if ($a.Link) { $a.Link } else { $a.Title }
                 $scoreStr = if ($Scores -and $Scores.ContainsKey($key)) { "$($Scores[$key])/10" } else { "—" }
-                $retained = if ($ResumesMap -and $ResumesMap.ContainsKey($key)) { "✅" } else { "❌" }
+                $retained = if ($SummaryMap -and $SummaryMap.ContainsKey($key)) { "✅" } else { "❌" }
                 $titleMd  = $a.Title -replace '\|', '｜' -replace '\[', '﹇' -replace '\]', '﹈'
                 $titleStr = if ($a.Link) { "[$titleMd]($($a.Link))" } else { $titleMd }
                 $feedStr  = $a.Feed -replace '\|', '｜'
@@ -436,19 +436,19 @@ function Save-ScoringReport {
             [void]$sb.AppendLine("")
 
             # Summaries of the kept articles
-            $resumesRetenu = @($catArts | Where-Object {
+            $topStoryItems = @($catArts | Where-Object {
                 $key = if ($_.Link) { $_.Link } else { $_.Title }
-                $ResumesMap -and $ResumesMap.ContainsKey($key) -and $ResumesMap[$key]
+                $SummaryMap -and $SummaryMap.ContainsKey($key) -and $SummaryMap[$key]
             })
-            if ($resumesRetenu.Count -gt 0) {
+            if ($topStoryItems.Count -gt 0) {
                 [void]$sb.AppendLine("**Summaries:**")
                 [void]$sb.AppendLine("")
-                foreach ($a in $resumesRetenu) {
+                foreach ($a in $topStoryItems) {
                     $key    = if ($a.Link) { $a.Link } else { $a.Title }
-                    $resume = $ResumesMap[$key]
+                    $summary = $SummaryMap[$key]
                     $titleMd = $a.Title -replace '\|', '｜'
                     [void]$sb.AppendLine("**$titleMd**  ")
-                    [void]$sb.AppendLine("$resume")
+                    [void]$sb.AppendLine("$summary")
                     [void]$sb.AppendLine("")
                 }
             }

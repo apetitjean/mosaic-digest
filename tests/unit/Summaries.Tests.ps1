@@ -17,11 +17,11 @@ BeforeAll {
     . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
-    $script:ResumeBatchSize = 15
-    $script:OllamaModelResumes = 'test-model'
+    $script:SummaryBatchSize = 15
+    $script:OllamaModelSummary = 'test-model'
     $script:OllamaModelScoring = 'test-model'
     $script:OllamaUrl = 'http://ollama.test/api/generate'
-    $script:OllamaThinkResumes = $null
+    $script:OllamaThinkSummary = $null
     $script:OllamaThinkScoring = $null
     $script:ScoreOffset = 0
     $script:BaseDir = $repo
@@ -127,8 +127,8 @@ Describe 'Invoke-LlmSummary' {
         }
 
         It 'returns 6 summaries, keyed by the article link' {
-            $script:r.ResumesMap.Count | Should-Be 6
-            $script:r.ResumesMap['https://test/4'] | Should-BeString 'Summary of Article 4'
+            $script:r.SummaryMap.Count | Should-Be 6
+            $script:r.SummaryMap['https://test/4'] | Should-BeString 'Summary of Article 4'
         }
     }
 
@@ -138,24 +138,24 @@ Describe 'Invoke-LlmSummary' {
             $script:Mode = 'oldkey'
             $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 1
-            $r.ResumesMap.Count | Should-Be 6
+            $r.SummaryMap.Count | Should-Be 6
         }
     }
 
     Context 'think option' {
         AfterAll {
-            $script:OllamaThinkResumes = $null
+            $script:OllamaThinkSummary = $null
         }
 
         It 'passes think=false to the model when OLLAMA_THINK_SUMMARIES=false' {
-            Reset-Mock; $script:OllamaThinkResumes = $false
+            Reset-Mock; $script:OllamaThinkSummary = $false
             $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-HaveType ([bool])
             $script:Calls[0].Think | Should-BeFalse
         }
 
         It 'passes no think when the option is absent' {
-            Reset-Mock; $script:OllamaThinkResumes = $null
+            Reset-Mock; $script:OllamaThinkSummary = $null
             $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-BeNull
         }
@@ -180,14 +180,14 @@ Describe 'Invoke-LlmSummary' {
         }
 
         It 'returns the 6 summaries, each on the right article' {
-            $script:r.ResumesMap.Count | Should-Be 6
-            $script:r.ResumesMap['https://test/2'] | Should-BeString 'Summary of Article 2'
-            $script:r.ResumesMap['https://test/5'] | Should-BeString 'Summary of Article 5'
+            $script:r.SummaryMap.Count | Should-Be 6
+            $script:r.SummaryMap['https://test/2'] | Should-BeString 'Summary of Article 2'
+            $script:r.SummaryMap['https://test/5'] | Should-BeString 'Summary of Article 5'
         }
 
         It 'does not overwrite the summaries of the first call' {
-            $script:r.ResumesMap['https://test/1'] | Should-BeString 'Summary of Article 1'
-            $script:r.ResumesMap['https://test/6'] | Should-BeString 'Summary of Article 6'
+            $script:r.SummaryMap['https://test/1'] | Should-BeString 'Summary of Article 1'
+            $script:r.SummaryMap['https://test/6'] | Should-BeString 'Summary of Article 6'
         }
 
         It 'logs the retry as targeted' {
@@ -207,8 +207,8 @@ Describe 'Invoke-LlmSummary' {
         }
 
         It 'keeps the 5 other summaries, without error' {
-            $script:r.ResumesMap.Count | Should-Be 5
-            $script:r.ResumesMap.ContainsKey('https://test/3') | Should-BeFalse
+            $script:r.SummaryMap.Count | Should-Be 5
+            $script:r.SummaryMap.ContainsKey('https://test/3') | Should-BeFalse
         }
 
         It 'logs the persistent failure' {
@@ -221,7 +221,7 @@ Describe 'Invoke-LlmSummary' {
         $r = Invoke-TestSummary -NoTargetedRetry
         $script:Calls.Count | Should-Be 2
         $script:Calls[1].Titles.Count | Should-Be 6
-        $r.ResumesMap.Count | Should-Be 6
+        $r.SummaryMap.Count | Should-Be 6
     }
 
     Context 'full retry kept when a targeted one makes no sense' {
@@ -230,7 +230,7 @@ Describe 'Invoke-LlmSummary' {
             $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 2
             $script:Calls[1].Titles.Count | Should-Be 6
-            $r.ResumesMap.Count | Should-Be 6
+            $r.SummaryMap.Count | Should-Be 6
         }
 
         It 'retries the full batch, not a targeted one, after JSON without the "summaries" wrapper' {
@@ -238,13 +238,13 @@ Describe 'Invoke-LlmSummary' {
             $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 2
             $script:Calls[1].Titles.Count | Should-Be 6
-            $r.ResumesMap.Count | Should-Be 6
+            $r.SummaryMap.Count | Should-Be 6
         }
     }
 
     Context 'per-user setting' {
         It 'sends think=false for a profile with think_summaries=false (no global value)' {
-            Reset-Mock; $script:OllamaThinkResumes = $null
+            Reset-Mock; $script:OllamaThinkSummary = $null
             $null = Invoke-TestSummary -Profile $script:pFalse
             $script:Calls[0].Think | Should-BeFalse
         }
@@ -426,14 +426,14 @@ Describe 'Scoring, highlights and prompts' {
 
         It 'reads the old "faits" key too (a prompt customised before issue #19)' {
             $script:ScoreJson = '{"faits": ["Old one.", "Old two."]}'
-            try { $f = Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
+            try { $f = Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
             finally { $script:ScoreJson = $script:faits }
             @($f).Count | Should-Be 2
         }
 
         It 'sends think=false for a profile with think_summaries=false' {
             $script:Calls.Clear()
-            $f = Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pFalse
+            $f = Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pFalse
             $script:Calls[0].Think | Should-BeFalse
             $script:Calls[0].Temperature | Should-Be 0.4
             @($f).Count | Should-Be 2
@@ -441,7 +441,7 @@ Describe 'Scoring, highlights and prompts' {
 
         It 'sends no think for a profile without setting' {
             $script:Calls.Clear()
-            $null = Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{} -Profile $script:pNone
+            $null = Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{} -Profile $script:pNone
             $script:Calls[0].Think | Should-BeNull
         }
     }
@@ -466,7 +466,7 @@ Describe 'Scoring, highlights and prompts' {
 
         It 'French subscriber: French highlights prompt, language "français"' {
             Import-MosaicString -BaseDir $script:BaseDir -Lang 'fr'
-            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
+            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
             $p | Should-MatchString 'fait marquant'
             $p | Should-MatchString 'Langue : français'
             $p | Should-MatchString '\[Catégorie : Cat A\]'
@@ -482,14 +482,14 @@ Describe 'Scoring, highlights and prompts' {
 
         It 'English subscriber: English highlights prompt, language "English"' {
             Import-MosaicString -BaseDir $script:BaseDir -Lang 'en'
-            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pEn }
+            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pEn }
             $p | Should-MatchString 'key takeaway'
             $p | Should-MatchString 'Language: English'
         }
 
         It 'language without its own files: English prompt asking for Russian' {
             Import-MosaicString -BaseDir $script:BaseDir -Lang 'ru'
-            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pRu }
+            $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pRu }
             $p | Should-MatchString 'key takeaway'
             $p | Should-MatchString 'Language: Russian'
         }

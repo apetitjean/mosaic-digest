@@ -19,15 +19,15 @@ Describe 'Sunday digest preview (issue #7)' {
         Copy-Item "$script:repo/feeds.example.json" "$script:data/feeds.json"
         @{ name = 'Alice'; email = 'alice@example.com'; enabled = $true; language = 'en'; score_threshold = 7 } | ConvertTo-Json | Set-Content "$script:data/users/alice/profile.json"
         $articles = @(
-            1..20 | ForEach-Object { @{ url = "https://example.org/a$_"; title = "Article number $_"; category = "Cat $($_ % 4)"; score = 7 + ($_ % 4); resume = "Summary $_."; feed = 'Feed'; date = '2026-12-15' } }
-            @{ url = 'https://example.org/padding'; title = 'Padding article'; category = 'Cat 1'; score = 5; resume = 'Pad.'; feed = 'Feed'; date = '2026-12-15' }
-            @{ url = 'https://www.youtube.com/watch?v=abcdefghijk'; title = 'Video of the week'; category = 'Cat 1'; score = 9; resume = 'Vid.'; feed = 'Chan'; date = '2026-12-16'; kind = 'video' }
+            1..20 | ForEach-Object { @{ url = "https://example.org/a$_"; title = "Article number $_"; category = "Cat $($_ % 4)"; score = 7 + ($_ % 4); summary = "Summary $_."; feed = 'Feed'; date = '2026-12-15' } }
+            @{ url = 'https://example.org/padding'; title = 'Padding article'; category = 'Cat 1'; score = 5; summary = 'Pad.'; feed = 'Feed'; date = '2026-12-15' }
+            @{ url = 'https://www.youtube.com/watch?v=abcdefghijk'; title = 'Video of the week'; category = 'Cat 1'; score = 9; summary = 'Vid.'; feed = 'Chan'; date = '2026-12-16'; kind = 'video' }
         )
         @{ week = 51; year = 2026; articles = $articles } | ConvertTo-Json -Depth 5 | Set-Content "$script:data/users/alice/weekly_digest_cache.json"
         $script:mock = Start-MockLlmServer -Port 18640
 
         function Invoke-DigestPreview([string]$OllamaUrl, [string]$Extra = '') {
-            Set-Content "$script:data/.env" "OLLAMA_URL=$OllamaUrl`nOLLAMA_MODEL_RESUMES=mock-model`n$Extra"
+            Set-Content "$script:data/.env" "OLLAMA_URL=$OllamaUrl`nOLLAMA_MODEL_SUMMARIES=mock-model`n$Extra"
             $out = Join-Path $script:tmp "preview-$(Get-Random).html"
             $p = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$script:repo/Invoke-DigestGeneration.ps1", '-User', 'alice', '-PreviewFile', $out `
                 -Environment @{ MOSAIC_DIR = $script:data; MOSAIC_LOG_FILE = "$script:tmp/digest.log" } -Wait -PassThru -NoNewWindow `
@@ -76,6 +76,20 @@ Describe 'Sunday digest preview (issue #7)' {
         $r.Html | Should-MatchString 'Article number 1'
         $r.Html | Should-NotMatchString 'ollama-ok'
         @($script:mock.Requests).Count | Should-Be $before
+    }
+
+    It 'shows the summaries of the top stories' {
+        $script:ok.Html | Should-MatchString 'Summary 3\.'
+    }
+
+    It 'still shows them from a cache written before issue #19 ("resume" instead of "summary")' {
+        $file = "$script:data/users/alice/weekly_digest_cache.json"
+        $saved = Get-Content $file -Raw
+        try {
+            Set-Content $file ($saved -replace '"summary":', '"resume":')
+            $r = Invoke-DigestPreview $script:mock.Url
+            $r.Html | Should-MatchString 'Summary 3\.'
+        } finally { Set-Content $file $saved -NoNewline }
     }
 
     It 'keeps the cache in preview mode' {
