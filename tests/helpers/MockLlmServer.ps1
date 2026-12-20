@@ -3,7 +3,7 @@
 .SYNOPSIS
     Fake LLM server for the tests (dot-source it): answers like Ollama (/api/tags, /api/generate, /api/pull)
     and like an OpenAI-compatible API (/v1/models, /v1/chat/completions), and records each request.
-    $mock.Routes[<path>] = <JSON or XML> adds an answer at run time (a value starting with "<" is sent as XML); a value "!<code>" answers that HTTP status.
+    $mock.Routes[<path>] = <JSON or XML> adds an answer at run time, also in place of a built-in one (a value starting with "<" is sent as XML); a value "!<code>" answers that HTTP status.
 .EXAMPLE
     . ./tests/helpers/MockLlmServer.ps1
     $mock = Start-MockLlmServer -Port 18434
@@ -25,7 +25,11 @@ function Start-MockLlmServer([int]$Port = 18434) {
             $body = [System.IO.StreamReader]::new($req.InputStream).ReadToEnd()
             $requests.Enqueue([pscustomobject]@{ Path = $req.Url.AbsolutePath; Query = $req.Url.Query; Auth = $req.Headers['Authorization']; UserAgent = $req.UserAgent; Body = $body })
             $status = 200
-            $json = switch ($req.Url.AbsolutePath) {
+            $answer = $null
+            # A route set at run time wins over the built-in answers (the reference newsletter sets /api/generate)
+            $json = if ($routes.TryGetValue($req.Url.AbsolutePath, [ref]$answer)) {
+                if ($answer.StartsWith('!')) { $status = [int]$answer.Substring(1); '{"message":"error"}' } else { $answer }
+            } else { switch ($req.Url.AbsolutePath) {
                 '/api/tags'            { '{"models":[{"name":"mock-model:latest","size":4600000000},{"name":"other:7b"}]}' }
                 '/api/generate'        { '{"response":"ollama-ok","done":true}' }
                 '/api/show'            { if ($body -match 'ctx-model') { '{"parameters":"num_ctx 48000\ntemperature 1"}' } else { '{"parameters":"temperature 1"}' } }
@@ -40,13 +44,8 @@ function Start-MockLlmServer([int]$Port = 18434) {
                     if ($body -match '"model"\s*:\s*"missing-model"') { $status = 404; '{"error":{"message":"model missing-model not found"}}' }
                     else { '{"choices":[{"index":0,"message":{"role":"assistant","content":"openai-ok"}}]}' }
                 }
-                default                {
-                    $answer = $null
-                    if ($routes.TryGetValue($req.Url.AbsolutePath, [ref]$answer)) {
-                        if ($answer.StartsWith('!')) { $status = [int]$answer.Substring(1); '{"message":"error"}' } else { $answer }
-                    } else { $status = 404; '{"error":"not found"}' }
-                }
-            }
+                default                { $status = 404; '{"error":"not found"}' }
+            } }
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
             $ctx.Response.StatusCode = $status
             $ctx.Response.ContentType = if ($json.StartsWith('<')) { 'application/rss+xml; charset=utf-8' } else { 'application/json' }

@@ -1,0 +1,28 @@
+{
+  "_comment": "RSS items of the reference newsletter. hours = age of the item when the test runs (HOURS_BACK is 48). The same link in two feeds is one article (Merge-DuplicateItems).",
+  "ai-daily.xml": [
+    { "title": "Open model beats benchmark", "link": "https://news.example/ai/open-model", "hours": 2, "description": "A new open-weight model tops a public benchmark." },
+    { "title": "Agents learn to plan", "link": "https://news.example/ai/agents-plan", "hours": 5, "description": "Researchers show agents that plan several steps ahead." },
+    { "title": "Chip shortage eases", "link": "https://news.example/shared/chips", "hours": 8, "description": "Supply of AI accelerators improves." }
+  ],
+  "model-lab.xml": [
+    { "title": "Small models on phones", "link": "https://news.example/ai/small-models", "hours": 3, "description": "Running a 2B model on a phone." },
+    { "title": "Prompt caching explained", "link": "https://news.example/ai/caching", "hours": 12, "description": "How prompt caching cuts costs." },
+    { "title": "Old benchmark news", "link": "https://news.example/ai/old", "hours": 90, "description": "Too old: outside the 48-hour window." }
+  ],
+  "tech-wire.xml": [
+    { "title": "Chip shortage eases", "link": "https://news.example/shared/chips", "hours": 8, "description": "Supply of AI accelerators improves." },
+    { "title": "New laptop review", "link": "https://news.example/tech/laptop", "hours": 4, "description": "A light laptop with a long battery life." },
+    { "title": "Browser adds tabs groups", "link": "https://news.example/tech/browser", "hours": 6, "description": "Tab groups land in a popular browser." },
+    { "title": "Router firmware update", "link": "https://news.example/tech/router", "hours": 20, "description": "Security fixes for home routers." }
+  ],
+  "lab-notes.xml": [
+    { "title": "Comet seen at dawn", "link": "https://news.example/science/comet", "hours": 7, "description": "A bright comet is visible before sunrise." },
+    { "title": "Bees and electric fields", "link": "https://news.example/science/bees", "hours": 30, "description": "Bees sense the electric field of flowers." }
+  ],
+  "youtube": [
+    { "title": "Building an agent in 10 minutes", "id": "refvideo001", "hours": 10 },
+    { "title": "What is a context window?", "id": "refvideo002", "hours": 30 },
+    { "title": "Live stream replay", "id": "refvideo003", "hours": 50 }
+  ]
+}

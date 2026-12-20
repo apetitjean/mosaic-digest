@@ -1,0 +1,17 @@
+{
+  "name": "Reference",
+  "email": "reference@example.invalid",
+  "enabled": true,
+  "language": "en",
+  "delivery_time": "07:00",
+  "frequency": "daily",
+  "categories": ["AI", "Tech", "Science"],
+  "category_order": ["AI", "Tech", "Science"],
+  "max_per_cat": 3,
+  "max_videos_per_cat": 2,
+  "score_threshold": 7,
+  "min_articles_kept": 3,
+  "a_retenir_max": 3,
+  "feed_overrides": {},
+  "description": "Reader of the reference newsletter: AI, tech and science."
+}
