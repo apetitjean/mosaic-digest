@@ -7,7 +7,8 @@ BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
     . "$script:repo/Mail-Transport.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Complete-Delivery', 'Save-UserSeenUrls')
+    . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Complete-Delivery')
 
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
     $script:cfg = @{ SMTP_HOST = 'smtp.example.invalid' }

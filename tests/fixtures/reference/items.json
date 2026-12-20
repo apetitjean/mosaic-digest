@@ -1,5 +1,5 @@
 {
-  "_comment": "RSS items of the reference newsletter. hours = age of the item when the test runs (HOURS_BACK is 48). The same link in two feeds is one article (Merge-DuplicateItems).",
+  "_comment": "RSS items of the reference newsletter. hours = age of the item when the test runs (HOURS_BACK is 48). The same link in two feeds is one article (Merge-DuplicateItem).",
   "ai-daily.xml": [
     { "title": "Open model beats benchmark", "link": "https://news.example/ai/open-model", "hours": 2, "description": "A new open-weight model tops a public benchmark." },
     { "title": "Agents learn to plan", "link": "https://news.example/ai/agents-plan", "hours": 5, "description": "Researchers show agents that plan several steps ahead." },

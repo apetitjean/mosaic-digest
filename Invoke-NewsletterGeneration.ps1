@@ -138,6 +138,7 @@ $YtCacheDir         = "$BaseDir/cache/youtube"
 $YtCachePreferHours = if ($cfg['YT_CACHE_PREFER_HOURS']) { [double]$cfg['YT_CACHE_PREFER_HOURS'] } else { 12 }
 $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACHE_MAX_HOURS'] }    else { 72 }
 . (Join-Path $PSScriptRoot 'Youtube-Feeds.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Feeds.ps1')
 $DescMaxLen  = if ($cfg['DESC_MAX_LEN']) { [int]$cfg['DESC_MAX_LEN'] } else { 200 }
 $LogFile     = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else { "/var/log/newsletter.log" }
 # LOG_LEVEL=DEBUG adds the raw LLM answers and the details of the scoring (troubleshooting); INFO by default
@@ -965,184 +966,8 @@ function Build-ArticleIndex {
 }
 
 # ─── Per-user deduplication ────────────────────────────────────────────
-function Get-UserSeenUrls([string]$UserPath) {
-    $seen = [System.Collections.Generic.HashSet[string]]::new()
-    $seenFile = "$UserPath/seen_articles.json"
-    if (-not (Test-Path $seenFile)) { return $seen }
-    # A damaged memory is set aside with an ERROR (issue #15): the run goes on without it
-    $data = Read-JsonState -Path $seenFile
-    $cutoff = (Get-Date).AddDays(-7)
-    foreach ($e in @($data)) {
-        try {
-            if ($e -and -not [string]::IsNullOrWhiteSpace($e.date) -and [datetime]::Parse($e.date) -gt $cutoff) { [void]$seen.Add($e.url) }
-        } catch { }
-    }
-    return $seen
-}
-
-function Save-UserSeenUrls([string]$UserPath, [System.Collections.Specialized.OrderedDictionary]$Articles) {
-    $seenFile = "$UserPath/seen_articles.json"
-    $today    = Get-Date -Format 'yyyy-MM-dd'
-    $cutoff   = (Get-Date).AddDays(-7)
-    $existing = @(@(Read-JsonState -Path $seenFile) | Where-Object {
-        $d = [datetime]::MinValue
-        $_ -and [datetime]::TryParse([string]$_.date, [ref]$d) -and $d -gt $cutoff })
-    $newEntries = foreach ($cat in $Articles.Keys) {
-        foreach ($a in $Articles[$cat]) {
-            if ($a.Link) { [PSCustomObject]@{ url = $a.Link; date = $today } }
-        }
-    }
-    Write-TextAtomic -Path $seenFile -Text (ConvertTo-Json -InputObject @(@($existing) + @($newEntries)))
-}
-
 # ─── Fetch RSS/Atom ───────────────────────────────────────────────────────────
-function Get-FeedItems {
-    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '')
-
-    $items = [System.Collections.Generic.List[PSCustomObject]]::new()
-    try {
-        if ($FeedType -eq 'YouTube') {
-            $yt = Get-YoutubeFeedContent -Url $Url -CacheDir $script:YtCacheDir -PreferHours $script:YtCachePreferHours -MaxHours $script:YtCacheMaxHours
-            if ($null -eq $yt.Content) { throw $yt.Error }     # same error message as before (404…)
-            if ($yt.Source -eq 'fallback') {
-                Write-Log "[YouTube] ${FeedName}: feed unavailable ($($yt.Error)) — using a $([math]::Round($yt.AgeHours, 1)) h old cache" -Level "WARN"
-            }
-            [xml]$xml = $yt.Content
-        } else {
-            $resp = Invoke-WebRequest -Uri $Url -TimeoutSec 20 -UseBasicParsing `
-                        -Headers @{ 'User-Agent' = 'Mozilla/5.0 Newsletter-Bot/1.0' }
-            [xml]$xml = $resp.Content
-        }
-
-        $rssEntries  = $xml.SelectNodes("//channel/item")
-        $atomEntries = $xml.SelectNodes("//*[local-name()='entry']")
-        $entries = if ($rssEntries -and $rssEntries.Count -gt 0)   { $rssEntries }
-                   elseif ($atomEntries -and $atomEntries.Count -gt 0) { $atomEntries }
-                   else { @() }
-
-        # Language of the items (issue #11): declared in feeds.json, else RSS <language> or Atom xml:lang
-        $langNode = $xml.SelectSingleNode("//channel/*[local-name()='language']")
-        $feedLang = if ($langNode) { $langNode.InnerText } elseif ($xml.DocumentElement) { $xml.DocumentElement.GetAttribute('xml:lang') } else { '' }
-        $itemLang = Get-FeedLanguage -Declared $Language -FeedLanguage $feedLang
-
-        $cutoff = (Get-Date).ToUniversalTime().AddHours(-$HoursBack)
-
-        foreach ($entry in $entries) {
-            if ($items.Count -ge $MaxItems) { break }
-
-            $dateNode = $entry.SelectSingleNode(
-                "*[local-name()='pubDate' or local-name()='updated' or local-name()='published' or local-name()='date']")
-            $pubDate = [datetime]::UtcNow
-            if ($dateNode -and $dateNode.InnerText) {
-                try { $pubDate = [System.DateTimeOffset]::Parse($dateNode.InnerText).UtcDateTime } catch { }
-            }
-            if ($pubDate -lt $cutoff) { continue }
-
-            $titleNode = $entry.SelectSingleNode("*[local-name()='title']")
-            $title = if ($titleNode) { (Remove-HtmlTags $titleNode.InnerText).Trim() } else { "Sans titre" }
-
-            $link = ""
-            $linkNodes = $entry.SelectNodes("*[local-name()='link']")
-            foreach ($ln in $linkNodes) {
-                $href = $ln.GetAttribute("href")
-                if ($href -match "^https?://") { $link = $href; break }
-                if ($ln.InnerText -match "^https?://") { $link = $ln.InnerText.Trim(); break }
-            }
-
-            $descNode = $entry.SelectSingleNode(
-                "*[local-name()='description' or local-name()='summary' or local-name()='content']")
-            $desc = if ($descNode) { Remove-HtmlTags $descNode.InnerText } else { "" }
-            if ($desc.Length -gt $script:DescMaxLen) { $desc = $desc.Substring(0, $script:DescMaxLen) + "…" }
-
-            $items.Add([PSCustomObject]@{
-                Feed    = $FeedName; FeedUrl = $Url; Title = $title; Link = $link
-                Date    = $pubDate;  Summary = $desc
-                IsVideo = ($link -match 'youtube\.com/(watch\?v=|shorts/)')
-                Language = $itemLang
-            })
-        }
-        $unit = if ($FeedType -eq "YouTube") { "video(s)" } else { "article(s)" }
-        Write-Log "[$FeedType] ${FeedName}: $($items.Count) $unit"
-    }
-    catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $($_.Exception.Message)" -Level "WARN" }
-
-    return ,$items
-}
-
 # ─── Source languages (issue #11) ────────────────────────────────────────────
-# Language code of a feed or of an answer: "fr-FR", "en_GB", "zh-Hans" → "fr", "en", "zh".
-# "auto", an empty value or anything else → "" (unknown).
-function ConvertTo-LanguageCode([string]$Value) {
-    $v = "$Value".Trim().ToLowerInvariant()
-    if ($v -match '^([a-z]{2,3})(?:[-_][a-z0-9]{2,8})*$') { return $Matches[1] }
-    ''
-}
-
-# Language given to the items of a feed: the one declared in feeds.json, else the feed's own
-# (RSS <language>, Atom xml:lang). "auto" leaves it unknown: the scoring pass names it per item.
-function Get-FeedLanguage([string]$Declared, [string]$FeedLanguage) {
-    if ("$Declared".Trim() -ieq 'auto') { return '' }
-    $code = ConvertTo-LanguageCode $Declared
-    if ($code) { return $code }
-    ConvertTo-LanguageCode $FeedLanguage
-}
-
-# The reader's choice: source_languages (none = every language, no filter) and
-# include_unknown_language (default true: an item whose language stays unknown is kept).
-function Get-SourceLanguageFilter([PSCustomObject]$Profile) {
-    $langs = @()
-    if ($Profile.PSObject.Properties['source_languages'] -and $Profile.source_languages) {
-        $langs = @(@($Profile.source_languages) | ForEach-Object { ConvertTo-LanguageCode $_ } | Where-Object { $_ } | Select-Object -Unique)
-    }
-    $include = $true
-    if ($Profile.PSObject.Properties['include_unknown_language'] -and $null -ne $Profile.include_unknown_language) {
-        $include = "$($Profile.include_unknown_language)" -notin @('False', 'false', '0', '')
-    }
-    [PSCustomObject]@{ Active = ($langs.Count -gt 0); Languages = $langs; IncludeUnknown = $include }
-}
-
-# Keeps the items in the reader's languages. Before scoring, only items of a known language are
-# judged (unknown ones go to the scoring pass, which names their language). With -Final (after
-# scoring), $Detected (item key → code) gives the language of the unknown ones; those still unknown
-# are kept only when the reader includes them. Dropped: item, category, language ("?" unknown), stage.
-function Select-ItemsByLanguage {
-    param(
-        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
-        [PSCustomObject]$Filter,
-        [hashtable]$Detected = @{},
-        [switch]$Final
-    )
-    if (-not $Filter -or -not $Filter.Active) {
-        return [PSCustomObject]@{ Articles = $ArticlesByCategory; Dropped = @(); UnknownCount = 0 }
-    }
-    $stage   = if ($Final) { 'after' } else { 'before' }
-    $result  = [System.Collections.Specialized.OrderedDictionary]::new()
-    $dropped = [System.Collections.Generic.List[object]]::new()
-    $unknown = 0
-    foreach ($cat in $ArticlesByCategory.Keys) {
-        $keep = [System.Collections.Generic.List[object]]::new()
-        foreach ($a in @($ArticlesByCategory[$cat])) {
-            if ($null -eq $a) { continue }
-            $key  = if ($a.Link) { $a.Link } else { $a.Title }
-            $lang = if ($a.PSObject.Properties['Language']) { "$($a.Language)" } else { '' }
-            if (-not $lang -and $Final -and $Detected -and $Detected.ContainsKey($key)) { $lang = $Detected[$key] }
-            if ($lang) {
-                if ($lang -in $Filter.Languages) { $keep.Add($a) }
-                else { $dropped.Add([PSCustomObject]@{ Item = $a; Category = $cat; Language = $lang; Stage = $stage }) }
-                continue
-            }
-            if ($Final -and -not $Filter.IncludeUnknown) {
-                $dropped.Add([PSCustomObject]@{ Item = $a; Category = $cat; Language = '?'; Stage = $stage })
-                continue
-            }
-            $unknown++
-            $keep.Add($a)
-        }
-        if ($keep.Count -gt 0) { $result[$cat] = @($keep) }
-    }
-    [PSCustomObject]@{ Articles = $result; Dropped = @($dropped); UnknownCount = $unknown }
-}
-
 # Reads the "languages" part of the scoring answer: short key → language code. Returns item key → code.
 function Resolve-DetectedLanguages {
     param($Answer, [System.Collections.Specialized.OrderedDictionary]$KeyMap)
@@ -1158,56 +983,6 @@ function Resolve-DetectedLanguages {
 
 # ─── Filtering by the user's categories ──────────────────────────────────────
 # ─── Duplicates across categories (issue #6) ───────────────────────────────────
-# Identity of an item within one run: YouTube video id, or the URL without scheme, "www.",
-# fragment, trailing slash and tracking parameters (utm_*, fbclid, gclid…).
-function ConvertTo-NormalizedUrl([string]$Url) {
-    if ([string]::IsNullOrWhiteSpace($Url)) { return '' }
-    $u = $Url.Trim()
-    if ($u -match '(?i)(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})') { return "youtube:$($Matches[1])" }
-    $u = $u -replace '#.*$', ''
-    $query = ''
-    if ($u -match '^([^?]*)\?(.*)$') {
-        $u = $Matches[1]
-        $kept = @($Matches[2] -split '&' | Where-Object { $_ -and $_ -notmatch '(?i)^(utm_[^=]*|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|cmpid|xtor)(=|$)' })
-        if ($kept.Count -gt 0) { $query = '?' + ($kept -join '&') }
-    }
-    $u = $u -replace '(?i)^https?://', '' -replace '(?i)^www\.', ''
-    $slash = $u.IndexOf('/')
-    $hostPart = if ($slash -ge 0) { $u.Substring(0, $slash) } else { $u }
-    $path     = if ($slash -ge 0) { $u.Substring($slash) } else { '' }
-    $path = $path.TrimEnd('/')
-    return $hostPart.ToLowerInvariant() + $path + $query
-}
-
-# Keeps each item once, in the first category where it appears (in the reader's order), and
-# records every category it was found in as its candidates (property Candidates).
-function Merge-DuplicateItems {
-    param([System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory)
-    $byId   = @{}
-    $result = [System.Collections.Specialized.OrderedDictionary]::new()
-    $merged = 0
-    foreach ($cat in $ArticlesByCategory.Keys) {
-        $list = [System.Collections.Generic.List[object]]::new()
-        foreach ($a in @($ArticlesByCategory[$cat])) {
-            if ($null -eq $a) { continue }
-            $id = ConvertTo-NormalizedUrl $a.Link
-            if (-not $id) { $id = "title:" + "$($a.Title)".Trim().ToLowerInvariant() }
-            if ($byId.ContainsKey($id)) {
-                $first = $byId[$id]
-                if ($cat -notin $first.Candidates) { $first.Candidates = @($first.Candidates) + $cat }
-                $merged++
-                continue
-            }
-            $copy = $a.PSObject.Copy()
-            $copy | Add-Member -NotePropertyName Candidates -NotePropertyValue @($cat) -Force
-            $byId[$id] = $copy
-            $list.Add($copy)
-        }
-        $result[$cat] = @($list)
-    }
-    return [PSCustomObject]@{ Articles = $result; Merged = $merged }
-}
-
 # Moves each item with several candidate categories to the one chosen at scoring
 # ($Chosen: item key → category name). An answer outside the candidates is ignored: the
 # item stays in its first candidate. Category order is that of $ArticlesByCategory.
@@ -1336,7 +1111,7 @@ function Get-UserArticles {
     }
 
     # The same item reached through several categories is kept once (issue #6)
-    $dedup = Merge-DuplicateItems -ArticlesByCategory $userArticles
+    $dedup = Merge-DuplicateItem -ArticlesByCategory $userArticles
     if ($dedup.Merged -gt 0) { Write-Log "$($dedup.Merged) item(s) found in several categories: kept once, category chosen at scoring" -UserName $Profile.name }
 
     return $dedup.Articles
@@ -2226,7 +2001,7 @@ function Complete-Delivery {
         }
         Save-DeliveryStatus -ArchiveDir $DeliveryDir -Key $DeliveryKey -Status 'sent'
     }
-    if (-not $AlreadyRemembered) { Save-UserSeenUrls -UserPath $UserPath -Articles $Articles }
+    if (-not $AlreadyRemembered) { Save-UserSeenUrl -UserPath $UserPath -Articles $Articles }
     return $true
 }
 
@@ -2291,7 +2066,7 @@ foreach ($category in $feedsConfig.categories) {
         $isYt = $feed.url -match 'youtube\.com/feeds/videos\.xml'
         $feedType  = if ($isYt) { "YouTube" } else { "RSS" }
         $feedHours = if ($isYt) { $HoursBackYoutube } else { $HoursBack }
-        $items = Get-FeedItems -Url $feed.url -FeedName $feed.name `
+        $items = Get-FeedItem -Url $feed.url -FeedName $feed.name `
                                -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType -Language "$($feed.language)"
         if ($items) {
             foreach ($item in $items) { $catItems.Add($item) }
@@ -2327,7 +2102,7 @@ foreach ($userDir in $userDirs) {
         if (-not (Test-ProfileCategories -Profile $profile -KnownNames @($feedsConfig.categories.name))) { continue }
 
         $promptTemplate = Get-UserPromptTemplate $userDir.FullName $profile
-        $seenUrls       = Get-UserSeenUrls $userDir.FullName
+        $seenUrls       = Get-UserSeenUrl $userDir.FullName
         $userArticles   = Get-UserArticles -AllArticles $allArticles -Profile $profile -SeenUrls $seenUrls
 
         # Source languages of the reader (issue #11): items of a known language not chosen are dropped here,
@@ -2335,7 +2110,7 @@ foreach ($userDir in $userDirs) {
         $langFilter = Get-SourceLanguageFilter $profile
         $langDroppedBefore = @()
         if ($langFilter.Active) {
-            $langSel = Select-ItemsByLanguage -ArticlesByCategory $userArticles -Filter $langFilter
+            $langSel = Select-ItemByLanguage -ArticlesByCategory $userArticles -Filter $langFilter
             $userArticles = $langSel.Articles
             $langDroppedBefore = @($langSel.Dropped)
             Write-Log "Source languages ($($langFilter.Languages -join ', ')): $($langDroppedBefore.Count) item(s) dropped before scoring, $($langSel.UnknownCount) of unknown language" -UserName $userName
@@ -2397,8 +2172,8 @@ foreach ($userDir in $userDirs) {
         $langDropped = @($langDroppedBefore); $unknownKept = 0
         if ($langFilter.Active) {
             $detected = if ($scoringResult -and $scoringResult.PSObject.Properties['Languages']) { $scoringResult.Languages } else { @{} }
-            $langArts = Select-ItemsByLanguage -ArticlesByCategory $varArticles -Filter $langFilter -Detected $detected -Final
-            $langVids = Select-ItemsByLanguage -ArticlesByCategory $varVideos   -Filter $langFilter -Detected $detected -Final
+            $langArts = Select-ItemByLanguage -ArticlesByCategory $varArticles -Filter $langFilter -Detected $detected -Final
+            $langVids = Select-ItemByLanguage -ArticlesByCategory $varVideos   -Filter $langFilter -Detected $detected -Final
             $varArticles = $langArts.Articles
             $varVideos   = $langVids.Articles
             $after = @($langArts.Dropped) + @($langVids.Dropped)

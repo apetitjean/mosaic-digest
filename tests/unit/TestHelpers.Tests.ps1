@@ -32,7 +32,7 @@ function Get-Greeting([string]$Name) { "Hello $Name" }
     }
 
     It 'finds the scripts of the repository from a relative path' {
-        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'ConvertTo-NormalizedUrl')
+        . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
         ConvertTo-NormalizedUrl 'https://youtu.be/dQw4w9WgXcQ' | Should-BeString 'youtube:dQw4w9WgXcQ'
     }
 }

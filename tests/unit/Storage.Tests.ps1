@@ -7,7 +7,8 @@ BeforeAll {
     $script:repo = Get-RepoRoot
     . "$script:repo/Mosaic-Storage.ps1"
     . "$script:repo/Mail-Transport.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-UserSeenUrls', 'Get-UserSeenUrls', 'Save-DigestCache')
+    . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-DigestCache')
 
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
     function New-TestArticle([string[]]$Urls) {
@@ -88,17 +89,17 @@ Describe 'State files of the worker' {
 
     It 'seen_articles.json: a damaged memory is kept aside, logged, and a valid one is written' {
         Set-Content "$script:dir/seen_articles.json" '[{"url":' -NoNewline
-        $seen = Get-UserSeenUrls -UserPath $script:dir
+        $seen = Get-UserSeenUrl -UserPath $script:dir
         $seen.Count | Should-Be 0
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*seen_articles\.json'
-        Save-UserSeenUrls -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
+        Save-UserSeenUrl -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
         (Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url | Should-BeString 'https://a/1'
         (Get-Corrupt $script:dir 'seen_articles.json').Count | Should-Be 1
     }
 
     It 'seen_articles.json: keeps the entries of the last 7 days' {
         @(@{ url = 'https://old/1'; date = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd') }) | ConvertTo-Json -AsArray | Set-Content "$script:dir/seen_articles.json"
-        Save-UserSeenUrls -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
+        Save-UserSeenUrl -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
         @((Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url) | Should-BeCollection @('https://old/1', 'https://a/1')
     }
 
