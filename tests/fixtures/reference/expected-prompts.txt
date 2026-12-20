@@ -1,0 +1,164 @@
+Here is the profile of Reference:
+Reader of the reference newsletter: AI, tech and science.
+
+Rate each article from 1 to 10 according to how interesting it is for Reference (10 = highly relevant, 1 = off-topic).
+
+ARTICLES (12):
+
+### AI
+- KEY: C01
+  TITLE: Open model beats benchmark
+  CONTEXT: A new open-weight model tops a public benchmark.
+- KEY: C02
+  TITLE: Small models on phones
+  CONTEXT: Running a 2B model on a phone.
+- KEY: C03
+  TITLE: Agents learn to plan
+  CONTEXT: Researchers show agents that plan several steps ahead.
+- KEY: C04
+  TITLE: Chip shortage eases
+  CATEGORIES: AI | Tech
+  CONTEXT: Supply of AI accelerators improves.
+- KEY: C05
+  TITLE: Building an agent in 10 minutes
+- KEY: C06
+  TITLE: Prompt caching explained
+  CONTEXT: How prompt caching cuts costs.
+- KEY: C07
+  TITLE: What is a context window?
+- KEY: C08
+  TITLE: Live stream replay
+
+### Tech
+- KEY: C09
+  TITLE: New laptop review
+  CONTEXT: A light laptop with a long battery life.
+- KEY: C10
+  TITLE: Browser adds tabs groups
+  CONTEXT: Tab groups land in a popular browser.
+
+### Science
+- KEY: C11
+  TITLE: Comet seen at dawn
+  CONTEXT: A bright comet is visible before sunrise.
+- KEY: C12
+  TITLE: Bees and electric fields
+  CONTEXT: Bees sense the electric field of flowers.
+
+
+Answer ONLY with valid JSON, with no text before or after:
+{
+  "scores": {
+    "C01": 8,
+    "C02": 3
+  }
+}
+
+RULES:
+- Each key in "scores" must match EXACTLY the KEY value of the article (C01, C02, C03...)
+- Scores: 8-10 = highly relevant, 5-7 = interesting, 1-4 = not very relevant
+- VALIDATION: every article KEY must appear in "scores"
+- CATEGORIES: some articles list several CATEGORIES. For each of them, also add to the JSON a "categories" object giving the best-fitting one, copied EXACTLY from its own list, e.g. "categories": { "C05": "Science" }. Do not add the other articles to it.
+
+
+
+===== next LLM call =====
+
+You are an editorial assistant. Write summaries for Reference from the 8 articles below.
+
+Here is the profile of Reference:
+Reader of the reference newsletter: AI, tech and science.
+
+ARTICLES:
+ABSOLUTE SELECTION RULE: every article whose SCORE is ≥ 7 MUST be summarized, without exception and whatever its category. The editorial priorities above only apply to articles with SCORE < 7, to choose which ones to include if you must reach the required minimum. If no article reaches 7, select the best-scored ones.
+
+
+### AI
+- KEY: C01
+  TITLE: Open model beats benchmark
+  SCORE: 8/10
+  SOURCE: AI Daily | DATE: 12/20
+  CONTEXT: A new open-weight model tops a public benchmark.
+- KEY: C02
+  TITLE: Small models on phones
+  SCORE: 8/10
+  SOURCE: Model Lab | DATE: 12/20
+  CONTEXT: Running a 2B model on a phone.
+- KEY: C03
+  TITLE: Agents learn to plan
+  SCORE: 8/10
+  SOURCE: AI Daily | DATE: 12/20
+  CONTEXT: Researchers show agents that plan several steps ahead.
+- KEY: C04
+  TITLE: Building an agent in 10 minutes
+  SCORE: 9/10
+  SOURCE: Agent Talks | DATE: 12/20
+- KEY: C05
+  TITLE: Live stream replay
+  SCORE: 9/10
+  SOURCE: Agent Talks | DATE: 12/18
+
+### Tech
+- KEY: C06
+  TITLE: New laptop review
+  SCORE: 9/10
+  SOURCE: Tech Wire | DATE: 12/20
+  CONTEXT: A light laptop with a long battery life.
+- KEY: C07
+  TITLE: Browser adds tabs groups
+  SCORE: 7/10
+  SOURCE: Tech Wire | DATE: 12/20
+  CONTEXT: Tab groups land in a popular browser.
+
+### Science
+- KEY: C08
+  TITLE: Bees and electric fields
+  SCORE: 8/10
+  SOURCE: Lab Notes | DATE: 12/19
+  CONTEXT: Bees sense the electric field of flowers.
+
+
+Answer ONLY with valid JSON, with no text before or after and no markdown fences, in this exact format:
+{
+  "resumes": {
+    "C01": "2-3 sentence summary in English. Explain why it matters to Reference.",
+    "C02": "Summary..."
+  }
+}
+
+RULES:
+- MANDATORY: the article list above has ALREADY been filtered and selected upstream. Your ONLY task is to write EXACTLY 8 summaries — ONE per article provided, with no exception, no omission and no re-selection. You must NOT choose, exclude or skip any article.
+- Every Cnn key in the article list MUST appear in "resumes". The total number of entries in "resumes" must be EXACTLY 8.
+- Each key of the resumes field must match EXACTLY the KEY value of the article (C01, C02, C03...).
+- Article titles are kept as they are (in their original language).
+- Language of the summaries: English only.
+- Tone: factual and direct, with a practical angle (what can Reference do with this information?). Address Reference directly and informally.
+- Summaries: 2-3 sentences, straight to the point, ending with the concrete action or benefit for Reference.
+- MANDATORY CHECK before answering: (1) count the entries of "resumes" — the total must be EXACTLY 8; if you have fewer, add the missing keys; (2) each value of "resumes" is a string closed by a double quote before the next comma or brace; (3) there is no text after the final closing brace.
+
+
+===== next LLM call =====
+
+You are an editorial assistant. Here are the 3 most notable articles of today's newsletter.
+For each article, write ONE key takeaway in a single punchy sentence that captures the essence of the news.
+Never mention the exact title of the article. Language: English.
+
+ARTICLES:
+1. [Category: Tech] Summary: Summary C06 of the reference newsletter: two plain sentences. Nothing else happens.
+2. [Category: AI] Summary: Summary C01 of the reference newsletter: two plain sentences. Nothing else happens.
+3. [Category: Science] Summary: Summary C08 of the reference newsletter: two plain sentences. Nothing else happens.
+
+Answer ONLY with valid JSON, with no text before or after:
+{
+  "faits": [
+    "Key takeaway 1",
+    "Key takeaway 2"
+  ]
+}
+
+RULES:
+- Exactly 3 takeaways, in the same order as the articles
+- One sentence of 15-25 words in English
+- Never quote the title of the article or its source
+- Start with the main subject, not with "An article about..." or "According to..."
+- Factual and direct tone, practical angle or concrete impact
