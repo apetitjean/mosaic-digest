@@ -276,10 +276,10 @@ Fields (only `name` and `email` are required):
 | `source_languages` | `[]` | Languages of the sources the reader receives (ISO 639-1 codes, e.g. `["fr", "ru"]`); empty = every language. See *Feeds and categories* for how the language of an item is known |
 | `include_unknown_language` | `true` | With `source_languages` set: keep the items whose language stays unknown (`false` drops them) |
 | `a_retenir_max` | `3` | Number of highlights (1-5) |
-| `delivery_time` | — | Delivery time `"HH:MM"` (local time) |
+| `delivery_time` | — | Delivery time `"HH:MM"` (local time, `00:00` to `23:59`; empty = no scheduled delivery). The interface refuses any other value and saves nothing |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
 | `feed_overrides` | `{}` | Per-feed overrides |
-| `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters |
+| `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters: a longer text is refused, never cut |
 | `score_threshold` | `7` | Minimum score to keep an article or a video |
 | `min_articles_kept` | `3` | Articles kept even below the threshold |
 | `think_scoring` / `think_resumes` | unset | `true`/`false`: the model's reasoning for scoring / for summaries and highlights (fast mode = `false`); wins over `OLLAMA_THINK_*` |

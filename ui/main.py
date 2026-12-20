@@ -1663,8 +1663,13 @@ def new_user_page(request: Request, _=Depends(verify)):
     })
 
 
+def _invalid_time_msg(request: Request, value: str) -> str:
+    return t(request, "Invalid delivery time: “{value}” (expected HH:MM, from 00:00 to 23:59). Nothing was saved.", value=value[:20])
+
+
 @app.post("/users")
 def create_user(
+    request: Request,
     name: str = Form(...),
     email: str = Form(...),
     language: str = Form(""),
@@ -1686,6 +1691,16 @@ def create_user(
     if user_dir.exists():
         raise HTTPException(status_code=400, detail=f"User '{dirname}' already exists")
 
+    # Every value is checked before anything is written (issue #14)
+    error_url = "/setup/5" if next.startswith("/setup/") else "/users/new"
+    valid_time = cron_utils.parse_delivery_time(delivery_time)
+    if valid_time is None:
+        return RedirectResponse(f"{error_url}?toast={quote(_invalid_time_msg(request, delivery_time))}&toast_type=danger", status_code=303)
+    description = description.replace("\r\n", "\n").strip()
+    if len(description) > config.PROFILE_DESCRIPTION_MAX:
+        msg = t(request, "Description too long: {n} characters (maximum {max}). Nothing was saved.", n=len(description), max=config.PROFILE_DESCRIPTION_MAX)
+        return RedirectResponse(f"{error_url}?toast={quote(msg)}&toast_type=danger", status_code=303)
+
     feeds_data = load_feeds()
     all_cats = category_names(feeds_data)
 
@@ -1700,8 +1715,8 @@ def create_user(
         "max_videos_per_cat": max(0, min(10, max_videos_per_cat)),
         # Always the explicit list: the generator only uses the categories listed (null = none)
         "categories": [c for c in categories if c in all_cats],
-        "delivery_time": delivery_time if re.fullmatch(r"\d{2}:\d{2}", delivery_time) else "",
-        "description": description.replace("\r\n", "\n").strip()[:config.PROFILE_DESCRIPTION_MAX],
+        "delivery_time": valid_time,
+        "description": description,
     }
     (user_dir / "profile.json").write_text(
         json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1796,8 +1811,9 @@ def user_page(username: str, request: Request, _=Depends(verify)):
     # Start time shown in the page
     delivery_time = profile.get("delivery_time", "")
     start_time_display = ""
-    if delivery_time:
-        sh, sm = cron_utils.calc_start_time(delivery_time)
+    start = cron_utils.calc_start_time(delivery_time) if delivery_time else None
+    if start:
+        sh, sm = start
         start_time_display = f"{sh}h{sm:02d}"
 
     # Build cats_state for the feeds accordion
@@ -1928,6 +1944,9 @@ def save_user_profile(
 ):
     profile = load_user(username)
     feeds_data = load_feeds()
+    valid_time = cron_utils.parse_delivery_time(delivery_time)   # checked before anything changes (issue #14)
+    if valid_time is None:
+        return RedirectResponse(f"/users/{username}?toast={quote(_invalid_time_msg(request, delivery_time))}&toast_type=danger#deliveryTimeInput", status_code=303)
     if profile_description is not None:
         # Browsers send line breaks as \r\n (2 characters) while the page counter counts one
         length = len(profile_description.replace("\r\n", "\n"))
@@ -1942,7 +1961,7 @@ def save_user_profile(
     profile["a_retenir_max"] = _clamp_a_retenir(a_retenir_max)
     profile["max_videos_per_cat"] = max(0, min(10, max_videos_per_cat))
     profile["language"] = language if language in config.LANGUAGES else default_newsletter_language()
-    profile["delivery_time"] = delivery_time if re.fullmatch(r"\d{2}:\d{2}", delivery_time) else ""
+    profile["delivery_time"] = valid_time
 
     # Rebuild feed_overrides and categories from feeds_selected ("CatName||url")
     feeds_by_cat: dict[str, list[str]] = {}

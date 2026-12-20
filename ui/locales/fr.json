@@ -578,5 +578,6 @@
   "Sunday digest": "Digest du dimanche",
   "Sent to the summaries model on Sunday to write the editorial of the week from the titles of the week (DIGEST_EDITORIAL=false turns it off).": "Envoyé au modèle des résumés le dimanche pour écrire l'édito de la semaine à partir des titres de la semaine (DIGEST_EDITORIAL=false le désactive).",
   "GIT_AUTOCOMMIT: the last change could not be committed ({at}).": "GIT_AUTOCOMMIT : la dernière modification n'a pas pu être commitée ({at}).",
-  "The change itself is saved. Git said:": "La modification elle-même est bien enregistrée. Git a répondu :"
+  "The change itself is saved. Git said:": "La modification elle-même est bien enregistrée. Git a répondu :",
+  "Invalid delivery time: “{value}” (expected HH:MM, from 00:00 to 23:59). Nothing was saved.": "Heure d'envoi invalide : « {value} » (format HH:MM attendu, de 00:00 à 23:59). Rien n'a été enregistré."
 }
