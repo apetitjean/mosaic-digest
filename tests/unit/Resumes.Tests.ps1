@@ -103,21 +103,21 @@ Describe 'Invoke-OllamaResumes' {
             if ($script:Mode -eq 'flatfirst' -and $n -eq 1) { return ($res | ConvertTo-Json -Compress) }
             @{ resumes = $res } | ConvertTo-Json -Compress
         }
-        function New-Articles {
+        function New-TestArticle {
             $d = [ordered]@{}
             $d['Cat A'] = @((New-Article 1), (New-Article 2), (New-Article 3))
             $d['Cat B'] = @((New-Article 4), (New-Article 5), (New-Article 6))
             $d
         }
         function Reset-Mock { $script:Calls.Clear(); $script:Logs.Clear(); $script:FirstCallOmit = @(); $script:AlwaysOmit = @(); $script:Mode = 'normal' }
-        function Invoke-Resumes { param([switch]$NoTargetedRetry, $Profile = $script:testProfile)
-            Invoke-OllamaResumes -ArticlesByCategory (New-Articles) -PromptTemplate $script:template -Profile $Profile -NoTargetedRetry:$NoTargetedRetry }
+        function Invoke-TestSummary { param([switch]$NoTargetedRetry, $Profile = $script:testProfile)
+            Invoke-OllamaResumes -ArticlesByCategory (New-TestArticle) -PromptTemplate $script:template -Profile $Profile -NoTargetedRetry:$NoTargetedRetry }
     }
 
     Context 'complete answer' {
         BeforeAll {
             Reset-Mock
-            $script:r = Invoke-Resumes
+            $script:r = Invoke-TestSummary
         }
 
         It 'makes a single model call' {
@@ -137,14 +137,14 @@ Describe 'Invoke-OllamaResumes' {
 
         It 'passes think=false to the model when OLLAMA_THINK_RESUMES=false' {
             Reset-Mock; $script:OllamaThinkResumes = $false
-            $null = Invoke-Resumes
+            $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-HaveType ([bool])
             $script:Calls[0].Think | Should-BeFalse
         }
 
         It 'passes no think when the option is absent' {
             Reset-Mock; $script:OllamaThinkResumes = $null
-            $null = Invoke-Resumes
+            $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-BeNull
         }
     }
@@ -152,7 +152,7 @@ Describe 'Invoke-OllamaResumes' {
     Context 'targeted retry on the missing articles' {
         BeforeAll {
             Reset-Mock; $script:FirstCallOmit = @('Article 2', 'Article 5')
-            $script:r = Invoke-Resumes
+            $script:r = Invoke-TestSummary
         }
 
         It 'makes two calls: the full batch, then the retry' {
@@ -186,7 +186,7 @@ Describe 'Invoke-OllamaResumes' {
     Context 'article omitted on every call' {
         BeforeAll {
             Reset-Mock; $script:AlwaysOmit = @('Article 3')
-            $script:r = Invoke-Resumes
+            $script:r = Invoke-TestSummary
         }
 
         It 'stops after a bounded number of calls (1 call + at most 3 retries)' {
@@ -206,7 +206,7 @@ Describe 'Invoke-OllamaResumes' {
 
     It '-NoTargetedRetry: keeps the old full-batch retry' {
         Reset-Mock; $script:FirstCallOmit = @('Article 1')
-        $r = Invoke-Resumes -NoTargetedRetry
+        $r = Invoke-TestSummary -NoTargetedRetry
         $script:Calls.Count | Should-Be 2
         $script:Calls[1].Titles.Count | Should-Be 6
         $r.ResumesMap.Count | Should-Be 6
@@ -215,7 +215,7 @@ Describe 'Invoke-OllamaResumes' {
     Context 'full retry kept when a targeted one makes no sense' {
         It 'retries the full batch after invalid JSON' {
             Reset-Mock; $script:Mode = 'invalidfirst'
-            $r = Invoke-Resumes
+            $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 2
             $script:Calls[1].Titles.Count | Should-Be 6
             $r.ResumesMap.Count | Should-Be 6
@@ -223,7 +223,7 @@ Describe 'Invoke-OllamaResumes' {
 
         It 'retries the full batch, not a targeted one, after JSON without the "resumes" wrapper' {
             Reset-Mock; $script:Mode = 'flatfirst'
-            $r = Invoke-Resumes
+            $r = Invoke-TestSummary
             $script:Calls.Count | Should-Be 2
             $script:Calls[1].Titles.Count | Should-Be 6
             $r.ResumesMap.Count | Should-Be 6
@@ -233,13 +233,13 @@ Describe 'Invoke-OllamaResumes' {
     Context 'per-user setting' {
         It 'sends think=false for a profile with think_resumes=false (no global value)' {
             Reset-Mock; $script:OllamaThinkResumes = $null
-            $null = Invoke-Resumes -Profile $script:pFalse
+            $null = Invoke-TestSummary -Profile $script:pFalse
             $script:Calls[0].Think | Should-BeFalse
         }
 
         It 'sends no think for a profile without setting (previous behaviour)' {
             Reset-Mock
-            $null = Invoke-Resumes
+            $null = Invoke-TestSummary
             $script:Calls[0].Think | Should-BeNull
         }
     }
@@ -295,10 +295,10 @@ Describe 'Scoring, highlights and prompts' {
             $script:Calls.Add([pscustomobject]@{ Think = $Think; Temperature = $Temperature; Model = $Model; Prompt = $Prompt })
             $script:ScoreJson
         }
-        function New-ScoringArticles {
+        function New-TestScoringArticle {
             $d = [ordered]@{}; $d['Cat A'] = @((New-Article 1), (New-Article 2)); $d['Cat B'] = @((New-Article 3), (New-Article 4)); $d
         }
-        function Invoke-Scoring($Prof) { Invoke-OllamaScoring -ArticlesByCategory (New-ScoringArticles) -PromptTemplate $script:template -Profile $Prof }
+        function Invoke-Scoring($Prof) { Invoke-OllamaScoring -ArticlesByCategory (New-TestScoringArticle) -PromptTemplate $script:template -Profile $Prof }
         function Get-ScoreList($r) { @(1..4 | ForEach-Object { $r.Scores["https://test/$_"] }) }
         $script:top = @(
             [pscustomobject]@{ Article = [pscustomobject]@{ Title = 'A1' }; Category = 'Cat A'; Score = 9; Key = 'k1' },
@@ -375,7 +375,7 @@ Describe 'Scoring, highlights and prompts' {
 
         Context 'one item in two categories' {
             BeforeAll {
-                $d = New-ScoringArticles
+                $d = New-TestScoringArticle
                 $d['Cat A'][0] | Add-Member -NotePropertyName Candidates -NotePropertyValue @('Cat A', 'Cat B')
                 $script:ScoreJson = '{"scores": {"C01": 8, "C02": 9, "C03": 5, "C04": 1}, "categories": {"C01": "Cat B", "C02": "Cat B"}}'
                 $script:Calls.Clear()

@@ -56,7 +56,7 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
         $script:ui = Start-MosaicUi -DataDir $script:data -Port 18590 -Username 'upd' -Password 'upd-test' -Environment @{ UPDATE_CHECK = $null; UPDATE_CHECK_URL = "$($script:mock.Url)$($script:releasePath)" }
 
         function Get-Page([string]$Path = '/') { (Invoke-MosaicUi $script:ui -Path $Path -Lang 'en').Content }
-        function Get-ReleaseRequests { @($script:mock.Requests.ToArray() | Where-Object Path -eq $script:releasePath) }
+        function Get-ReleaseRequest { @($script:mock.Requests.ToArray() | Where-Object Path -eq $script:releasePath) }
         # The check runs in the background: wait for the cache to name the expected release
         function Wait-Cache([string]$Tag) {
             foreach ($i in 1..50) {
@@ -105,11 +105,11 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
 
         It 'asks GitHub at most once a day, whatever the number of pages' {
             1..3 | ForEach-Object { $null = Get-Page '/' }
-            (Get-ReleaseRequests).Count | Should-Be 1
+            (Get-ReleaseRequest).Count | Should-Be 1
         }
 
         It 'sends no version and no identifier' {
-            $req = (Get-ReleaseRequests)[0]
+            $req = (Get-ReleaseRequest)[0]
             $req.Query | Should-BeEmptyString
             $req.UserAgent | Should-BeString 'mosaic-digest' -CaseSensitive
         }
@@ -133,7 +133,7 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
             Set-Release 'v100.0.0'
             Invoke-Recheck 'v100.0.0'
             Get-Page '/' | Should-MatchString 'Mosaic 100\.0\.0 is available \(you have'
-            (Get-ReleaseRequests).Count | Should-Be 2
+            (Get-ReleaseRequest).Count | Should-Be 2
         }
     }
 
@@ -173,7 +173,7 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
         BeforeAll {
             Set-Release 'v300.0.0'
             Invoke-Recheck 'v300.0.0'
-            $script:before = (Get-ReleaseRequests).Count
+            $script:before = (Get-ReleaseRequest).Count
             $script:r = Invoke-MosaicUi $script:ui -Method POST -Path '/settings/general' -Lang 'en' -Form @(@('ui_language', 'en'), @('default_language', 'en'),
                 @('timezone', 'Europe/Paris'), @('update_check_field', '1'), @('next', ''))
         }
@@ -193,7 +193,7 @@ Describe 'New release check (issue #9)' -Skip:$skipUi -Because 'the web interfac
             Set-CacheExpired
             Get-Page '/' | Should-NotMatchString 'is available'
             Start-Sleep -Milliseconds 500
-            (Get-ReleaseRequests).Count | Should-Be $script:before
+            (Get-ReleaseRequest).Count | Should-Be $script:before
         }
 
         It 'keeps the setting when the general form is saved by the wizard without the field' {

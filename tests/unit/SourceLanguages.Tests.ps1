@@ -25,7 +25,7 @@ BeforeAll {
         [pscustomobject]@{ Feed = "Feed $N"; FeedUrl = "https://feed/$N"; Title = "Title $N"; Link = "https://test/$N"; Date = [datetime]'2026-12-19'
             Summary = "Text $N"; IsVideo = [bool]$Video; Language = $Language }
     }
-    function Get-Titles($Dict) { @($Dict.Keys | ForEach-Object { @($Dict[$_]) } | ForEach-Object { $_.Title }) }
+    function Get-TestTitle($Dict) { @($Dict.Keys | ForEach-Object { @($Dict[$_]) } | ForEach-Object { $_.Title }) }
 }
 
 Describe 'ConvertTo-LanguageCode' {
@@ -127,7 +127,7 @@ Describe 'Select-ItemsByLanguage' {
         BeforeAll { $script:r = Select-ItemsByLanguage -ArticlesByCategory (New-Set) -Filter $script:Filter }
 
         It 'drops articles and videos of a known language the reader did not choose' {
-            Get-Titles $script:r.Articles | Should-BeCollection @('Title 1', 'Title 3', 'Title 4', 'Title 6')
+            Get-TestTitle $script:r.Articles | Should-BeCollection @('Title 1', 'Title 3', 'Title 4', 'Title 6')
         }
 
         It 'keeps the unknown ones for the scoring pass' {
@@ -153,7 +153,7 @@ Describe 'Select-ItemsByLanguage' {
 
         It 'uses the language given by the model, and keeps the still unknown when the reader wants them' {
             $r = Select-ItemsByLanguage -ArticlesByCategory $script:set -Filter $script:Filter -Detected $script:det -Final
-            Get-Titles $r.Articles | Should-BeCollection @('Title 3', 'Title 9')
+            Get-TestTitle $r.Articles | Should-BeCollection @('Title 3', 'Title 9')
             @($r.Dropped | ForEach-Object { "$($_.Item.Title)=$($_.Language)" }) | Should-BeCollection @('Title 8=en')
             $r.UnknownCount | Should-Be 1
         }
@@ -161,20 +161,20 @@ Describe 'Select-ItemsByLanguage' {
         It 'drops the still unknown when the reader unchecked them' {
             $f = [pscustomobject]@{ Active = $true; Languages = @('fr', 'ru'); IncludeUnknown = $false }
             $r = Select-ItemsByLanguage -ArticlesByCategory $script:set -Filter $f -Detected $script:det -Final
-            Get-Titles $r.Articles | Should-BeCollection @('Title 3')
+            Get-TestTitle $r.Articles | Should-BeCollection @('Title 3')
             @($r.Dropped | ForEach-Object { "$($_.Item.Title)=$($_.Language)" }) | Should-BeCollection @('Title 8=en', 'Title 9=?')
         }
 
         It 'does not apply the model''s answer to an item whose language was already known' {
             $d = [ordered]@{ 'Cat A' = @((New-Item2 10 'fr')) }
             $r = Select-ItemsByLanguage -ArticlesByCategory $d -Filter $script:Filter -Detected @{ 'https://test/10' = 'en' } -Final
-            Get-Titles $r.Articles | Should-BeCollection @('Title 10')
+            Get-TestTitle $r.Articles | Should-BeCollection @('Title 10')
         }
     }
 
     It 'an inactive filter changes nothing' {
         $r = Select-ItemsByLanguage -ArticlesByCategory (New-Set) -Filter ([pscustomobject]@{ Active = $false; Languages = @(); IncludeUnknown = $false }) -Final
-        (Get-Titles $r.Articles).Count | Should-Be 6
+        (Get-TestTitle $r.Articles).Count | Should-Be 6
     }
 }
 

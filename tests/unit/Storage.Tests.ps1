@@ -10,7 +10,7 @@ BeforeAll {
     . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-UserSeenUrls', 'Get-UserSeenUrls', 'Save-DigestCache')
 
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
-    function New-Articles([string[]]$Urls) {
+    function New-TestArticle([string[]]$Urls) {
         $d = [System.Collections.Specialized.OrderedDictionary]::new()
         $d['Tech'] = @($Urls | ForEach-Object { [pscustomobject]@{ Link = $_; Title = $_ } })
         $d
@@ -91,14 +91,14 @@ Describe 'State files of the worker' {
         $seen = Get-UserSeenUrls -UserPath $script:dir
         $seen.Count | Should-Be 0
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*seen_articles\.json'
-        Save-UserSeenUrls -UserPath $script:dir -Articles (New-Articles @('https://a/1'))
+        Save-UserSeenUrls -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
         (Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url | Should-BeString 'https://a/1'
         (Get-Corrupt $script:dir 'seen_articles.json').Count | Should-Be 1
     }
 
     It 'seen_articles.json: keeps the entries of the last 7 days' {
         @(@{ url = 'https://old/1'; date = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd') }) | ConvertTo-Json -AsArray | Set-Content "$script:dir/seen_articles.json"
-        Save-UserSeenUrls -UserPath $script:dir -Articles (New-Articles @('https://a/1'))
+        Save-UserSeenUrls -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
         @((Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url) | Should-BeCollection @('https://old/1', 'https://a/1')
     }
 

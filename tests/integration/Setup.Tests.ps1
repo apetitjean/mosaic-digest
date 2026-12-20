@@ -36,7 +36,7 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             Start-Ui $Username $Password $Environment
         }
         $script:Auth = ''
-        function Set-Credentials([string]$User, [string]$Password) { $script:Auth = Get-BasicAuth $User $Password }
+        function Set-TestCredential([string]$User, [string]$Password) { $script:Auth = Get-BasicAuth $User $Password }
         function Invoke-Ui([string]$Method, [string]$Path, $Form, [hashtable]$Headers = @{}) {
             $p = @{ Ui = $script:ui; Method = $Method; Path = $Path; Headers = $Headers; Auth = $script:Auth; Lang = 'en' }
             if ($PSBoundParameters.ContainsKey('Form')) { $p.Form = $Form }
@@ -158,12 +158,12 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             }
 
             It 'refuses a wrong password' {
-                Set-Credentials 'boss' 'CHANGEME'
+                Set-TestCredential 'boss' 'CHANGEME'
                 (Invoke-Ui GET '/').StatusCode | Should-Be 401
             }
 
             It 'signed in: redirects the pages to the wizard' {
-                Set-Credentials 'boss' 'correct horse 42'
+                Set-TestCredential 'boss' 'correct horse 42'
                 $r = Invoke-Ui GET '/'
                 $r.StatusCode | Should-Be 303
                 $r.Location | Should-BeString '/setup'
@@ -689,7 +689,7 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
         }
 
         It 'applies the settings without a restart' {
-            Set-Credentials 'boss2' 'correct horse 42'
+            Set-TestCredential 'boss2' 'correct horse 42'
             (Invoke-Ui GET '/').StatusCode | Should-Be 200
         }
     }
@@ -805,7 +805,7 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             Get-Content "$script:data/.env" | Where-Object { $_ -notmatch '^(SETUP_COMPLETED|UI_PASSWORD_HASH|UI_USERNAME)=' } | Set-Content "$script:data/.env"
             # Credentials of the container environment (e.g. ui/.env)
             Start-Ui 'old' 'old-password'
-            Set-Credentials 'old' 'old-password'
+            Set-TestCredential 'old' 'old-password'
         }
 
         It 'accepts the old ui/.env credentials; subscribers exist: no wizard' {
@@ -842,7 +842,7 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             $script:fileHash = Invoke-Manage 'file-password-42' 'hash-password', '--stdin'
             Set-Content "$script:tmp/admin-secret" $script:fileHash
             Start-Ui -Environment @{ UI_USERNAME = 'auto'; UI_PASSWORD_FILE = "$script:tmp/admin-secret" }
-            Set-Credentials 'auto' 'file-password-42'
+            Set-TestCredential 'auto' 'file-password-42'
         }
 
         It 'prints a hash with manage.py hash-password' {
@@ -860,7 +860,7 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
 
         It 'manage.py set-password: the new credentials work at once' {
             $null = Invoke-Manage 'rescue pass 77' 'set-password', '--user', 'rescue', '--stdin'
-            Set-Credentials 'rescue' 'rescue pass 77'
+            Set-TestCredential 'rescue' 'rescue pass 77'
             (Invoke-Ui GET '/').StatusCode | Should-Be 200
             Get-EnvValue 'UI_PASSWORD_HASH' | Should-BeLikeString 'pbkdf2_sha256:*'
         }

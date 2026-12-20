@@ -32,7 +32,7 @@ BeforeAll {
         [pscustomobject]@{ type = 'BM'; time = '19:56'; height = 1.424 }) })
     # Sine curve, one point every 10 min: high water at about 03:00 and 15:20, low water at about 09:10 and 21:30
     $script:heights = 0..143 | ForEach-Object { 2 + 1.5 * [math]::Cos(($_ * 10 - 180) / 744.0 * 2 * [math]::PI) }
-    function Get-Times($Extremes) { @($Extremes | ForEach-Object Time) }
+    function Get-TestTime($Extremes) { @($Extremes | ForEach-Object Time) }
 }
 
 Describe 'Import-TidesLocalPorts' {
@@ -99,7 +99,7 @@ Describe 'ConvertFrom-TideExtrema' {
         }
 
         It 'keeps the times' {
-            Get-Times $script:c.Extremes | Should-BeCollection @('01:07', '07:07', '13:37', '19:56')
+            Get-TestTime $script:c.Extremes | Should-BeCollection @('01:07', '07:07', '13:37', '19:56')
         }
 
         It 'takes the official coefficient as the highest of the day (43)' {
@@ -113,7 +113,7 @@ Describe 'ConvertFrom-TideExtrema' {
 
     It 'applies a +10 min offset to all' {
         $c = ConvertFrom-TideExtrema -Days $script:days -DateStr '2026-10-05' -OffsetMin 10
-        Get-Times $c.Extremes | Should-BeCollection @('01:17', '07:17', '13:47', '20:06')
+        Get-TestTime $c.Extremes | Should-BeCollection @('01:17', '07:17', '13:47', '20:06')
     }
 
     It 'recognises a date already converted to [datetime] by ConvertFrom-Json' {
@@ -163,7 +163,7 @@ Describe 'Get-TidesData (simulated API)' {
         }
 
         It 'shifts the times by +10 min, official coefficient 43' {
-            Get-Times $script:r.Extremes | Should-BeCollection @('01:17', '07:17', '13:47', '20:06')
+            Get-TestTime $script:r.Extremes | Should-BeCollection @('01:17', '07:17', '13:47', '20:06')
             $script:r.Coefficient | Should-Be 43
         }
 
@@ -190,12 +190,12 @@ Describe 'Get-TidesData (simulated API)' {
         $r = Get-TidesData -Lat 44.69 -Lon -1.05 -City ''
         $r.PortName | Should-BeString "Arcachon (Jetée d'Eyrac)"
         $r.RefNote | Should-BeEmptyString
-        Get-Times $r.Extremes | Should-BeCollection @('01:07', '07:07', '13:37', '19:56')
+        Get-TestTime $r.Extremes | Should-BeCollection @('01:07', '07:07', '13:37', '19:56')
     }
 
     It 'applies a custom profile offset (+5) on the nearest port' {
         $r = Get-TidesData -Lat 44.69 -Lon -1.05 -City 'Lanton' -OffsetMin 5
-        Get-Times $r.Extremes | Should-BeCollection @('01:12', '07:12', '13:42', '20:01')
+        Get-TestTime $r.Extremes | Should-BeCollection @('01:12', '07:12', '13:42', '20:01')
         $r.RefNote | Should-BeString 'Arcachon +5 min'
     }
 
@@ -254,7 +254,7 @@ Describe 'Get-TideCoeffLevel' {
 Describe 'Tide rendering in the header' {
     BeforeAll {
         $script:wx = [pscustomobject]@{ WeatherCode = 2; WeatherEmoji = '⛅'; WeatherLabel = 'Nuageux'; TempMax = 19; TempMin = 11; WindMax = 22; PrecipSum = 0.4; UvIndex = 3; Sunrise = '2026-10-05T08:11'; Sunset = '2026-10-05T19:34' }
-        function New-Tides($coef) {
+        function New-TestTide($coef) {
             [pscustomobject]@{ Extremes = @(
                 [pscustomobject]@{ Time = '01:17'; Height = '3.42 m'; Type = 'HM'; Icon = '🌊'; Label = 'High water' },
                 [pscustomobject]@{ Time = '07:17'; Height = '1.66 m'; Type = 'BM'; Icon = '🏖️'; Label = 'Low water' },
@@ -265,7 +265,7 @@ Describe 'Tide rendering in the header' {
         function Get-HeaderHtml($Tides) {
             (Build-DailyInfoHtml -CityDisplay 'Lanton' -Weather $script:wx -MoonPhase $null -NameDay '' -TidesData $Tides -Risks @() -ShowEphemeris $false -ShowNameday $false -EmbedInHeader $true).BodyHtml
         }
-        function Get-BadgeHtml($coef) { Get-HeaderHtml (New-Tides $coef) }
+        function Get-BadgeHtml($coef) { Get-HeaderHtml (New-TestTide $coef) }
     }
 
     Context 'coefficient badge (French)' {
@@ -368,7 +368,7 @@ Describe 'Tide rendering in the header' {
     Context 'curve in the header' {
         BeforeAll {
             function New-Tides2($url, $heights) {
-                $o = New-Tides 70
+                $o = New-TestTide 70
                 $o | Add-Member -NotePropertyName ShomUrl -NotePropertyValue $url -Force
                 $o | Add-Member -NotePropertyName Heights -NotePropertyValue $heights -Force
                 $o | Add-Member -NotePropertyName OffsetMin -NotePropertyValue 10 -Force

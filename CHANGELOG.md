@@ -5,6 +5,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ## [Unreleased]
 
 ### Contributing
+- PowerShell naming rule (#19): every function is `Verb-Noun` with an approved verb, a singular noun and English words. `tests/unit/Naming.Tests.ps1` refuses a new name that breaks it and keeps the list of the old names still to rename; the helper functions of the tests are renamed already.
 - Reference newsletter (#19): `tests/integration/ReferenceNewsletter.Tests.ps1` runs the whole generation on frozen data (local RSS feeds, a cached YouTube channel, a fake LLM that always gives the same answers), without network, and compares the newsletter, its Markdown archive and the prompts sent to the LLM with `tests/fixtures/reference/expected.*`. Moving or renaming code must leave them unchanged; a change meant to alter them rewrites the reference with `MOSAIC_UPDATE_REFERENCE=1`, and the diff is reviewed in the pull request. A route of the fake LLM server set by a test now replaces a built-in answer.
 
 ## [1.4.0] - 2026-12-20

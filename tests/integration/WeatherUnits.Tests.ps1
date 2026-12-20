@@ -20,7 +20,7 @@ Describe 'Weather units of a reader' -Skip:$skipUi -Because 'the web interface r
             ConvertTo-Json | Set-Content "$script:data/users/gina/profile.json"
         $script:ui = Start-MosaicUi -DataDir $script:data -Port 18580 -Username 'units' -Password 'units-test'
         function Get-Profile { Get-Content "$script:data/users/gina/profile.json" -Raw | ConvertFrom-Json }
-        function Save-Units([string]$Units) {
+        function Save-TestUnitSetting([string]$Units) {
             Invoke-MosaicUi $script:ui -Method POST -Path '/users/gina' -Lang 'en' -Form @(@('email', 'gina@example.com'),
                 @('feeds_selected', 'Science||https://www.sciencedaily.com/rss/top/science.xml'), @('weather_enabled', 'on'),
                 @('weather_city', 'Boston'), @('weather_country_code', 'US'), @('weather_units', $Units))
@@ -44,13 +44,13 @@ Describe 'Weather units of a reader' -Skip:$skipUi -Because 'the web interface r
     }
 
     It 'saves the chosen units' {
-        (Save-Units 'imperial').StatusCode | Should-Be 303
+        (Save-TestUnitSetting 'imperial').StatusCode | Should-Be 303
         (Get-Profile).weather_units | Should-BeString 'imperial'
         (Invoke-MosaicUi $script:ui -Path '/users/gina' -Lang 'en').Content | Should-MatchString '<option value="imperial" selected>'
     }
 
     It 'stores automatic for an unknown value' {
-        $null = Save-Units 'kelvin'
+        $null = Save-TestUnitSetting 'kelvin'
         (Get-Profile).weather_units | Should-BeString 'auto'
     }
 }
