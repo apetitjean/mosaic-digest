@@ -54,9 +54,9 @@ def details(models: dict, ollama_url: str) -> list[str]:
         f"Mosaic {config.APP_VERSION}",
         f"System: {platform.system()}{' (Docker)' if in_docker else ''}",
         f"Scoring: {models['DEFAULT_SCORING_PROVIDER']} / {models['OLLAMA_MODEL_SCORING']}{fast('OLLAMA_THINK_SCORING')}",
-        f"Summaries: {models['DEFAULT_RESUMES_PROVIDER']} / {models['OLLAMA_MODEL_RESUMES']}{fast('OLLAMA_THINK_RESUMES')}",
+        f"Summaries: {models['DEFAULT_SUMMARIES_PROVIDER']} / {models['OLLAMA_MODEL_SUMMARIES']}{fast('OLLAMA_THINK_SUMMARIES')}",
     ]
-    if "ollama" in (models["DEFAULT_SCORING_PROVIDER"], models["DEFAULT_RESUMES_PROVIDER"]):
+    if "ollama" in (models["DEFAULT_SCORING_PROVIDER"], models["DEFAULT_SUMMARIES_PROVIDER"]):
         lines.append(f"Ollama hardware: {_ollama_hardware(ollama_url)}")
     return lines
 

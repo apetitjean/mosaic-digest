@@ -77,8 +77,8 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "digest_prompt": load_prompt("digest", plang),
         "scoring_provider": env_models["DEFAULT_SCORING_PROVIDER"],
         "model_scoring": env_models["OLLAMA_MODEL_SCORING"],
-        "resumes_provider": env_models["DEFAULT_RESUMES_PROVIDER"],
-        "model_resumes": env_models["OLLAMA_MODEL_RESUMES"],
+        "summaries_provider": env_models["DEFAULT_SUMMARIES_PROVIDER"],
+        "model_summaries": env_models["OLLAMA_MODEL_SUMMARIES"],
         "available_models": get_available_models(),
         "openai_models": get_openai_models(),
         "openai_base_url": read_env_value("OPENAI_BASE_URL", ""),
@@ -111,14 +111,14 @@ def save_settings_prompt(
 def save_settings_context(
     request: Request,
     num_ctx_scoring: int = Form(48000),
-    num_ctx_resumes: int = Form(20480),
+    num_ctx_summaries: int = Form(20480),
     _=Depends(verify),
 ):
-    values = {"scoring": max(0, min(262144, num_ctx_scoring)), "resumes": max(0, min(262144, num_ctx_resumes))}
-    settings_store.set_values({"OLLAMA_NUM_CTX_SCORING": str(values["scoring"]), "OLLAMA_NUM_CTX_RESUMES": str(values["resumes"])})
+    values = {"scoring": max(0, min(262144, num_ctx_scoring)), "summaries": max(0, min(262144, num_ctx_summaries))}
+    settings_store.set_values({"OLLAMA_NUM_CTX_SCORING": str(values["scoring"]), "OLLAMA_NUM_CTX_SUMMARIES": str(values["summaries"])})
     # 0 = the model's own setting: harmful when the model's Modelfile sets no context (Ollama's small default then cuts the text)
     env = load_env_models()
-    risky = [env[f"OLLAMA_MODEL_{p.upper()}"] for p in ("scoring", "resumes")
+    risky = [env[f"OLLAMA_MODEL_{p.upper()}"] for p in ("scoring", "summaries")
              if values[p] == 0 and env[f"DEFAULT_{p.upper()}_PROVIDER"] == "ollama"
              and ollama_model_sets_ctx(env[f"OLLAMA_MODEL_{p.upper()}"]) is False]
     if risky:
@@ -132,18 +132,18 @@ def save_settings_models(
     request: Request,
     scoring_provider: str = Form("ollama"),
     model_scoring: str = Form(...),
-    resumes_provider: str = Form("ollama"),
-    model_resumes: str = Form(...),
+    summaries_provider: str = Form("ollama"),
+    model_summaries: str = Form(...),
     fast_scoring: str = Form(""),
-    fast_resumes: str = Form(""),
+    fast_summaries: str = Form(""),
     fast_fields: str = Form(""),
     _=Depends(verify),
 ):
-    if scoring_provider.strip() not in LLM_PROVIDERS or resumes_provider.strip() not in LLM_PROVIDERS:
+    if scoring_provider.strip() not in LLM_PROVIDERS or summaries_provider.strip() not in LLM_PROVIDERS:
         raise HTTPException(status_code=400, detail="Unknown provider")
-    save_env_models(scoring_provider.strip(), model_scoring.strip(), resumes_provider.strip(), model_resumes.strip())
+    save_env_models(scoring_provider.strip(), model_scoring.strip(), summaries_provider.strip(), model_summaries.strip())
     if fast_fields:
-        settings_store.set_values(fast_mode_updates(bool(fast_scoring), bool(fast_resumes)))
+        settings_store.set_values(fast_mode_updates(bool(fast_scoring), bool(fast_summaries)))
     return RedirectResponse(
         f"/settings?toast={quote(t(request, 'AI models saved.'))}&toast_type=success#models",
         status_code=303
@@ -335,7 +335,7 @@ def save_settings_ai_engine(
     request: Request,
     provider: str = Form(""),
     model_scoring: str = Form(""),
-    model_resumes: str = Form(""),
+    model_summaries: str = Form(""),
     ollama_url_value: str = Form("", alias="ollama_url"),
     openai_base_url: str = Form(""),
     openai_api_key: str = Form(""),
@@ -344,9 +344,9 @@ def save_settings_ai_engine(
     clear_openrouter_api_key: str = Form(""),
     num_thread: int = Form(0),
     num_ctx_scoring: Optional[int] = Form(None),   # Advanced settings; kept when absent (wizard)
-    num_ctx_resumes: Optional[int] = Form(None),
+    num_ctx_summaries: Optional[int] = Form(None),
     fast_scoring: str = Form(""),
-    fast_resumes: str = Form(""),
+    fast_summaries: str = Form(""),
     fast_mode: str = Form(""),   # both passes at once (for scripts)
     fast_fields: str = Form(""), # the form carries the fast mode switches
     next: str = Form(""),
@@ -362,10 +362,10 @@ def save_settings_ai_engine(
     }
     if num_ctx_scoring is not None:
         updates["OLLAMA_NUM_CTX_SCORING"] = str(max(0, min(262144, num_ctx_scoring)))
-    if num_ctx_resumes is not None:
-        updates["OLLAMA_NUM_CTX_RESUMES"] = str(max(0, min(262144, num_ctx_resumes)))
+    if num_ctx_summaries is not None:
+        updates["OLLAMA_NUM_CTX_SUMMARIES"] = str(max(0, min(262144, num_ctx_summaries)))
     if fast_fields or fast_mode:
-        updates.update(fast_mode_updates(bool(fast_scoring or fast_mode), bool(fast_resumes or fast_mode)))
+        updates.update(fast_mode_updates(bool(fast_scoring or fast_mode), bool(fast_summaries or fast_mode)))
     for key, value, clear in (("OPENAI_API_KEY", openai_api_key, clear_openai_api_key),
                               ("OPENROUTER_API_KEY", openrouter_api_key, clear_openrouter_api_key)):
         if clear:
@@ -375,10 +375,10 @@ def save_settings_ai_engine(
     if next.startswith("/setup/") and not provider:
         return _back_with_error(request, next, "engine", t(request, "Choose where the AI runs."), "/setup/2")
     if provider:
-        if provider not in LLM_PROVIDERS or not model_scoring.strip() or not model_resumes.strip():
+        if provider not in LLM_PROVIDERS or not model_scoring.strip() or not model_summaries.strip():
             return _back_with_error(request, next, "engine", t(request, "Choose a provider and both models."), "/setup/2")
         updates.update({"DEFAULT_SCORING_PROVIDER": provider, "OLLAMA_MODEL_SCORING": model_scoring.strip(),
-                        "DEFAULT_RESUMES_PROVIDER": provider, "OLLAMA_MODEL_RESUMES": model_resumes.strip()})
+                        "DEFAULT_SUMMARIES_PROVIDER": provider, "OLLAMA_MODEL_SUMMARIES": model_summaries.strip()})
     try:
         settings_store.set_values(updates)
     except ValueError:

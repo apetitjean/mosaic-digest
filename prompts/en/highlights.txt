@@ -6,7 +6,7 @@ ARTICLES:
 {{ARTICLES}}
 Answer ONLY with valid JSON, with no text before or after:
 {
-  "faits": [
+  "highlights": [
     "Key takeaway 1",
     "Key takeaway 2"
   ]

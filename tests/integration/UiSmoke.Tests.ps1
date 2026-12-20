@@ -251,7 +251,7 @@ Describe 'Web interface smoke test' -Skip:$skipUi -Because 'the web interface re
         }
 
         It 'saves the models with the OpenAI-compatible provider' {
-            $r = Send-Form '/settings/models' @{ scoring_provider = 'openai'; model_scoring = 'mock-model'; resumes_provider = 'ollama'; model_resumes = 'mock-model' }
+            $r = Send-Form '/settings/models' @{ scoring_provider = 'openai'; model_scoring = 'mock-model'; summaries_provider = 'ollama'; model_summaries = 'mock-model' }
             $r.StatusCode | Should-Be 303
             $envText = Get-Content "$script:data/.env" -Raw
             $envText | Should-MatchString '(?m)^DEFAULT_SCORING_PROVIDER=openai$'
@@ -259,7 +259,7 @@ Describe 'Web interface smoke test' -Skip:$skipUi -Because 'the web interface re
         }
 
         It 'does not save an unknown provider' {
-            (Send-Form '/settings/models' @{ scoring_provider = 'evil'; model_scoring = 'x'; resumes_provider = 'ollama'; model_resumes = 'y' }).StatusCode | Should-Be 400
+            (Send-Form '/settings/models' @{ scoring_provider = 'evil'; model_scoring = 'x'; summaries_provider = 'ollama'; model_summaries = 'y' }).StatusCode | Should-Be 400
         }
     }
 

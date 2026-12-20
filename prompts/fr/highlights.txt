@@ -6,7 +6,7 @@ ARTICLES :
 {{ARTICLES}}
 Réponds UNIQUEMENT avec du JSON valide, sans texte avant ni après :
 {
-  "faits": [
+  "highlights": [
     "Fait marquant 1",
     "Fait marquant 2"
   ]

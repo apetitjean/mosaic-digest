@@ -206,9 +206,9 @@
         </div>
 
         <div class="col-md-4">
-          <label class="form-label">{{ _("Highlights:") }} <strong id="aRetenirVal">{{ profile.a_retenir_max }}</strong></label>
-          <input type="range" name="a_retenir_max" class="form-range" min="{{ a_retenir_min }}" max="{{ a_retenir_max_allowed }}"
-                 value="{{ profile.a_retenir_max }}" oninput="document.getElementById('aRetenirVal').textContent=this.value">
+          <label class="form-label">{{ _("Highlights:") }} <strong id="aRetenirVal">{{ profile.highlights_max }}</strong></label>
+          <input type="range" name="highlights_max" class="form-range" min="{{ a_retenir_min }}" max="{{ a_retenir_max_allowed }}"
+                 value="{{ profile.highlights_max }}" oninput="document.getElementById('aRetenirVal').textContent=this.value">
           <div class="form-text">{{ _("Number of key takeaways shown at the top of the newsletter (the best-scored articles, with a score of 7 or more).") }}</div>
         </div>
 
@@ -322,7 +322,7 @@
   </div>
 
   <!-- ── Advanced settings (folded) ─────────────────────────────────── -->
-  {% set or_active = or_enabled and (or_scoring_model or or_resumes_model) %}
+  {% set or_active = or_enabled and (or_scoring_model or or_summaries_model) %}
   <div class="card p-4 mt-4">
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#userAdvanced" aria-expanded="false" aria-controls="userAdvanced">
@@ -373,17 +373,17 @@
             <span class="badge bg-success me-1" style="font-size:.65rem">{{ _("Pass 2") }}</span> {{ _("Summaries") }}
           </label>
           <select id="orResumesPicker" class="form-select form-select-sm mb-1 or-presets"
-                  onchange="pickOrModel('resumes', this.value)" {% if or_provider != 'openrouter' %}style="display:none"{% endif %}>
+                  onchange="pickOrModel('summaries', this.value)" {% if or_provider != 'openrouter' %}style="display:none"{% endif %}>
             <option value="">{{ _("— No override (global model) —") }}</option>
             <option value="google/gemini-2.5-flash">Google — Gemini 2.5 Flash</option>
             <option value="anthropic/claude-haiku-4.5">Anthropic — Claude Haiku 4.5</option>
             <option value="__custom__">{{ _("— Free input —") }}</option>
           </select>
-          <input type="text" id="orResumesInput" name="or_resumes_model"
+          <input type="text" id="orResumesInput" name="or_summaries_model"
                  class="form-control form-control-sm font-monospace"
                  placeholder="{{ _('e.g.') }} mistralai/mistral-7b-instruct"
-                 value="{{ or_resumes_model or '' }}"
-                 oninput="syncOrPicker('resumes')">
+                 value="{{ or_summaries_model or '' }}"
+                 oninput="syncOrPicker('summaries')">
           <div class="text-muted" style="font-size:.75rem">{{ _("Empty: same model as pass 1.") }}</div>
         </div>
 
@@ -686,7 +686,7 @@ function toggleTidesCity(v) {
 }
 
 // Init OR pickers on load
-['scoring', 'resumes'].forEach(function(p) { syncOrPicker(p); });
+['scoring', 'summaries'].forEach(function(p) { syncOrPicker(p); });
 
 function saveOrEnabled(checkbox) {
   const status = document.getElementById('orEnabledStatus');

@@ -103,9 +103,10 @@ def load_user(username: str) -> dict:
     if not profile_file.exists():
         raise HTTPException(status_code=404, detail=f"User '{username}' not found")
     p = storage.read_json(profile_file)
+    config.rename_profile_keys(p)   # old setting names, saved under the new ones at the next save (issue #19)
     p.setdefault("enabled", True)
     p.setdefault("max_per_cat", 6)
-    p["a_retenir_max"] = _clamp_a_retenir(p.get("a_retenir_max"))
+    p["highlights_max"] = _clamp_a_retenir(p.get("highlights_max"))
     p.setdefault("max_videos_per_cat", 3)
     p.setdefault("language", default_newsletter_language())
     p.setdefault("weather_enabled", False)

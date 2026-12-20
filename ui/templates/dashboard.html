@@ -95,7 +95,7 @@
           <td><span class="gen-status" data-user="{{ u._dirname }}"></span></td>
           <td><span class="badge bg-info text-dark badge-lang">{{ languages.get(u.language, u.language) }}</span></td>
           <td>{{ u.max_per_cat }}</td>
-          <td>{{ u.a_retenir_max }}</td>
+          <td>{{ u.highlights_max }}</td>
           <td class="text-muted small">
             {% if u.categories %}
               {%- for c in u.categories %}{% if c in u._unknown_cats %}<s>{{ c }}</s>{% else %}{{ c }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}

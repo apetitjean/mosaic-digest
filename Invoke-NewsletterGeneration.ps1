@@ -60,11 +60,14 @@ $cfg = @{}
 Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } | ForEach-Object {
     $k, $v = $_ -split '=', 2; $cfg[$k.Trim()] = $v.Trim()
 }
+# Old (French) setting names still read until Mosaic 2.0; the worker renames them in the files (issue #19)
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Config.ps1')
+$null = Rename-SettingKey -Setting $cfg
 
 # Model settings (Ollama, OpenAI-compatible server, OpenRouter): lib/Mosaic.Llm.ps1, shared with the Sunday digest
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Llm.ps1')
 Import-LlmSetting -Config $cfg
-$ResumeBatchSize = if ($cfg["RESUME_BATCH_SIZE"]) { [int]$cfg["RESUME_BATCH_SIZE"] } else { 15 }
+$ResumeBatchSize = if ($cfg["SUMMARY_BATCH_SIZE"]) { [int]$cfg["SUMMARY_BATCH_SIZE"] } else { 15 }
 
 # SCORE_OFFSET (+2 in fast mode): a model without reasoning scores about 2 points lower; the scores are shifted once,
 # right after scoring, so that every threshold of the pipeline (≥ 7) stays valid.
@@ -139,6 +142,7 @@ function Get-UserProfile([string]$UserPath) {
     $profileFile = "$UserPath/profile.json"
     if (-not (Test-Path $profileFile)) { throw "profile.json missing: $profileFile" }
     $p = Get-Content $profileFile -Raw | ConvertFrom-Json
+    $null = Rename-ProfileKey -Profile $p   # old setting names (issue #19)
     if ($null -eq $p.enabled)     { $p | Add-Member -NotePropertyName 'enabled'     -NotePropertyValue $true -Force }
     if ($null -eq $p.max_per_cat) { $p | Add-Member -NotePropertyName 'max_per_cat' -NotePropertyValue 6     -Force }
     if ($null -eq $p.categories)  { $p | Add-Member -NotePropertyName 'categories'  -NotePropertyValue $null -Force }
@@ -452,7 +456,7 @@ foreach ($userDir in $userDirs) {
 
         # ── Pass 3: algorithmic pick + key takeaways ───────────────────────────
         if (-not $MockAI.IsPresent) {
-            $maxRetenir = if ($profile.PSObject.Properties['a_retenir_max'] -and $profile.a_retenir_max) { [int]$profile.a_retenir_max } else { 3 }
+            $maxRetenir = if ($profile.PSObject.Properties['highlights_max'] -and $profile.highlights_max) { [int]$profile.highlights_max } else { 3 }
             $topArticlesRetenir = Select-TopStory -FilteredArticles $filteredArticles `
                                                         -Scores $(if ($scoringResult) { $scoringResult.Scores } else { @{} }) `
                                                         -Max $maxRetenir

@@ -17,7 +17,7 @@ function Get-ModelFooterText {
     param($Variant, $Profile, $GlobalThinkScoring, $GlobalThinkResumes)
     $passes = foreach ($p in @(
             @{ Provider = $Variant.ScoringProvider; Think = (Get-EffectiveThink $Profile 'think_scoring' $GlobalThinkScoring) },
-            @{ Provider = $Variant.ResumesProvider; Think = (Get-EffectiveThink $Profile 'think_resumes' $GlobalThinkResumes) })) {
+            @{ Provider = $Variant.ResumesProvider; Think = (Get-EffectiveThink $Profile 'think_summaries' $GlobalThinkResumes) })) {
         $provider = Tr "provider.$($p.Provider)"
         $think = Get-ThinkLabel -Provider $p.Provider -Think $p.Think
         if ($think) { Tr 'footer.provider_think' $provider $think } else { $provider }
@@ -162,7 +162,7 @@ function Invoke-LlmSummary {
         }
     }
 
-    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_resumes'] -and $Profile.model_resumes) { $Profile.model_resumes } else { $script:OllamaModelResumes }
+    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelResumes }
     $effectiveProvider = $OverrideProvider
     $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -IncludeSourceDate -Scores $Scores
     $keyMap       = $idx.KeyMap
@@ -196,7 +196,7 @@ function Invoke-LlmSummary {
         }
         $effectiveTemp = if ($attempt -eq 3 -or $missingKeysFromPrev.Count -gt 0) { 0.1 } else { 0.3 }
         Write-Log "LLM summaries call ($effectiveProvider/$effectiveModel, $articleCount articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
-        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think (Get-EffectiveThink $Profile 'think_resumes' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
+        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
         Write-Log "DEBUG summaries — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
         $raw = $rawOrig
         $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
@@ -212,8 +212,10 @@ function Invoke-LlmSummary {
             $result    = $raw | ConvertFrom-Json
             $resumesHt = @{}
             $providedShortKeys = @()
-            if ($result.resumes) {
-                $result.resumes.PSObject.Properties | ForEach-Object {
+            # "summaries"; "resumes" is the key of the prompts customised before issue #19
+            $answered = if ($result.summaries) { $result.summaries } else { $result.resumes }
+            if ($answered) {
+                $answered.PSObject.Properties | ForEach-Object {
                     $providedShortKeys += $_.Name
                     $matched = $keyMap.Contains($_.Name)
                     $originalKey = if ($matched) { $keyMap[$_.Name] } else { $_.Name }
@@ -228,7 +230,7 @@ function Invoke-LlmSummary {
 
             # Targeted retry: when the model answered for part of the articles only, ask again for the missing
             # articles alone (a short call) instead of sending the whole batch again. When no summary is usable
-            # (e.g. "resumes" wrapper forgotten), fall back to the full retry below.
+            # (e.g. "summaries" wrapper forgotten), fall back to the full retry below.
             if ($missingShortKeys.Count -gt 0 -and $missingShortKeys.Count -lt $expectedKeys.Count -and -not $NoTargetedRetry) {
                 $missingOriginal = @($missingShortKeys | ForEach-Object { $keyMap[$_] })
                 Write-Log "Missing summaries: $($missingShortKeys.Count)/$articleCount keys ($($missingShortKeys -join ',')) — targeted retry on these articles only" -Level "WARN" -UserName $Profile.name
@@ -318,13 +320,14 @@ function Invoke-LlmHighlight {
     for ($attempt = 1; $attempt -le 2; $attempt++) {
         try {
             Write-Log "Highlights ($effectiveProvider/$effectiveModel, $count articles, attempt $attempt/2)..." -UserName $Profile.name
-            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think (Get-EffectiveThink $Profile 'think_resumes' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
+            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkResumes) -NumCtx $script:OllamaNumCtxResumes).Trim()
             $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
             if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
             $raw = $raw -replace '(?m)//[^\n]*', ''
             $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
             $result = $raw | ConvertFrom-Json
-            $faits  = @($result.faits | Where-Object { $_ })
+            # "highlights"; "faits" is the key of the prompts customised before issue #19
+            $faits  = @($(if ($result.highlights) { $result.highlights } else { $result.faits }) | Where-Object { $_ })
             if ($faits.Count -gt 0) {
                 Write-Log "Highlights generated: $($faits.Count)" -UserName $Profile.name
                 return $faits

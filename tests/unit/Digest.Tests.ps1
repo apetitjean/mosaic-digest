@@ -253,7 +253,7 @@ Describe 'Editorial of the week' {
 
     It 'uses the reader own summaries model when set' {
         function Invoke-LLMCall { param($Provider, $Model, $Prompt, $Temperature, $Think, $NumCtx, $TimeoutSec) $script:call = $PSBoundParameters; 'Text.' }
-        $p = [pscustomobject]@{ name = 'Bob'; model_resumes = 'own-model' }
+        $p = [pscustomobject]@{ name = 'Bob'; model_summaries = 'own-model' }
         Invoke-DigestEditorial -Articles $script:week -Profile $p -Template $script:template -LanguageName 'English' | Out-Null
         $script:call.Model | Should-Be 'own-model'
     }

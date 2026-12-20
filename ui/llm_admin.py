@@ -13,16 +13,16 @@ from core import ollama_url, read_env_value
 def load_env_models() -> dict:
     return {
         "DEFAULT_SCORING_PROVIDER": settings_store.get("DEFAULT_SCORING_PROVIDER", "ollama"),
-        "DEFAULT_RESUMES_PROVIDER": settings_store.get("DEFAULT_RESUMES_PROVIDER", "ollama"),
+        "DEFAULT_SUMMARIES_PROVIDER": settings_store.get("DEFAULT_SUMMARIES_PROVIDER", "ollama"),
         "OLLAMA_MODEL_SCORING": settings_store.get("OLLAMA_MODEL_SCORING", "gemma4:e4b"),
-        "OLLAMA_MODEL_RESUMES": settings_store.get("OLLAMA_MODEL_RESUMES", "gemma4:e2b"),
+        "OLLAMA_MODEL_SUMMARIES": settings_store.get("OLLAMA_MODEL_SUMMARIES", "gemma4:e2b"),
     }
 
 
-def save_env_models(scoring_provider: str, scoring_model: str, resumes_provider: str, resumes_model: str):
+def save_env_models(scoring_provider: str, scoring_model: str, summaries_provider: str, summaries_model: str):
     settings_store.set_values({
         "DEFAULT_SCORING_PROVIDER": scoring_provider, "OLLAMA_MODEL_SCORING": scoring_model,
-        "DEFAULT_RESUMES_PROVIDER": resumes_provider, "OLLAMA_MODEL_RESUMES": resumes_model,
+        "DEFAULT_SUMMARIES_PROVIDER": summaries_provider, "OLLAMA_MODEL_SUMMARIES": summaries_model,
     })
 
 
@@ -92,7 +92,7 @@ def server_target(provider: str, url: str = "", key: str = "") -> tuple:
 
 
 # Models proposed by default (Ollama names); the wizard marks them and offers to install them
-MODEL_RECO = {"scoring": "gemma4:e4b", "resumes": "gemma4:e2b"}
+MODEL_RECO = {"scoring": "gemma4:e4b", "summaries": "gemma4:e2b"}
 
 
 INSTALL_SUGGESTIONS = ("gemma4:e4b", "gemma4:e2b")
@@ -313,10 +313,10 @@ def get_available_models() -> list:
         return []
 
 
-def fast_mode_updates(scoring: bool, resumes: bool) -> dict:
+def fast_mode_updates(scoring: bool, summaries: bool) -> dict:
     """Fast mode per pass = no reasoning; scoring then gets SCORE_OFFSET=2 (marks about 2 points lower)."""
     return {"OLLAMA_THINK_SCORING": "false" if scoring else None, "SCORE_OFFSET": "2" if scoring else None,
-            "OLLAMA_THINK_RESUMES": "false" if resumes else None}
+            "OLLAMA_THINK_SUMMARIES": "false" if summaries else None}
 
 
 def ollama_model_sets_ctx(model: str) -> Optional[bool]:

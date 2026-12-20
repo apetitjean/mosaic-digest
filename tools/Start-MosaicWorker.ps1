@@ -25,6 +25,11 @@ function Write-WorkerLog([string]$Message, [string]$Level = 'INFO') {
 
 . "$Root/tools/Invoke-MosaicScheduler.ps1" -NoRun
 
+# Old (French) setting names of .env and the profiles renamed once, with a backup of each file (issue #19)
+$env:MOSAIC_LOG_FILE = $LogFile   # the [MIGRATION] lines go to the shared log
+& pwsh -NoProfile -File "$Root/tools/Update-MosaicConfig.ps1" -Root $Root *> $null
+if ($LASTEXITCODE) { Write-WorkerLog 'Settings migration failed (see the [MIGRATION] lines): old names are still read' 'WARN' }
+
 if (-not (Test-Path "$Root/.env")) {
     Write-WorkerLog "No $Root/.env yet: open the web interface, the setup wizard creates it." 'WARN'
 }

@@ -14,7 +14,8 @@ function Write-StorageLog([string]$Message, [string]$Level = 'ERROR') {
 }
 
 function Write-TextAtomic {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    # -Private: the file is readable by its owner only (0600, for .env), whatever the mode of the old one
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][AllowEmptyString()][string]$Text, [switch]$Private)
     $dir  = Split-Path $Path -Parent
     if (-not $dir) { $dir = '.' }
     $tmp  = Join-Path $dir (".{0}.{1}.tmp" -f (Split-Path $Path -Leaf), [guid]::NewGuid().ToString('N'))
@@ -25,6 +26,7 @@ function Write-TextAtomic {
             $fs.Write($bytes, 0, $bytes.Length)
             $fs.Flush($true)
         } finally { $fs.Dispose() }
+        if ($Private -and -not $IsWindows) { [System.IO.File]::SetUnixFileMode($tmp, [System.IO.UnixFileMode]'UserRead, UserWrite') }
         [System.IO.File]::Move($tmp, $Path, $true)
     } catch {
         Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue

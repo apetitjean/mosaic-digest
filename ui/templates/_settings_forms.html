@@ -197,7 +197,7 @@
   <div class="row g-3 mb-3">
     {% for key, num, title, guide, value in [
       ("scoring", "1", _("Pass 1 — scoring"), _("Reads and scores every collected article (often 100 to 300 a day): the most demanding pass. On a CPU, a model of about 4 billion parameters is a good balance; a larger one scores a little better but is slower."), s.model_scoring),
-      ("resumes", "2", _("Pass 2 — summaries"), _("Summarises only the articles kept (about fifteen): a lighter model, about 2 billion parameters, is enough and keeps the generation short."), s.model_resumes)] %}
+      ("summaries", "2", _("Pass 2 — summaries"), _("Summarises only the articles kept (about fifteen): a lighter model, about 2 billion parameters, is enough and keeps the generation short."), s.model_summaries)] %}
     <div class="col-md-6">
       <div class="card p-3 h-100 border-primary-subtle">
         <div class="fw-semibold mb-1">{{ num }}️⃣ {{ title }}</div>

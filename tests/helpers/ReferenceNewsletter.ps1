@@ -34,9 +34,9 @@ function Get-ReferenceLlmAnswer {
         $summaries[$key] = "Summary $key of the reference newsletter: two plain sentences. Nothing else happens."
     }
     $body = [ordered]@{
-        scores  = $scores
-        resumes = $summaries
-        faits   = @('First highlight of the day.', 'Second highlight of the day.', 'Third highlight of the day.')
+        scores     = $scores
+        summaries  = $summaries
+        highlights = @('First highlight of the day.', 'Second highlight of the day.', 'Third highlight of the day.')
     } | ConvertTo-Json -Depth 5 -Compress
     [ordered]@{ response = $body; done = $true } | ConvertTo-Json -Depth 5 -Compress
 }
@@ -118,8 +118,8 @@ function Invoke-ReferenceNewsletter {
         Set-Content "$Root/users/reference/seen_articles.json" '[]' -NoNewline
         ConvertTo-ReferenceYoutubeFeed -Videos @($items.youtube) -Now $now | Set-Content "$Root/cache/youtube/UCreferenceAgentTalks.xml" -Encoding utf8NoBOM
         @(
-            "OLLAMA_URL=$($mock.Url)", 'OLLAMA_MODEL_SCORING=reference-model', 'OLLAMA_MODEL_RESUMES=reference-model',
-            'DEFAULT_SCORING_PROVIDER=ollama', 'DEFAULT_RESUMES_PROVIDER=ollama', 'TRACKING_URL=', 'TIDES_API_KEY='
+            "OLLAMA_URL=$($mock.Url)", 'OLLAMA_MODEL_SCORING=reference-model', 'OLLAMA_MODEL_SUMMARIES=reference-model',
+            'DEFAULT_SCORING_PROVIDER=ollama', 'DEFAULT_SUMMARIES_PROVIDER=ollama', 'TRACKING_URL=', 'TIDES_API_KEY='
         ) | Set-Content "$Root/.env" -Encoding utf8NoBOM
 
         $log = "$Root/newsletter.log"
