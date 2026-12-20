@@ -183,7 +183,7 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 - Forms posted from another site are refused (a browser re-sends the HTTP Basic credentials by itself). Behind a reverse proxy, pass the original `Host` header (or `X-Forwarded-Host`).
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
-- `.env` holds the secrets (SMTP password, API keys): the interface writes it readable by its owner only, and `.gitignore` keeps it out of git.
+- `.env` holds the secrets (SMTP password, API keys): each time the interface writes it, the file becomes readable by its owner only (`0600`), even if it was readable by others before, and `.gitignore` keeps it out of git.
 - The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off.
 
 ---
@@ -216,7 +216,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `SETUP_COMPLETED` | `true` once the setup wizard is finished. The wizard opens while it is not `true` and no subscriber exists (an instance set up by hand, with subscribers, is not interrupted) | `false` |
 | `UPDATE_CHECK` | Daily check of the latest Mosaic release on GitHub (Settings > General): a banner on the dashboard and a badge in the footer when a newer version exists, with its release notes and the update command. Only downloads public information: nothing about the install is sent, GitHub sees the IP address of the server as for any download. `false` = no outgoing request | `true` |
 | `FEEDBACK_INVITE` | `done` once the dashboard invitation to give feedback (three weeks after the first newsletter sent) was dismissed or feedback was given | empty |
-| `GIT_AUTOCOMMIT` | Commit the feeds, prompts and profiles changed from the interface in the git repository of the Mosaic folder | `false` |
+| `GIT_AUTOCOMMIT` | Commit the files changed from the interface in the git repository of the Mosaic folder. Only files that git versions are committed: the prompts by default. `feeds.json` and `users/` hold personal data and are ignored by the default `.gitignore`, so they stay local (remove them from `.gitignore` only in a private repository). A git failure never blocks the change: it is written to the log (`[GIT]`) and shown at the top of the interface until a commit works again | `false` |
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
 | `OLLAMA_NUM_THREAD` | CPU threads per Ollama call (`num_thread`); `0` lets Ollama choose (about the number of physical cores) — set it to the cores given to Ollama when its machine or container sees more threads | `0` |

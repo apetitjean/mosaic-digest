@@ -72,6 +72,7 @@ LOG_FILE = Path(os.environ.get("MOSAIC_LOG_FILE", "/var/log/newsletter.log"))
 templates = Jinja2Templates(directory="templates")
 # Newer Mosaic release, for the footer badge and the dashboard banner (issue #9); reads a cache, never waits
 templates.env.globals["update_info"] = update_check.status
+templates.env.globals["git_error"] = git_utils.last_error
 i18n.install(templates)
 security = HTTPBasic(auto_error=False)
 
