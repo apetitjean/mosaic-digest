@@ -1,4 +1,6 @@
+import re
 from datetime import datetime, timedelta
+from typing import Optional, Tuple
 
 import config
 
@@ -6,10 +8,33 @@ GENERATION_BUFFER_MINUTES = 25
 CRON_FILE = config.DATA_DIR / "newsletter.cron"
 
 
-def calc_start_time(delivery_time: str) -> tuple[int, int]:
-    """Returns the start (hour, minute) = delivery_time − GENERATION_BUFFER_MINUTES.
+_TIME_RE = re.compile(r"(\d{1,2}):(\d{2})")
+
+
+def parse_delivery_time(value: str) -> Optional[str]:
+    """A delivery time typed in a form or read from a profile (issue #14): "HH:MM" from 00:00 to 23:59
+    ("7:05" becomes "07:05"), "" for no scheduled delivery, None when invalid. Same rule as Get-StartTime
+    in tools/Invoke-MosaicScheduler.ps1."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    m = _TIME_RE.fullmatch(v)
+    if not m:
+        return None
+    h, mi = int(m.group(1)), int(m.group(2))
+    if h > 23 or mi > 59:
+        return None
+    return f"{h:02d}:{mi:02d}"
+
+
+def calc_start_time(delivery_time: str) -> Optional[Tuple[int, int]]:
+    """Returns the start (hour, minute) = delivery_time − GENERATION_BUFFER_MINUTES, None when the time is
+    empty or invalid (a profile written by hand or by an older version never breaks a page).
     Times are local times (MOSAIC_TIMEZONE; DST handled by tools/Invoke-MosaicScheduler.ps1)."""
-    h, m = map(int, delivery_time.split(":"))
+    valid = parse_delivery_time(delivery_time)
+    if not valid:
+        return None
+    h, m = map(int, valid.split(":"))
     dt = datetime(2000, 1, 1, h, m) - timedelta(minutes=GENERATION_BUFFER_MINUTES)
     return dt.hour, dt.minute
 
@@ -30,7 +55,11 @@ def update_newsletter_cron(users: list[dict]):
         name = user.get("name", dirname)
         if not delivery_time or not dirname:
             continue
-        h, m = calc_start_time(delivery_time)
+        start = calc_start_time(delivery_time)
+        if start is None:
+            lines.append(f"# {name} ({dirname}): invalid delivery time {delivery_time!r}, not scheduled")
+            continue
+        h, m = start
         lines.append(
             f"# {name} ({dirname}): generation {h:02d}:{m:02d}"
             f" → delivery {delivery_time}"
