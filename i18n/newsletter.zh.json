@@ -95,12 +95,16 @@
   "llm.language_name": "Chinese",
 
   "digest.week_label": "第 {0} 周（{1} 至 {2}）",
-  "digest.subject": "📰 Mosaic Digest — 本周精选（{0}）",
-  "digest.subtitle": "本周精选 · {0} · 致 {1}",
-  "digest.stat_week": "本周保留的文章",
-  "digest.stat_digest": "本期摘要收录",
+  "digest.subject": "📰 Mosaic Digest — 你的一周（{0}）",
+  "digest.subtitle": "你的一周 · {0} · 致 {1}",
+  "digest.stat_week": "本周文章",
+  "digest.stat_videos": "视频",
   "digest.stat_categories": "个类别",
-  "digest.intro": "{0}，你好！这是你的一周速览：评分最高的文章，也许是你还没来得及读的那些。",
-  "digest.highlights": "⭐ 本周不容错过",
-  "digest.footer": "Mosaic Digest · {0} · 从 {2} 篇中精选 {1} 篇"
+  "digest.intro": "{0}，你好！这是你完整的一周：编辑寄语、本周头条、精选视频，以及按类别列出的其他所有文章。",
+  "digest.editorial": "✍️ 一周速览",
+  "digest.top": "⭐ 本周头条",
+  "digest.videos": "▶️ 本周视频",
+  "digest.rest": "📚 本周其他文章",
+  "digest.more": "……另有 {0} 篇文章未列出，以免邮件被截断。",
+  "digest.footer": "Mosaic Digest · {0} · {1} 篇文章，{2} 个视频"
 }

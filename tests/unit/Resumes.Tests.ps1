@@ -13,7 +13,8 @@ BeforeAll {
     function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec); $script:LastBody = [System.Text.Encoding]::UTF8.GetString($Body); [pscustomobject]@{ response = 'ok' } }
 
     . (Join-Path $repo 'Mosaic-I18n.ps1')
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'ConvertTo-OptionalBool', 'Get-EffectiveThink', 'Get-EffectiveScoreOffset', 'Build-ArticleIndex', 'Invoke-LLMCall', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants', 'Resolve-ChosenCategories')
+    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-EffectiveScoreOffset', 'Build-ArticleIndex', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants', 'Resolve-ChosenCategories')
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
     $script:ResumeBatchSize = 15
     $script:OllamaModelResumes = 'test-model'

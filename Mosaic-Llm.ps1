@@ -1,0 +1,180 @@
+<#
+.SYNOPSIS
+    Mosaic LLM access, shared by the daily newsletter and the Sunday digest: model settings read from
+    .env, the call to Ollama / an OpenAI-compatible server / OpenRouter, and the model variants of a reader.
+.NOTES
+    Dot-source this file, then call Import-LlmSettings -Config $cfg. The settings live in the script
+    scope of the caller ($script:OllamaUrl, $script:OllamaModelResumes…), where the functions read them.
+#>
+
+# Reads the model settings of .env into the script scope of the caller
+function Import-LlmSettings {
+    param([hashtable]$Config)
+    $cfg = $Config
+    $script:OllamaUrlBase = if ($cfg["OLLAMA_URL"]) { $cfg["OLLAMA_URL"].TrimEnd("/") } else { "http://localhost:11434" }
+    $script:OllamaUrl     = "$($script:OllamaUrlBase)/api/generate"
+    $script:OllamaModelScoring = if ($cfg['OLLAMA_MODEL_SCORING']) { $cfg['OLLAMA_MODEL_SCORING'] } else { "gemma4:e4b" }
+    $script:OllamaModelResumes = if ($cfg["OLLAMA_MODEL_RESUMES"]) { $cfg["OLLAMA_MODEL_RESUMES"] } else { "gemma4:e2b" }
+    # Context window sent with each Ollama call (num_ctx). 0 = use the model's own setting (e.g. from a Modelfile).
+    # Ollama's default context is far too short for a full article list: the prompt would be truncated.
+    $script:OllamaNumCtxScoring = if ($null -ne $cfg['OLLAMA_NUM_CTX_SCORING'] -and $cfg['OLLAMA_NUM_CTX_SCORING'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SCORING'] } else { 48000 }
+    $script:OllamaNumCtxResumes = if ($null -ne $cfg['OLLAMA_NUM_CTX_RESUMES'] -and $cfg['OLLAMA_NUM_CTX_RESUMES'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_RESUMES'] } else { 20480 }
+    # CPU threads Ollama uses per call (num_thread); 0 = Ollama's choice (about the number of physical cores)
+    $script:OllamaNumThread = if ($cfg['OLLAMA_NUM_THREAD'] -match '^\d+$') { [int]$cfg['OLLAMA_NUM_THREAD'] } else { 0 }
+    # Model reasoning per pass: "false" disables it (much faster generation), "true" enables it;
+    # missing or any other value = the model's default behaviour (no `think` parameter sent to Ollama).
+    # A model without reasoning scores about 2 points lower: SCORE_OFFSET (+2, read by the newsletter) shifts the scores once.
+    $script:OllamaThinkResumes = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_RESUMES"]
+    $script:OllamaThinkScoring = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_SCORING"]
+    # OpenRouter — required when provider=openrouter in the global or per-user settings
+    $script:OpenRouterApiKey = if ($cfg["OPENROUTER_API_KEY"]) { $cfg["OPENROUTER_API_KEY"] } else { "" }
+    $script:OpenRouterUrl    = "https://openrouter.ai/api/v1"
+    # Any OpenAI-compatible server (provider "openai"): LM Studio, llama.cpp, vLLM, LocalAI, Ollama's /v1,
+    # or a cloud API (OpenAI, Mistral, Groq…). The key is optional for local servers.
+    $script:OpenAIBaseUrl    = if ($cfg["OPENAI_BASE_URL"]) { $cfg["OPENAI_BASE_URL"].TrimEnd("/") } else { "https://api.openai.com/v1" }
+    $script:OpenAIApiKey     = if ($cfg["OPENAI_API_KEY"]) { $cfg["OPENAI_API_KEY"] } else { "" }
+    $script:OpenAITimeoutSec = if ($cfg["OPENAI_TIMEOUT_SEC"]) { [int]$cfg["OPENAI_TIMEOUT_SEC"] } else { 1800 }
+    $script:DefaultScoringProvider = if ($cfg["DEFAULT_SCORING_PROVIDER"]) { $cfg["DEFAULT_SCORING_PROVIDER"] } else { "ollama" }
+    $script:DefaultResumesProvider = if ($cfg["DEFAULT_RESUMES_PROVIDER"]) { $cfg["DEFAULT_RESUMES_PROVIDER"] } else { "ollama" }
+}
+
+# "true" / "false" → $true / $false; anything else → $null (setting left to the model)
+function ConvertTo-OptionalBool([string]$Value) {
+    if ($Value -ieq 'true')  { return $true }
+    if ($Value -ieq 'false') { return $false }
+    return $null
+}
+
+# Per-user settings (profile.json) override the global settings (.env); when absent, the global behaviour applies.
+#   think_scoring / think_resumes: $true/$false (highlights follow think_resumes: same model)
+function Get-EffectiveThink {
+    param($Profile, [string]$Field, $GlobalValue)
+    if ($Profile -and $Profile.PSObject.Properties[$Field] -and $Profile.$Field -is [bool]) { return [bool]$Profile.$Field }
+    return $GlobalValue
+}
+
+# One LLM call, whatever the provider
+function Invoke-LLMCall {
+    param(
+        [string]$Provider    = 'ollama',
+        [string]$Model,
+        [string]$Prompt,
+        [double]$Temperature = 0.3,
+        [object]$Think = $null,  # $false/$true: reasoning off/on (Ollama); $null: model default
+        [int]$NumCtx = 0,        # Ollama context window; 0 = model setting
+        [int]$TimeoutSec = 0     # 0 = no limit for Ollama, the provider's own limit otherwise
+    )
+    if ($Provider -eq 'ollama') {
+        $payload = [ordered]@{
+            model   = $Model
+            prompt  = $Prompt
+            stream  = $false
+            options = [ordered]@{ temperature = $Temperature; num_predict = -1 }
+        }
+        if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
+        if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
+        if ($Think -is [bool]) { $payload['think'] = $Think }
+        $body = $payload | ConvertTo-Json -Depth 4
+        $resp = Invoke-RestMethod -Uri $script:OllamaUrl `
+            -Method POST `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
+            -ContentType 'application/json; charset=utf-8' `
+            -TimeoutSec $TimeoutSec
+        return $resp.response
+    }
+    elseif ($Provider -in 'openrouter', 'openai') {
+        $headers = @{}
+        if ($Provider -eq 'openrouter') {
+            if (-not $script:OpenRouterApiKey) { throw "OPENROUTER_API_KEY missing from .env" }
+            $baseUrl = $script:OpenRouterUrl
+            $timeout = 300
+            $headers['Authorization'] = "Bearer $script:OpenRouterApiKey"
+            $headers['X-Title']       = 'Mosaic'
+        } else {
+            $baseUrl = $script:OpenAIBaseUrl
+            $timeout = $script:OpenAITimeoutSec
+            if ($script:OpenAIApiKey) { $headers['Authorization'] = "Bearer $script:OpenAIApiKey" }
+        }
+        if ($TimeoutSec -gt 0) { $timeout = $TimeoutSec }
+        $body = @{
+            model       = $Model
+            messages    = @(@{ role = 'user'; content = $Prompt })
+            temperature = $Temperature
+        } | ConvertTo-Json -Depth 5
+        $resp = Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
+            -Method POST `
+            -Headers $headers `
+            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
+            -ContentType 'application/json; charset=utf-8' `
+            -TimeoutSec $timeout
+        return $resp.choices[0].message.content
+    }
+    else {
+        throw "Unknown LLM provider: '$Provider' (expected 'ollama', 'openai' or 'openrouter')"
+    }
+}
+
+# ─── Model variants of a profile: one newsletter per variant ──────────────────
+function Get-ModelVariants {
+    param($Profile)
+    # Priority: (1) per-user model override, (2) compare_variants (any list, set by hand), (3) global default
+    # Override: or_provider (openrouter|openai), or_*_model, or_enabled, or_mode
+    #   replace (default) = the override models INSTEAD of the global ones (1 newsletter)
+    #   compare           = global models AND override models (2 newsletters, for comparison)
+    $orProvider = if ($Profile.PSObject.Properties['or_provider'] -and $Profile.or_provider -in 'openrouter', 'openai') { $Profile.or_provider } else { 'openrouter' }
+    $orMode     = if ($Profile.PSObject.Properties['or_mode'] -and $Profile.or_mode -eq 'compare') { 'compare' } else { 'replace' }
+    $orScoringModel = if ($Profile.PSObject.Properties['or_scoring_model'] -and $Profile.or_scoring_model) { $Profile.or_scoring_model } else { '' }
+    $orResumesModel = if ($Profile.PSObject.Properties['or_resumes_model'] -and $Profile.or_resumes_model) { $Profile.or_resumes_model } elseif ($orScoringModel) { $orScoringModel } else { '' }
+    $orEnabled      = if ($Profile.PSObject.Properties['or_enabled'] -and $Profile.or_enabled) { [bool]$Profile.or_enabled } else { $false }
+
+    $localScoringModel  = if ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
+    $localResumesModel  = if ($Profile.PSObject.Properties['model_resumes'] -and $Profile.model_resumes) { $Profile.model_resumes } else { $script:OllamaModelResumes }
+
+    if ($orScoringModel -and $orEnabled -and $orMode -eq 'replace') {
+        # Override models instead of the global ones (one newsletter)
+        @([PSCustomObject]@{
+            Name            = 'default'
+            ScoringProvider = $orProvider
+            ScoringModel    = $orScoringModel
+            ResumesProvider = $orProvider
+            ResumesModel    = $orResumesModel
+        })
+    } elseif ($orScoringModel -and $orEnabled) {
+        # Comparison: global models AND override models (2 newsletters)
+        $orVariant = [PSCustomObject]@{
+            Name            = $orProvider
+            ScoringProvider = $orProvider
+            ScoringModel    = $orScoringModel
+            ResumesProvider = $orProvider
+            ResumesModel    = $orResumesModel
+        }
+        $localVariant = [PSCustomObject]@{
+            Name            = 'local'
+            ScoringProvider = $script:DefaultScoringProvider
+            ScoringModel    = $localScoringModel
+            ResumesProvider = $script:DefaultResumesProvider
+            ResumesModel    = $localResumesModel
+        }
+        @($orVariant, $localVariant)
+    } elseif ($Profile.PSObject.Properties['compare_variants'] -and $Profile.compare_variants) {
+        # compare_variants: one newsletter per listed provider/model pair (advanced, profile.json only)
+        @($Profile.compare_variants | ForEach-Object {
+            [PSCustomObject]@{
+                Name            = if ($_.PSObject.Properties['name']             -and $_.name)             { $_.name }             else { 'default' }
+                ScoringProvider = if ($_.PSObject.Properties['scoring_provider'] -and $_.scoring_provider) { $_.scoring_provider } else { 'ollama' }
+                ScoringModel    = if ($_.PSObject.Properties['scoring_model']    -and $_.scoring_model)    { $_.scoring_model }    else { $script:OllamaModelScoring }
+                ResumesProvider = if ($_.PSObject.Properties['resumes_provider'] -and $_.resumes_provider) { $_.resumes_provider } else { 'ollama' }
+                ResumesModel    = if ($_.PSObject.Properties['resumes_model']    -and $_.resumes_model)    { $_.resumes_model }    else { $script:OllamaModelResumes }
+            }
+        })
+    } else {
+        @([PSCustomObject]@{
+            Name            = 'default'
+            ScoringProvider = $script:DefaultScoringProvider
+            ScoringModel    = $localScoringModel
+            ResumesProvider = $script:DefaultResumesProvider
+            ResumesModel    = $localResumesModel
+        })
+    }
+}
+

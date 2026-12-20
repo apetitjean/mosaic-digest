@@ -1441,6 +1441,7 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "scoring_prompt": load_prompt("scoring", plang),
         "summaries_prompt": load_prompt("summaries", plang),
         "highlights_prompt": load_prompt("highlights", plang),
+        "digest_prompt": load_prompt("digest", plang),
         "scoring_provider": env_models["DEFAULT_SCORING_PROVIDER"],
         "model_scoring": env_models["OLLAMA_MODEL_SCORING"],
         "resumes_provider": env_models["DEFAULT_RESUMES_PROVIDER"],

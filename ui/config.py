@@ -7,7 +7,7 @@ FEEDS_FILE           = DATA_DIR / "feeds.json"
 USERS_DIR            = DATA_DIR / "users"
 # Prompt templates, one set per language: prompts/<lang>/<file>. English is the fallback.
 PROMPTS_DIR          = DATA_DIR / "prompts"
-PROMPT_FILES         = {"scoring": "scoring.txt", "summaries": "summaries.txt", "highlights": "highlights.txt"}
+PROMPT_FILES         = {"scoring": "scoring.txt", "summaries": "summaries.txt", "highlights": "highlights.txt", "digest": "digest.txt"}
 GIT_DIR              = DATA_DIR
 # Newsletter languages offered in the UI. Any language the LLM can write works: languages without
 # their own strings (i18n/) and prompts (prompts/) use the English ones and ask the LLM for that language.

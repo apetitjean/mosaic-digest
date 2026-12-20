@@ -21,7 +21,7 @@ Mosaic builds a personal newsletter for each reader, every day. It collects the 
 - **Filters**: articles above a threshold, a cap per category
 - **Summarises** the selected articles with a second LLM call, plus a "Highlights" block
 - **Sends** an HTML e-mail (direct SMTP or msmtp)
-- **Weekly digest** on Sundays for daily readers
+- **Weekly digest** on Sundays for daily readers: the whole week in one e-mail (an editorial of the week, the top stories with their summary, the videos of the week, then every other article as a title)
 - Optional **daily info block**: weather, sunrise/sunset, moon phase, tides (French coast)
 - Optional **open tracking** with a Cloudflare Worker pixel
 - **Admin web interface** (FastAPI) for feeds, profiles, prompts, models, logs
@@ -70,6 +70,7 @@ Mosaic builds a personal newsletter for each reader, every day. It collects the 
 | 1 — Scoring | Scores each article 1-10 | `gemma4:e4b` (Ollama) | `prompts/<lang>/scoring.txt` |
 | 2 — Summaries | Summarises the selected articles | `gemma4:e2b` (Ollama) | `prompts/<lang>/summaries.txt` + profile |
 | Highlights | One-line takeaways of the top articles | same as pass 2 | `prompts/<lang>/highlights.txt` |
+| Sunday editorial | 3 to 5 sentences on the themes of the week, from the titles of the week (no scoring: the digest reuses the week's scores and summaries) | same as pass 2 | `prompts/<lang>/digest.txt` |
 
 Models are set globally (`.env`, or the Settings page) and can be overridden per reader (see [Connecting an LLM](#connecting-an-llm)). The defaults are public Ollama models (`ollama pull gemma4:e4b && ollama pull gemma4:e2b`); Mosaic sends the context size with each call (`OLLAMA_NUM_CTX_SCORING`, `OLLAMA_NUM_CTX_RESUMES`), so no custom model is needed. `modelfiles/Modelfile.example` shows how to build one anyway (e.g. to pin `num_thread`).
 
@@ -240,6 +241,12 @@ One file for the generator and the web interface, written by the setup wizard an
 | `API_TIDES_KEY` | api-maree.fr key for the tides | — |
 | `TRACKING_URL` | Cloudflare Worker URL of the tracking pixel | — |
 | `CF_ACCOUNT_ID` / `CF_API_TOKEN` / `CF_KV_NAMESPACE_ID` | Read access to the Worker's KV, for the Delivery tracking page | — |
+| `DIGEST_TOP` | Sunday digest: top stories shown with their summary (at most 2 of the same category) | `6` |
+| `DIGEST_MAX_VIDEOS` | Sunday digest: videos of the week (at most 2 of the same category); `0` = none | `8` |
+| `DIGEST_MAX_ARTICLES` / `DIGEST_MAX_PER_CAT` | Sunday digest: optional caps on the articles of the week, in total and per category (the lowest scores go first); empty or `0` = every article sent during the week at or above the reader's threshold | — |
+| `DIGEST_EDITORIAL` | Sunday digest: `false` = no editorial of the week (one call to the summaries model per reader, prompt `prompts/<lang>/digest.txt`); a failed call never stops the digest | `true` |
+| `DIGEST_EDITORIAL_TIMEOUT_SEC` | Time limit of the editorial call | `300` |
+| `DIGEST_MAX_BYTES` | Sunday digest: above this size, the last titles are counted instead of listed (Gmail cuts messages above about 102 KB) | `95000` |
 
 Scheduler: `MOSAIC_DIR` (default `/opt/mosaic`) and `MOSAIC_TIMEZONE`, read in `.env` at each pass.
 

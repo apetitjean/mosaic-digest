@@ -574,5 +574,7 @@
   "An idea": "Une idée",
   "Add these details, which help to understand a report:": "Ajouter ces détails, qui aident à comprendre un retour :",
   "Never added: your readers, their addresses, your feeds or descriptions.": "Jamais ajoutés : vos lecteurs, leurs adresses, vos flux ni les descriptions.",
-  "Continue on GitHub": "Continuer sur GitHub"
+  "Continue on GitHub": "Continuer sur GitHub",
+  "Sunday digest": "Digest du dimanche",
+  "Sent to the summaries model on Sunday to write the editorial of the week from the titles of the week (DIGEST_EDITORIAL=false turns it off).": "Envoyé au modèle des résumés le dimanche pour écrire l'édito de la semaine à partir des titres de la semaine (DIGEST_EDITORIAL=false le désactive)."
 }

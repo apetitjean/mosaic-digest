@@ -6,7 +6,8 @@ BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
     . "$script:repo/Mosaic-I18n.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-EffectiveThink', 'Get-ThinkLabel', 'Get-ModelsFooterText')
+    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-ThinkLabel', 'Get-ModelsFooterText')
     function New-Variant([string]$ScoringProvider = 'ollama', [string]$ResumesProvider = 'ollama') {
         [pscustomobject]@{ ScoringProvider = $ScoringProvider; ScoringModel = 'model-s'; ResumesProvider = $ResumesProvider; ResumesModel = 'model-r' }
     }

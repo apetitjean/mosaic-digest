@@ -4,7 +4,7 @@
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Invoke-LLMCall', 'Get-ModelVariants')
+    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
 }
 
 Describe 'Invoke-LLMCall' {

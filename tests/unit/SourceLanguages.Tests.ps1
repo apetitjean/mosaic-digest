@@ -9,9 +9,8 @@ BeforeAll {
     . (Join-Path $repo 'Mosaic-I18n.ps1')
     $script:Logs = [System.Collections.Generic.List[string]]::new()
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems', 'ConvertTo-LanguageCode', 'Get-FeedLanguage',
-        'Get-SourceLanguageFilter', 'Select-ItemsByLanguage', 'Resolve-DetectedLanguages', 'Build-ArticleIndex', 'Invoke-OllamaScoring',
-        'ConvertTo-OptionalBool', 'Get-EffectiveThink', 'Get-EffectiveScoreOffset', 'Resolve-ChosenCategories', 'Save-ScoringReport')
+    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems', 'ConvertTo-LanguageCode', 'Get-FeedLanguage', 'Get-SourceLanguageFilter', 'Select-ItemsByLanguage', 'Resolve-DetectedLanguages', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Get-EffectiveScoreOffset', 'Resolve-ChosenCategories', 'Save-ScoringReport')
     $script:BaseDir = $repo
     $script:DescMaxLen = 500
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)

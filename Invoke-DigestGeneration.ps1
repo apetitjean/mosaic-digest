@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-    Mosaic Sunday digest — sends the best of the week to a daily subscriber.
+    Mosaic Sunday digest — the whole week of a daily subscriber in one e-mail (issue #7): an editorial
+    written by the summaries model, the top stories with their summary, the videos of the week, then every
+    other article sent during the week, by category.
     On failure (empty cache, error) it generates a normal newsletter instead.
 .NOTES
     Called by the scheduler on Sundays instead of the daily newsletter.
@@ -24,6 +26,7 @@ $ScriptVersion = "1.2.0"
 $BaseDir       = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 . (Join-Path $PSScriptRoot 'Mail-Transport.ps1')
 . (Join-Path $PSScriptRoot 'Mosaic-I18n.ps1')
+. (Join-Path $PSScriptRoot 'Mosaic-Llm.ps1')
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 $EnvFile = "$BaseDir/.env"
@@ -35,8 +38,16 @@ Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } 
 }
 
 $MailFrom      = if ($cfg["MAIL_FROM"])     { $cfg["MAIL_FROM"] }     else { "mosaic@localhost" }
-$DigestMaxArticles = if ($cfg["DIGEST_MAX_ARTICLES"]) { [int]$cfg["DIGEST_MAX_ARTICLES"] } else { 15 }
-$DigestMaxPerCat   = if ($cfg["DIGEST_MAX_PER_CAT"])  { [int]$cfg["DIGEST_MAX_PER_CAT"] }  else { 5 }
+# Digest content (issue #7): no cap by default; the optional caps drop the lowest scores
+$DigestMaxArticles = if ($cfg["DIGEST_MAX_ARTICLES"] -match '^\d+$') { [int]$cfg["DIGEST_MAX_ARTICLES"] } else { 0 }
+$DigestMaxPerCat   = if ($cfg["DIGEST_MAX_PER_CAT"]  -match '^\d+$') { [int]$cfg["DIGEST_MAX_PER_CAT"] }  else { 0 }
+$DigestTop         = if ($cfg["DIGEST_TOP"]          -match '^\d+$') { [int]$cfg["DIGEST_TOP"] }          else { 6 }
+$DigestMaxVideos   = if ($cfg["DIGEST_MAX_VIDEOS"]   -match '^\d+$') { [int]$cfg["DIGEST_MAX_VIDEOS"] }   else { 8 }
+$DigestMaxBytes    = if ($cfg["DIGEST_MAX_BYTES"]    -match '^\d+$') { [int]$cfg["DIGEST_MAX_BYTES"] }    else { 95000 }
+$DigestEditorial   = $cfg["DIGEST_EDITORIAL"] -ne 'false'
+$script:DigestEditorialTimeoutSec = if ($cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] -match '^\d+$') { [int]$cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] } else { 300 }
+$DefaultScoreThreshold = if ($cfg["DEFAULT_SCORE_THRESHOLD"] -match '^\d+$') { [int]$cfg["DEFAULT_SCORE_THRESHOLD"] } else { 7 }
+Import-LlmSettings -Config $cfg
 $MailFromName  = if ($cfg["MAIL_FROM_NAME"]) { $cfg["MAIL_FROM_NAME"] } else { "" }
 $TrackingUrl   = if ($cfg["TRACKING_URL"])  { $cfg["TRACKING_URL"].TrimEnd("/") } else { "" }
 
@@ -53,6 +64,275 @@ function Write-Log {
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     "$ts [$Level] [DIGEST] $prefix$Message" | Add-Content $LogFile
     Write-Host "$ts [$Level] [DIGEST] $prefix$Message"
+}
+
+# ─── Digest content (issue #7) ───────────────────────────────────────────────
+# Every item of the weekly cache was already selected and summarised during the week: the digest only
+# sorts them. Articles at or above the reader's threshold, sorted by score then date:
+#   Top    = the best ones, at most $TopPerCategory of the same category, shown with their summary
+#   Rest   = every other article, by category (categories ordered by their best score), titles only
+#   Videos = the best videos, at most $VideosPerCategory of the same category
+# $MaxArticles / $MaxPerCategory: optional caps (0 = none) that drop the lowest scores.
+function Select-DigestContent {
+    param(
+        [object[]]$Items,
+        [int]$Threshold = 7,
+        [int]$TopCount = 6,
+        [int]$TopPerCategory = 2,
+        [int]$MaxArticles = 0,
+        [int]$MaxPerCategory = 0,
+        [int]$MaxVideos = 8,
+        [int]$VideosPerCategory = 2
+    )
+    $order = @(@{ Expression = { [int]$_.score }; Descending = $true }, @{ Expression = { [string]$_.date }; Descending = $true })
+    $kept = @($Items | Where-Object { $_ -and [int]$_.score -ge $Threshold })
+    $articles = @($kept | Where-Object { [string]$_.kind -ne 'video' } | Sort-Object -Property $order -Stable)
+    $videos   = @($kept | Where-Object { [string]$_.kind -eq 'video' } | Sort-Object -Property $order -Stable)
+
+    if ($MaxPerCategory -gt 0) {
+        $perCat = @{}
+        $articles = @($articles | Where-Object {
+            $c = [string]$_.category; $perCat[$c] = 1 + [int]$perCat[$c]; $perCat[$c] -le $MaxPerCategory })
+    }
+    if ($MaxArticles -gt 0) { $articles = @($articles | Select-Object -First $MaxArticles) }
+
+    $top = [System.Collections.Generic.List[object]]::new()
+    $topCat = @{}
+    foreach ($a in $articles) {
+        if ($top.Count -ge $TopCount) { break }
+        $c = [string]$a.category
+        if ([int]$topCat[$c] -ge $TopPerCategory) { continue }
+        $topCat[$c] = 1 + [int]$topCat[$c]
+        $top.Add($a)
+    }
+    $rest = [ordered]@{}
+    foreach ($a in $articles) {
+        if ($top.Contains($a)) { continue }
+        $c = [string]$a.category
+        if (-not $rest.Contains($c)) { $rest[$c] = [System.Collections.Generic.List[object]]::new() }
+        $rest[$c].Add($a)
+    }
+    $vids = [System.Collections.Generic.List[object]]::new()
+    $vidCat = @{}
+    foreach ($v in $videos) {
+        if ($vids.Count -ge $MaxVideos) { break }
+        $c = [string]$v.category
+        if ([int]$vidCat[$c] -ge $VideosPerCategory) { continue }
+        $vidCat[$c] = 1 + [int]$vidCat[$c]
+        $vids.Add($v)
+    }
+    [pscustomobject]@{ Top = @($top); Rest = $rest; Videos = @($vids); ArticleCount = $articles.Count }
+}
+
+# Id of a YouTube video ('' when the address is not a YouTube video)
+function Get-YoutubeVideoId([string]$Url) {
+    $m = [regex]::Match([string]$Url, '(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})')
+    if ($m.Success) { $m.Groups[1].Value } else { '' }
+}
+
+# ─── Editorial of the week ───────────────────────────────────────────────────
+# Prompt: the titles of the week, grouped by category. The model writes; it scores and selects nothing.
+function Get-DigestEditorialPrompt {
+    param([string]$Template, [object[]]$Articles, [string]$UserName, [string]$LanguageName)
+    $byCat = [ordered]@{}
+    foreach ($a in $Articles) {
+        $c = [string]$a.category
+        if (-not $byCat.Contains($c)) { $byCat[$c] = [System.Collections.Generic.List[string]]::new() }
+        $byCat[$c].Add("- $(([string]$a.title) -replace '\s+', ' ')")
+    }
+    $list = ($byCat.Keys | ForEach-Object { "$_`n$($byCat[$_] -join "`n")" }) -join "`n`n"
+    $Template.Replace('{{USER_NAME}}', $UserName).Replace('{{LANGUAGE}}', $LanguageName).
+        Replace('{{COUNT}}', [string]@($Articles).Count).Replace('{{ARTICLES}}', $list)
+}
+
+# Plain text of the answer: no reasoning block, code fence, heading or markdown emphasis; at most 1200
+# characters, cut at the end of a sentence
+function ConvertTo-DigestEditorialText([string]$Raw) {
+    $t = [regex]::Replace([string]$Raw, '(?si)<think>.*?</think>', '')
+    $t = [regex]::Replace($t, '(?m)^\s*```.*$', '')
+    $t = [regex]::Replace($t, '(?m)^\s*#+\s.*$', '')
+    $t = $t -replace '\*\*|__', ''
+    $paras = @([regex]::Split($t.Trim(), '\n\s*\n') | ForEach-Object { ($_ -replace '\s+', ' ').Trim() } | Where-Object { $_ })
+    $t = $paras -join "`n`n"
+    if ($t.Length -gt 1200) {
+        $cut = $t.Substring(0, 1200)
+        $end = [math]::Max($cut.LastIndexOf('. '), [math]::Max($cut.LastIndexOf('! '), $cut.LastIndexOf('? ')))
+        $t = if ($end -gt 0) { $cut.Substring(0, $end + 1) } else { $cut.TrimEnd() }
+    }
+    $t
+}
+
+# One call with the model of the summaries pass (and its fast mode). Returns $null when the call fails
+# or answers nothing: the digest is then sent without editorial.
+function Invoke-DigestEditorial {
+    param([object[]]$Articles, $Profile, [string]$Template, [string]$LanguageName)
+    $variants = @(Get-ModelVariants -Profile $Profile)
+    $v = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
+    if (-not $v) { $v = $variants[0] }
+    $think  = Get-EffectiveThink $Profile 'think_resumes' $script:OllamaThinkResumes
+    $numCtx = if ($v.ResumesProvider -eq 'ollama') { [int]$script:OllamaNumCtxResumes } else { 0 }
+    $prompt = Get-DigestEditorialPrompt -Template $Template -Articles $Articles -UserName ([string]$Profile.name) -LanguageName $LanguageName
+    try {
+        $raw  = Invoke-LLMCall -Provider $v.ResumesProvider -Model $v.ResumesModel -Prompt $prompt -Temperature 0.5 `
+                               -Think $think -NumCtx $numCtx -TimeoutSec ([int]$script:DigestEditorialTimeoutSec)
+        $text = ConvertTo-DigestEditorialText ([string]$raw)
+        if (-not $text) {
+            Write-Log "Weekly editorial not written: empty answer from $($v.ResumesModel)" -Level 'WARN' -UserName $Profile.name
+            return $null
+        }
+        Write-Log "Weekly editorial written by $($v.ResumesModel) ($($text.Length) characters)" -UserName $Profile.name
+        return $text
+    } catch {
+        Write-Log "Weekly editorial not written ($($v.ResumesModel)): $_" -Level 'WARN' -UserName $Profile.name
+        return $null
+    }
+}
+
+# ─── HTML ─────────────────────────────────────────────────────────────────────
+# Every style is inline (mail clients often ignore header style sheets);
+# the <style> block only serves dark mode, with the same classes as the normal newsletter.
+# $RestLimit: number of "everything else" articles shown (-1 = all); the others are counted in one line.
+function Build-DigestHtml {
+    param($Content, [string]$Editorial, $Profile, [string]$WeekLabel, [int]$RestLimit = -1)
+
+    $userName = $Profile.name
+    $esc      = { param($t) [System.Web.HttpUtility]::HtmlEncode([string]$t) }
+    $escAttr  = { param($t) [System.Web.HttpUtility]::HtmlAttributeEncode([string]$t) }
+    $fmtDate  = {
+        param($d)
+        try { return ([datetime]::Parse([string]$d, [System.Globalization.CultureInfo]::InvariantCulture)).ToString((Tr 'date.short'), $script:Culture) }
+        catch { return [string]$d }
+    }
+    $metaOf = { param($cat) Get-CategoryMeta ([string]$cat) }
+    $catLabel = {
+        param($cat)
+        $meta = & $metaOf $cat
+        "<div class=`"nl-cat`" style=`"font-size:11px;font-weight:bold;color:$($meta.Color);margin-bottom:3px;`">$($meta.Emoji) $(& $esc $meta.Label)</div>"
+    }
+
+    $restAll   = @($Content.Rest.Values | ForEach-Object { $_ })
+    $restCount = $restAll.Count
+    $shown     = if ($RestLimit -ge 0) { [math]::Min($RestLimit, $restCount) } else { $restCount }
+    $allCats   = @(@($Content.Top) + $restAll + @($Content.Videos) | ForEach-Object { [string]$_.category } | Select-Object -Unique)
+
+    $sb = [System.Text.StringBuilder]::new()
+    [void]$sb.AppendLine("<!DOCTYPE html><html lang=`"$(Tr 'html_lang')`"><head>")
+    [void]$sb.AppendLine('<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">')
+    [void]$sb.AppendLine("<title>Mosaic Digest — $(& $esc $WeekLabel)</title>")
+    [void]$sb.AppendLine('<style>@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background:#1a1a2e!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-stats{background:#16213e!important}.nl-content{background:#1e1e2e!important}.nl-retenir{background:#162033!important;border-left-color:#4a9eff!important}.nl-retenir-title{color:#7ab3f5!important}.nl-retenir-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}.nl-cat{filter:brightness(1.9)!important}}</style></head>')
+    [void]$sb.AppendLine('<body style="margin:0;padding:20px;background:#f0f2f5;font-family:Arial,sans-serif;">')
+    [void]$sb.AppendLine('<div style="max-width:700px;margin:0 auto;">')
+
+    # Header
+    [void]$sb.AppendLine('  <div class="nl-header" style="background:#1a1a2e;border-radius:8px 8px 0 0;padding:25px 30px;">')
+    [void]$sb.AppendLine('    <h1 style="color:#ffffff;margin:0;font-size:22px;">📰 Mosaic Digest</h1>')
+    [void]$sb.AppendLine("    <p style=`"color:#8892b0;margin:6px 0 0;font-size:12px;`">$(& $esc (Tr 'digest.subtitle' $WeekLabel $userName))</p>")
+    [void]$sb.AppendLine('  </div>')
+
+    # Figures strip
+    $stat = {
+        param($n, $label)
+        "<td style=`"text-align:center;padding:12px 6px;width:33%;`"><div style=`"font-size:20px;font-weight:bold;color:#ffffff;`">$n</div><div style=`"font-size:11px;color:#8892b0;margin-top:2px;`">$label</div></td>"
+    }
+    [void]$sb.AppendLine('  <table class="nl-stats" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#16213e;"><tr>')
+    [void]$sb.AppendLine("    $(& $stat $Content.ArticleCount (& $esc (Tr 'digest.stat_week')))")
+    [void]$sb.AppendLine("    $(& $stat @($Content.Videos).Count (& $esc (Tr 'digest.stat_videos')))")
+    [void]$sb.AppendLine("    $(& $stat $allCats.Count (& $esc (Tr 'digest.stat_categories')))")
+    [void]$sb.AppendLine('  </tr></table>')
+
+    # Introduction, then the editorial
+    [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:18px 30px 14px;">')
+    [void]$sb.AppendLine("    <p class=`"nl-text`" style=`"margin:0;color:#444;font-size:13px;line-height:1.6;`">$(& $esc (Tr 'digest.intro' $userName))</p>")
+    if ($Editorial) {
+        [void]$sb.AppendLine("    <h2 class=`"nl-retenir-title`" style=`"margin:18px 0 6px;color:#1a73e8;font-size:15px;`">$(& $esc (Tr 'digest.editorial'))</h2>")
+        foreach ($para in ($Editorial -split "\n\s*\n")) {
+            [void]$sb.AppendLine("    <p class=`"nl-text`" style=`"margin:0 0 8px;color:#333;font-size:14px;line-height:1.7;`">$(& $esc $para.Trim())</p>")
+        }
+    }
+    [void]$sb.AppendLine('  </div>')
+
+    # Top stories, with their summary
+    if (@($Content.Top).Count -gt 0) {
+        [void]$sb.AppendLine('  <div class="nl-retenir" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
+        [void]$sb.AppendLine("    <p class=`"nl-retenir-title`" style=`"margin:0 0 6px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(& $esc (Tr 'digest.top'))</p>")
+        $i = 0
+        foreach ($a in @($Content.Top)) {
+            $sep = if ($i -gt 0) { 'border-top:1px solid rgba(26,115,232,0.18);' } else { '' }
+            [void]$sb.AppendLine("    <div style=`"padding:10px 0 4px;$sep`">")
+            [void]$sb.AppendLine("      $(& $catLabel $a.category)")
+            [void]$sb.AppendLine("      <a class=`"nl-link`" href=`"$(& $escAttr $a.url)`" style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$(& $esc $a.title)</a>")
+            [void]$sb.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$(& $esc $a.feed) · $(& $fmtDate $a.date)</span>")
+            if ($a.resume) {
+                [void]$sb.AppendLine("      <p class=`"nl-retenir-list`" style=`"margin:5px 0 0;color:#333;font-size:13px;line-height:1.6;`">$(& $esc $a.resume)</p>")
+            }
+            [void]$sb.AppendLine('    </div>')
+            $i++
+        }
+        [void]$sb.AppendLine('  </div>')
+    }
+
+    # Videos of the week, with their thumbnail
+    if (@($Content.Videos).Count -gt 0) {
+        [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:14px 30px 6px;">')
+        [void]$sb.AppendLine("    <h2 style=`"color:#c4302b;border-bottom:2px solid #c4302b;padding-bottom:6px;font-size:16px;margin:6px 0 8px;`">$(& $esc (Tr 'digest.videos'))</h2>")
+        foreach ($v in @($Content.Videos)) {
+            $id = Get-YoutubeVideoId $v.url
+            [void]$sb.AppendLine('    <table class="nl-article" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid #f5f5f5;"><tr>')
+            if ($id) {
+                [void]$sb.AppendLine("      <td width=`"132`" style=`"padding:8px 12px 8px 0;vertical-align:top;`"><a href=`"$(& $escAttr $v.url)`"><img src=`"https://i.ytimg.com/vi/$id/mqdefault.jpg`" width=`"120`" height=`"68`" alt=`"`" style=`"display:block;border-radius:4px;border:0;`"></a></td>")
+            }
+            [void]$sb.AppendLine("      <td style=`"padding:8px 0;vertical-align:top;`">$(& $catLabel $v.category)<a class=`"nl-link`" href=`"$(& $escAttr $v.url)`" style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$(& $esc $v.title)</a><br><span class=`"nl-meta`" style=`"color:#888;font-size:12px;`">$(& $esc $v.feed) · $(& $fmtDate $v.date)</span></td>")
+            [void]$sb.AppendLine('    </tr></table>')
+        }
+        [void]$sb.AppendLine('  </div>')
+    }
+
+    # Everything else: one line per article, by category
+    if ($restCount -gt 0) {
+        [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:10px 30px 20px;">')
+        [void]$sb.AppendLine("    <h2 style=`"color:#1a1a2e;font-size:16px;margin:14px 0 4px;`">$(& $esc (Tr 'digest.rest'))</h2>")
+        $n = 0
+        foreach ($cat in $Content.Rest.Keys) {
+            if ($n -ge $shown) { break }
+            $meta = & $metaOf $cat
+            [void]$sb.AppendLine("    <h3 class=`"nl-cat`" style=`"color:$($meta.Color);border-bottom:1px solid $($meta.Color);padding-bottom:4px;font-size:14px;margin:18px 0 4px;`">$($meta.Emoji) $(& $esc $meta.Label)</h3>")
+            foreach ($a in @($Content.Rest[$cat])) {
+                if ($n -ge $shown) { break }
+                [void]$sb.AppendLine("    <div class=`"nl-article`" style=`"padding:5px 0;border-bottom:1px solid #f5f5f5;font-size:13px;line-height:1.5;`"><a class=`"nl-link`" href=`"$(& $escAttr $a.url)`" style=`"color:#1a73e8;text-decoration:none;`">$(& $esc $a.title)</a> <span class=`"nl-meta`" style=`"color:#888;font-size:12px;`">· $(& $esc $a.feed) · $(& $fmtDate $a.date)</span></div>")
+                $n++
+            }
+        }
+        if ($shown -lt $restCount) {
+            [void]$sb.AppendLine("    <p class=`"nl-meta`" style=`"color:#888;font-size:12px;margin:14px 0 0;`">$(& $esc (Tr 'digest.more' ($restCount - $shown)))</p>")
+        }
+        [void]$sb.AppendLine('  </div>')
+    }
+
+    # Footer
+    [void]$sb.AppendLine('  <div class="nl-footer" style="background:#f8f9fa;border-radius:0 0 8px 8px;padding:12px 20px;border-top:1px solid #e0e0e0;">')
+    [void]$sb.AppendLine("    <p class=`"nl-footer-text`" style=`"color:#888;font-size:11px;margin:0;text-align:center;`">$(& $esc (Tr 'digest.footer' $WeekLabel $Content.ArticleCount @($Content.Videos).Count))</p>")
+    [void]$sb.AppendLine("    <p style=`"color:#ddd;font-size:9px;margin:3px 0 0;text-align:center;`">Digest v$ScriptVersion</p>")
+    [void]$sb.AppendLine('  </div>')
+    [void]$sb.AppendLine('</div></body></html>')
+
+    return $sb.ToString()
+}
+
+# Size guard: Gmail clips messages above about 102 KB ("[Message clipped]"). Above $MaxBytes, the last
+# articles of "everything else" are left out (the most shown that fits) and counted in one line.
+function Get-DigestHtml {
+    param($Content, [string]$Editorial, $Profile, [string]$WeekLabel, [int]$MaxBytes = 95000)
+    $html = Build-DigestHtml -Content $Content -Editorial $Editorial -Profile $Profile -WeekLabel $WeekLabel
+    if ($MaxBytes -le 0 -or [System.Text.Encoding]::UTF8.GetByteCount($html) -le $MaxBytes) { return $html }
+    $lo = 0; $hi = @($Content.Rest.Values | ForEach-Object { $_ }).Count - 1
+    $best = Build-DigestHtml -Content $Content -Editorial $Editorial -Profile $Profile -WeekLabel $WeekLabel -RestLimit 0
+    while ($lo -le $hi) {
+        $mid = [int][math]::Floor(($lo + $hi) / 2)
+        $try = Build-DigestHtml -Content $Content -Editorial $Editorial -Profile $Profile -WeekLabel $WeekLabel -RestLimit $mid
+        if ([System.Text.Encoding]::UTF8.GetByteCount($try) -le $MaxBytes) { $best = $try; $lo = $mid + 1 } else { $hi = $mid - 1 }
+    }
+    Write-Log "Digest above $MaxBytes bytes: the last articles of the rest are counted instead of listed" -Level 'WARN' -UserName $Profile.name
+    return $best
 }
 
 # ─── Resolve the user ───────────────────────────────────────────────────
@@ -119,151 +399,21 @@ if ($allArticles.Count -eq 0) {
 
 Write-Log "$($allArticles.Count) article(s) in the digest cache (week $weekNum)" -UserName $profile.name
 
-# ─── Top articles ─────────────────────────────────────────────────────────────
-# Sort by score desc, then keep at most $DigestMaxPerCat per category and $DigestMaxArticles in total
-$byCategory = @{}
-foreach ($a in ($allArticles | Sort-Object -Property score -Descending)) {
-    $cat = $a.category
-    if (-not $byCategory.ContainsKey($cat)) { $byCategory[$cat] = [System.Collections.Generic.List[object]]::new() }
-    if ($byCategory[$cat].Count -lt $DigestMaxPerCat) {
-        $byCategory[$cat].Add($a)
-    }
+# ─── Digest content ──────────────────────────────────────────────────────────
+$threshold = if ($null -ne $profile.score_threshold) { [int]$profile.score_threshold } else { $DefaultScoreThreshold }
+$content = Select-DigestContent -Items $allArticles -Threshold $threshold -TopCount $DigestTop `
+                                -MaxArticles $DigestMaxArticles -MaxPerCategory $DigestMaxPerCat -MaxVideos $DigestMaxVideos
+if ($content.ArticleCount -eq 0 -and @($content.Videos).Count -eq 0) {
+    Invoke-NewsletterFallback -Reason "no item at or above the threshold ($threshold) in the digest cache"
+    exit 0
 }
-
-$selected = [System.Collections.Generic.List[object]]::new()
-# Round-robin over the categories for variety
-# Deterministic order: categories sorted by their best score, then by name (hashtable order changes on every run)
-$catKeys = @($byCategory.Keys | Sort-Object -Property @{ Expression = { [int]$byCategory[$_][0].score }; Descending = $true }, @{ Expression = { [string]$_ } })
-$idx = 0
-while ($selected.Count -lt $DigestMaxArticles) {
-    $added = $false
-    foreach ($cat in $catKeys) {
-        if ($selected.Count -ge $DigestMaxArticles) { break }
-        $pool = $byCategory[$cat]
-        if ($idx -lt $pool.Count) {
-            $selected.Add($pool[$idx])
-            $added = $true
-        }
-    }
-    if (-not $added) { break }
-    $idx++
-}
-
-Write-Log "$($selected.Count) article(s) selected for the digest" -UserName $profile.name
+Write-Log "$($content.ArticleCount) article(s) (top $(@($content.Top).Count)) and $(@($content.Videos).Count) video(s) in the digest (threshold ≥ $threshold)" -UserName $profile.name
 
 # ─── Week label ───────────────────────────────────────────────────────────────
 $monday      = [System.Globalization.ISOWeek]::ToDateTime([int]$cache.year, [int]$cache.week, [DayOfWeek]::Monday)
 $saturday    = $monday.AddDays(5)
 $dayMonth    = Tr 'date.day_month'
 $weekLabel   = Tr 'digest.week_label' $cache.week $monday.ToString($dayMonth, $Culture) $saturday.ToString($dayMonth, $Culture)
-
-# ─── HTML ─────────────────────────────────────────────────────────────────────
-# Every style is inline (mail clients often ignore header style sheets);
-# the <style> block only serves dark mode, with the same classes as the normal newsletter.
-function Build-DigestHtml {
-    param($Articles, $Profile, $WeekLabel, [int]$TotalCount)
-
-    $userName = $Profile.name
-    $esc      = { param($t) [System.Web.HttpUtility]::HtmlEncode([string]$t) }
-    $escAttr  = { param($t) [System.Web.HttpUtility]::HtmlAttributeEncode([string]$t) }
-    $fmtDate  = {
-        param($d)
-        try { return ([datetime]::Parse([string]$d, [System.Globalization.CultureInfo]::InvariantCulture)).ToString((Tr 'date.short'), $script:Culture) }
-        catch { return [string]$d }
-    }
-    $metaOf = { param($cat) Get-CategoryMeta ([string]$cat) }
-
-    # The 3 best-rated articles are highlighted; the others stay grouped by category
-    $ranked     = @($Articles | Sort-Object -Property @{ Expression = { [int]$_.score }; Descending = $true } -Stable)
-    $highlights = @($ranked | Select-Object -First 3)
-    $hlKeys     = @{}
-    foreach ($h in $highlights) { $hlKeys[[string]$h.url] = $true }
-    $rest       = @($Articles | Where-Object { -not $hlKeys.ContainsKey([string]$_.url) })
-
-    $catOrder = [System.Collections.Specialized.OrderedDictionary]::new()
-    foreach ($a in $rest) {
-        if (-not $catOrder.Contains($a.category)) { $catOrder[$a.category] = [System.Collections.Generic.List[object]]::new() }
-        $catOrder[$a.category].Add($a)
-    }
-    $catCount = @($Articles | ForEach-Object { $_.category } | Select-Object -Unique).Count
-
-    $sb = [System.Text.StringBuilder]::new()
-    [void]$sb.AppendLine("<!DOCTYPE html><html lang=`"$(Tr 'html_lang')`"><head>")
-    [void]$sb.AppendLine('<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">')
-    [void]$sb.AppendLine("<title>Mosaic Digest — $(& $esc $WeekLabel)</title>")
-    [void]$sb.AppendLine('<style>@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background:#1a1a2e!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-stats{background:#16213e!important}.nl-content{background:#1e1e2e!important}.nl-retenir{background:#162033!important;border-left-color:#4a9eff!important}.nl-retenir-title{color:#7ab3f5!important}.nl-retenir-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}.nl-cat{filter:brightness(1.9)!important}}</style></head>')
-    [void]$sb.AppendLine('<body style="margin:0;padding:20px;background:#f0f2f5;font-family:Arial,sans-serif;">')
-    [void]$sb.AppendLine('<div style="max-width:700px;margin:0 auto;">')
-
-    # Header
-    [void]$sb.AppendLine('  <div class="nl-header" style="background:#1a1a2e;border-radius:8px 8px 0 0;padding:25px 30px;">')
-    [void]$sb.AppendLine('    <h1 style="color:#ffffff;margin:0;font-size:22px;">📰 Mosaic Digest</h1>')
-    [void]$sb.AppendLine("    <p style=`"color:#8892b0;margin:6px 0 0;font-size:12px;`">$(& $esc (Tr 'digest.subtitle' $WeekLabel $userName))</p>")
-    [void]$sb.AppendLine('  </div>')
-
-    # Figures strip
-    $stat = {
-        param($n, $label)
-        "<td style=`"text-align:center;padding:12px 6px;width:33%;`"><div style=`"font-size:20px;font-weight:bold;color:#ffffff;`">$n</div><div style=`"font-size:11px;color:#8892b0;margin-top:2px;`">$label</div></td>"
-    }
-    [void]$sb.AppendLine('  <table class="nl-stats" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#16213e;"><tr>')
-    [void]$sb.AppendLine("    $(& $stat $TotalCount (Tr 'digest.stat_week'))")
-    [void]$sb.AppendLine("    $(& $stat $Articles.Count (Tr 'digest.stat_digest'))")
-    [void]$sb.AppendLine("    $(& $stat $catCount (Tr 'digest.stat_categories'))")
-    [void]$sb.AppendLine('  </tr></table>')
-
-    # Introduction
-    [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:18px 30px 14px;">')
-    [void]$sb.AppendLine("    <p class=`"nl-text`" style=`"margin:0;color:#444;font-size:13px;line-height:1.6;`">$(& $esc (Tr 'digest.intro' $userName))</p>")
-    [void]$sb.AppendLine('  </div>')
-
-    # Don't miss
-    $medals = @('🥇', '🥈', '🥉')
-    [void]$sb.AppendLine('  <div class="nl-retenir" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
-    [void]$sb.AppendLine("    <p class=`"nl-retenir-title`" style=`"margin:0 0 6px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(& $esc (Tr 'digest.highlights'))</p>")
-    for ($i = 0; $i -lt $highlights.Count; $i++) {
-        $a    = $highlights[$i]
-        $meta = & $metaOf $a.category
-        $sep  = if ($i -gt 0) { 'border-top:1px solid rgba(26,115,232,0.18);' } else { '' }
-        [void]$sb.AppendLine("    <div style=`"padding:10px 0 4px;$sep`">")
-        [void]$sb.AppendLine("      <div class=`"nl-cat`" style=`"font-size:11px;font-weight:bold;color:$($meta.Color);margin-bottom:3px;`">$($meta.Emoji) $(& $esc $a.category)</div>")
-        [void]$sb.AppendLine("      <span style=`"font-size:14px;`">$($medals[$i])</span> <a class=`"nl-link`" href=`"$(& $escAttr $a.url)`" style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$(& $esc $a.title)</a>")
-        [void]$sb.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$(& $esc $a.feed) · $(& $fmtDate $a.date)</span>")
-        if ($a.resume) {
-            [void]$sb.AppendLine("      <p class=`"nl-retenir-list`" style=`"margin:5px 0 0;color:#333;font-size:13px;line-height:1.6;`">$(& $esc $a.resume)</p>")
-        }
-        [void]$sb.AppendLine('    </div>')
-    }
-    [void]$sb.AppendLine('  </div>')
-
-    # Sections by category
-    if ($catOrder.Count -gt 0) {
-        [void]$sb.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:10px 30px 20px;">')
-        foreach ($cat in $catOrder.Keys) {
-            $meta = & $metaOf $cat
-            [void]$sb.AppendLine("    <h2 class=`"nl-cat`" style=`"color:$($meta.Color);border-bottom:2px solid $($meta.Color);padding-bottom:6px;font-size:16px;margin-top:25px;`">$($meta.Emoji) $(& $esc $meta.Label)</h2>")
-            foreach ($a in @($catOrder[$cat])) {
-                [void]$sb.AppendLine('    <div class="nl-article" style="padding:12px 0;border-bottom:1px solid #f5f5f5;">')
-                [void]$sb.AppendLine("      <a class=`"nl-link`" href=`"$(& $escAttr $a.url)`" style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$(& $esc $a.title)</a>")
-                [void]$sb.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$(& $esc $a.feed) · $(& $fmtDate $a.date)</span>")
-                if ($a.resume) {
-                    [void]$sb.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$(& $esc $a.resume)</p>")
-                }
-                [void]$sb.AppendLine('    </div>')
-            }
-        }
-        [void]$sb.AppendLine('  </div>')
-    }
-
-    # Footer
-    [void]$sb.AppendLine('  <div class="nl-footer" style="background:#f8f9fa;border-radius:0 0 8px 8px;padding:12px 20px;border-top:1px solid #e0e0e0;">')
-    [void]$sb.AppendLine("    <p class=`"nl-footer-text`" style=`"color:#888;font-size:11px;margin:0;text-align:center;`">$(& $esc (Tr 'digest.footer' $WeekLabel $Articles.Count $TotalCount))</p>")
-    [void]$sb.AppendLine("    <p style=`"color:#ddd;font-size:9px;margin:3px 0 0;text-align:center;`">Digest v$ScriptVersion</p>")
-    [void]$sb.AppendLine('  </div>')
-    [void]$sb.AppendLine('</div></body></html>')
-
-    return $sb.ToString()
-}
 
 # ─── E-mail sending ─────────────────────────────────────────────────────────────
 function Send-DigestEmail {
@@ -309,12 +459,23 @@ function Archive-DigestCache {
 try {
     Add-Type -AssemblyName System.Web -ErrorAction SilentlyContinue
 
-    $html    = Build-DigestHtml -Articles $selected -Profile $profile -WeekLabel $weekLabel -TotalCount $allArticles.Count
+    $editorial = $null
+    if ($DigestEditorial -and $content.ArticleCount -gt 0) {
+        $promptFile = Get-PromptPath -BaseDir $BaseDir -Lang $language -Name 'digest.txt'
+        if (Test-Path $promptFile) {
+            $articlesOfWeek = @($content.Top) + @($content.Rest.Values | ForEach-Object { $_ })
+            $editorial = Invoke-DigestEditorial -Articles $articlesOfWeek -Profile $profile -Template (Get-Content $promptFile -Raw) `
+                                                -LanguageName (Get-LanguageName $language)
+        } else {
+            Write-Log "Weekly editorial not written: no prompt $promptFile" -Level "WARN" -UserName $profile.name
+        }
+    }
+    $html    = Get-DigestHtml -Content $content -Editorial $editorial -Profile $profile -WeekLabel $weekLabel -MaxBytes $DigestMaxBytes
     $subject = Tr 'digest.subject' $weekLabel
 
     if ($PreviewFile) {
         [System.IO.File]::WriteAllText($PreviewFile, $html, [System.Text.Encoding]::UTF8)
-        Write-Log "Preview written: $PreviewFile ($($selected.Count) articles) — nothing sent, cache not archived" -UserName $profile.name
+        Write-Log "Preview written: $PreviewFile ($($content.ArticleCount) articles, $(@($content.Videos).Count) videos) — nothing sent, cache not archived" -UserName $profile.name
         exit 0
     }
 
@@ -333,7 +494,7 @@ try {
 
         Archive-DigestCache -CacheFile $cacheFile
 
-        Write-Log "Digest sent — $($selected.Count) articles, subject: $subject" -UserName $profile.name
+        Write-Log "Digest sent — $($content.ArticleCount) articles, $(@($content.Videos).Count) videos, subject: $subject" -UserName $profile.name
     }
 
 } catch {

@@ -61,39 +61,17 @@ Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } 
     $k, $v = $_ -split '=', 2; $cfg[$k.Trim()] = $v.Trim()
 }
 
-$OllamaUrlBase = if ($cfg["OLLAMA_URL"]) { $cfg["OLLAMA_URL"].TrimEnd("/") } else { "http://localhost:11434" }
-$OllamaUrl   = "$OllamaUrlBase/api/generate"
-$OllamaModelScoring = if ($cfg['OLLAMA_MODEL_SCORING']) { $cfg['OLLAMA_MODEL_SCORING'] } else { "gemma4:e4b" }
-$OllamaModelResumes = if ($cfg["OLLAMA_MODEL_RESUMES"]) { $cfg["OLLAMA_MODEL_RESUMES"] } else { "gemma4:e2b" }
-# Context window sent with each Ollama call (num_ctx). 0 = use the model's own setting (e.g. from a Modelfile).
-# Ollama's default context is far too short for a full article list: the prompt would be truncated.
-$OllamaNumCtxScoring = if ($null -ne $cfg['OLLAMA_NUM_CTX_SCORING'] -and $cfg['OLLAMA_NUM_CTX_SCORING'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SCORING'] } else { 48000 }
-$OllamaNumCtxResumes = if ($null -ne $cfg['OLLAMA_NUM_CTX_RESUMES'] -and $cfg['OLLAMA_NUM_CTX_RESUMES'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_RESUMES'] } else { 20480 }
-# CPU threads Ollama uses per call (num_thread); 0 = Ollama's choice (about the number of physical cores)
-$OllamaNumThread = if ($cfg['OLLAMA_NUM_THREAD'] -match '^\d+$') { [int]$cfg['OLLAMA_NUM_THREAD'] } else { 0 }
+# Model settings (Ollama, OpenAI-compatible server, OpenRouter): Mosaic-Llm.ps1, shared with the Sunday digest
+. (Join-Path $PSScriptRoot 'Mosaic-Llm.ps1')
+Import-LlmSettings -Config $cfg
 $ResumeBatchSize = if ($cfg["RESUME_BATCH_SIZE"]) { [int]$cfg["RESUME_BATCH_SIZE"] } else { 15 }
 
-# Model reasoning for summaries: "false" disables it (much faster generation), "true" enables it;
-# missing or any other value = the model's default behaviour (no `think` parameter sent to Ollama).
-function ConvertTo-OptionalBool([string]$Value) {
-    if ($Value -ieq 'true')  { return $true }
-    if ($Value -ieq 'false') { return $false }
-    return $null
-}
-$OllamaThinkResumes = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_RESUMES"]
-# Same for scoring (OLLAMA_THINK_SCORING). A model without reasoning scores about 2 points lower: SCORE_OFFSET (+2) shifts
-# the scores once, right after scoring, so that every threshold of the pipeline (≥ 7) stays valid.
-$OllamaThinkScoring = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_SCORING"]
+# SCORE_OFFSET (+2 in fast mode): a model without reasoning scores about 2 points lower; the scores are shifted once,
+# right after scoring, so that every threshold of the pipeline (≥ 7) stays valid.
 $ScoreOffset = if ($cfg["SCORE_OFFSET"] -match '^-?\d+$') { [int]$cfg["SCORE_OFFSET"] } else { 0 }
 
-# Per-user settings (profile.json) override the global settings (.env); when absent, the global behaviour applies.
-#   think_scoring / think_resumes: $true/$false (highlights follow think_resumes: same model)
-#   score_offset: integer added to the scores (clamped to 1-10)
-function Get-EffectiveThink {
-    param($Profile, [string]$Field, $GlobalValue)
-    if ($Profile -and $Profile.PSObject.Properties[$Field] -and $Profile.$Field -is [bool]) { return [bool]$Profile.$Field }
-    return $GlobalValue
-}
+# Per-user settings (profile.json) override the global settings (.env): score_offset = integer added to the scores (clamped to 1-10)
+
 # Reasoning setting of a pass as shown in the footer (issue #3). Only Ollama receives "think":
 # nothing is shown for the other providers.
 function Get-ThinkLabel {
@@ -120,16 +98,6 @@ function Get-EffectiveScoreOffset {
     return [int]$script:ScoreOffset
 }
 
-# OpenRouter — required when provider=openrouter in the global or per-user settings
-$OpenRouterApiKey = if ($cfg["OPENROUTER_API_KEY"]) { $cfg["OPENROUTER_API_KEY"] } else { "" }
-$OpenRouterUrl    = "https://openrouter.ai/api/v1"
-# Any OpenAI-compatible server (provider "openai"): LM Studio, llama.cpp, vLLM, LocalAI, Ollama's /v1,
-# or a cloud API (OpenAI, Mistral, Groq…). The key is optional for local servers.
-$OpenAIBaseUrl = if ($cfg["OPENAI_BASE_URL"]) { $cfg["OPENAI_BASE_URL"].TrimEnd("/") } else { "https://api.openai.com/v1" }
-$OpenAIApiKey  = if ($cfg["OPENAI_API_KEY"]) { $cfg["OPENAI_API_KEY"] } else { "" }
-$OpenAITimeoutSec = if ($cfg["OPENAI_TIMEOUT_SEC"]) { [int]$cfg["OPENAI_TIMEOUT_SEC"] } else { 1800 }
-$DefaultScoringProvider = if ($cfg["DEFAULT_SCORING_PROVIDER"]) { $cfg["DEFAULT_SCORING_PROVIDER"] } else { "ollama" }
-$DefaultResumesProvider = if ($cfg["DEFAULT_RESUMES_PROVIDER"]) { $cfg["DEFAULT_RESUMES_PROVIDER"] } else { "ollama" }
 $DefaultScoreThreshold  = if ($cfg["DEFAULT_SCORE_THRESHOLD"])  { [int]$cfg["DEFAULT_SCORE_THRESHOLD"] }  else { 7 }
 $DefaultMinArticlesKept = if ($cfg["DEFAULT_MIN_ARTICLES_KEPT"]) { [int]$cfg["DEFAULT_MIN_ARTICLES_KEPT"] } else { 3 }
 
@@ -1379,127 +1347,10 @@ function Get-UserArticles {
 
 # ─── LLM call: JSON summaries ─────────────────────────────────
 # ─── LLM abstraction: native Ollama, OpenRouter, or any OpenAI-compatible server ─────────────
-function Invoke-LLMCall {
-    param(
-        [string]$Provider    = 'ollama',
-        [string]$Model,
-        [string]$Prompt,
-        [double]$Temperature = 0.3,
-        [object]$Think = $null,  # $false/$true: reasoning off/on (Ollama); $null: model default
-        [int]$NumCtx = 0         # Ollama context window; 0 = model setting
-    )
-    if ($Provider -eq 'ollama') {
-        $payload = [ordered]@{
-            model   = $Model
-            prompt  = $Prompt
-            stream  = $false
-            options = [ordered]@{ temperature = $Temperature; num_predict = -1 }
-        }
-        if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
-        if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
-        if ($Think -is [bool]) { $payload['think'] = $Think }
-        $body = $payload | ConvertTo-Json -Depth 4
-        $resp = Invoke-RestMethod -Uri $script:OllamaUrl `
-            -Method POST `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
-            -ContentType 'application/json; charset=utf-8' `
-            -TimeoutSec 0
-        return $resp.response
-    }
-    elseif ($Provider -in 'openrouter', 'openai') {
-        $headers = @{}
-        if ($Provider -eq 'openrouter') {
-            if (-not $script:OpenRouterApiKey) { throw "OPENROUTER_API_KEY missing from .env" }
-            $baseUrl = $script:OpenRouterUrl
-            $timeout = 300
-            $headers['Authorization'] = "Bearer $script:OpenRouterApiKey"
-            $headers['X-Title']       = 'Mosaic'
-        } else {
-            $baseUrl = $script:OpenAIBaseUrl
-            $timeout = $script:OpenAITimeoutSec
-            if ($script:OpenAIApiKey) { $headers['Authorization'] = "Bearer $script:OpenAIApiKey" }
-        }
-        $body = @{
-            model       = $Model
-            messages    = @(@{ role = 'user'; content = $Prompt })
-            temperature = $Temperature
-        } | ConvertTo-Json -Depth 5
-        $resp = Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
-            -Method POST `
-            -Headers $headers `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
-            -ContentType 'application/json; charset=utf-8' `
-            -TimeoutSec $timeout
-        return $resp.choices[0].message.content
-    }
-    else {
-        throw "Unknown LLM provider: '$Provider' (expected 'ollama', 'openai' or 'openrouter')"
-    }
-}
+
 
 # ─── Model variants of a profile: one newsletter per variant ──────────────────
-function Get-ModelVariants {
-    param($Profile)
-    # Priority: (1) per-user model override, (2) compare_variants (any list, set by hand), (3) global default
-    # Override: or_provider (openrouter|openai), or_*_model, or_enabled, or_mode
-    #   replace (default) = the override models INSTEAD of the global ones (1 newsletter)
-    #   compare           = global models AND override models (2 newsletters, for comparison)
-    $orProvider = if ($Profile.PSObject.Properties['or_provider'] -and $Profile.or_provider -in 'openrouter', 'openai') { $Profile.or_provider } else { 'openrouter' }
-    $orMode     = if ($Profile.PSObject.Properties['or_mode'] -and $Profile.or_mode -eq 'compare') { 'compare' } else { 'replace' }
-    $orScoringModel = if ($Profile.PSObject.Properties['or_scoring_model'] -and $Profile.or_scoring_model) { $Profile.or_scoring_model } else { '' }
-    $orResumesModel = if ($Profile.PSObject.Properties['or_resumes_model'] -and $Profile.or_resumes_model) { $Profile.or_resumes_model } elseif ($orScoringModel) { $orScoringModel } else { '' }
-    $orEnabled      = if ($Profile.PSObject.Properties['or_enabled'] -and $Profile.or_enabled) { [bool]$Profile.or_enabled } else { $false }
 
-    $localScoringModel  = if ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
-    $localResumesModel  = if ($Profile.PSObject.Properties['model_resumes'] -and $Profile.model_resumes) { $Profile.model_resumes } else { $script:OllamaModelResumes }
-
-    if ($orScoringModel -and $orEnabled -and $orMode -eq 'replace') {
-        # Override models instead of the global ones (one newsletter)
-        @([PSCustomObject]@{
-            Name            = 'default'
-            ScoringProvider = $orProvider
-            ScoringModel    = $orScoringModel
-            ResumesProvider = $orProvider
-            ResumesModel    = $orResumesModel
-        })
-    } elseif ($orScoringModel -and $orEnabled) {
-        # Comparison: global models AND override models (2 newsletters)
-        $orVariant = [PSCustomObject]@{
-            Name            = $orProvider
-            ScoringProvider = $orProvider
-            ScoringModel    = $orScoringModel
-            ResumesProvider = $orProvider
-            ResumesModel    = $orResumesModel
-        }
-        $localVariant = [PSCustomObject]@{
-            Name            = 'local'
-            ScoringProvider = $script:DefaultScoringProvider
-            ScoringModel    = $localScoringModel
-            ResumesProvider = $script:DefaultResumesProvider
-            ResumesModel    = $localResumesModel
-        }
-        @($orVariant, $localVariant)
-    } elseif ($Profile.PSObject.Properties['compare_variants'] -and $Profile.compare_variants) {
-        # compare_variants: one newsletter per listed provider/model pair (advanced, profile.json only)
-        @($Profile.compare_variants | ForEach-Object {
-            [PSCustomObject]@{
-                Name            = if ($_.PSObject.Properties['name']             -and $_.name)             { $_.name }             else { 'default' }
-                ScoringProvider = if ($_.PSObject.Properties['scoring_provider'] -and $_.scoring_provider) { $_.scoring_provider } else { 'ollama' }
-                ScoringModel    = if ($_.PSObject.Properties['scoring_model']    -and $_.scoring_model)    { $_.scoring_model }    else { $script:OllamaModelScoring }
-                ResumesProvider = if ($_.PSObject.Properties['resumes_provider'] -and $_.resumes_provider) { $_.resumes_provider } else { 'ollama' }
-                ResumesModel    = if ($_.PSObject.Properties['resumes_model']    -and $_.resumes_model)    { $_.resumes_model }    else { $script:OllamaModelResumes }
-            }
-        })
-    } else {
-        @([PSCustomObject]@{
-            Name            = 'default'
-            ScoringProvider = $script:DefaultScoringProvider
-            ScoringModel    = $localScoringModel
-            ResumesProvider = $script:DefaultResumesProvider
-            ResumesModel    = $localResumesModel
-        })
-    }
-}
 
 function Invoke-OllamaResumes {
     param(
@@ -2286,13 +2137,19 @@ function Get-TrackingPixel([string]$UserName, [string]$Date) {
 }
 
 # ─── Weekly digest cache ──────────────────────────────────
+# Weekly cache of the Sunday digest (issue #7): every article sent today at or above the reader's threshold
+# (articles added only to reach min_articles_kept are left out), and the videos sent, marked "kind": "video".
 function Save-DigestCache {
     param(
         [string]$UserPath,
+        $Profile,
         [System.Collections.Specialized.OrderedDictionary]$FilteredArticles,
+        [System.Collections.Specialized.OrderedDictionary]$TopVideos = $null,
         [hashtable]$Scores,
         [hashtable]$ResumesMap
     )
+    $threshold = if ($Profile -and $null -ne $Profile.score_threshold) { [int]$Profile.score_threshold }
+                 elseif ($null -ne $script:DefaultScoreThreshold) { [int]$script:DefaultScoreThreshold } else { 7 }
     $cacheFile = "$UserPath/weekly_digest_cache.json"
     $today     = Get-Date
     $weekNum   = [int](Get-Date -UFormat "%V")
@@ -2314,25 +2171,27 @@ function Save-DigestCache {
     foreach ($a in @($cache.articles)) { [void]$existingUrls.Add($a.url) }
 
     $newArticles = [System.Collections.Generic.List[object]]::new()
+    $add = {
+        param($Item, [string]$Category, [string]$Kind)
+        $key = if ($Item.Link) { $Item.Link } else { $Item.Title }
+        if (-not $existingUrls.Add($key)) { return }
+        $score = if ($Scores -and $Scores.ContainsKey($key)) { [int]$Scores[$key] } else { 0 }
+        if ($score -lt $threshold) { return }
+        $resume = if ($ResumesMap -and $ResumesMap.ContainsKey($key)) { $ResumesMap[$key] } else { "" }
+        $entry = [ordered]@{ url = $key; title = $Item.Title; category = $Category; score = $score; resume = $resume
+                             feed = $Item.Feed; date = $today.ToString('yyyy-MM-dd') }
+        if ($Kind) { $entry['kind'] = $Kind }
+        $newArticles.Add([PSCustomObject]$entry)
+    }
     foreach ($cat in $FilteredArticles.Keys) {
         foreach ($a in @($FilteredArticles[$cat])) {
-            # No videos in the digest
+            # Videos come from $TopVideos only
             if ($a.Link -match 'youtube\.com|youtu\.be') { continue }
-            $key = if ($a.Link) { $a.Link } else { $a.Title }
-            if ($existingUrls.Contains($key)) { continue }
-            $score = if ($Scores -and $Scores.ContainsKey($key)) { [int]$Scores[$key] } else { 0 }
-            if ($score -lt 7) { continue }  # digest threshold: score >= 7
-            $resume = if ($ResumesMap -and $ResumesMap.ContainsKey($key)) { $ResumesMap[$key] } else { "" }
-            $newArticles.Add([PSCustomObject]@{
-                url      = $key
-                title    = $a.Title
-                category = $cat
-                score    = $score
-                resume   = $resume
-                feed     = $a.Feed
-                date     = $today.ToString('yyyy-MM-dd')
-            })
+            & $add $a $cat ''
         }
+    }
+    if ($TopVideos) {
+        foreach ($cat in $TopVideos.Keys) { foreach ($v in @($TopVideos[$cat])) { & $add $v $cat 'video' } }
     }
 
     if ($newArticles.Count -eq 0) { return }
@@ -2726,7 +2585,9 @@ foreach ($userDir in $userDirs) {
                 try {
                     $scoresForDigest = if ($scoringResult -and $scoringResult.Scores) { $scoringResult.Scores } else { @{} }
                     Save-DigestCache -UserPath $userDir.FullName `
+                                     -Profile $profile `
                                      -FilteredArticles $filteredArticles `
+                                     -TopVideos $topVideos `
                                      -Scores $scoresForDigest `
                                      -ResumesMap $aiResult.ResumesMap
                 } catch {
