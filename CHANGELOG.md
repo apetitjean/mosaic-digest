@@ -4,6 +4,8 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
 ### Changed
 - The Sunday digest is now the whole week, not a best of 15 articles (#7). It makes no scoring call: it reuses the scores and summaries of the week.
   - **Editorial of the week** (new): 3 to 5 sentences on the themes of the week, written from the week's titles by the summaries model (its fast mode included). New prompt `prompts/<lang>/digest.txt` (English and French), editable in Settings > AI settings > Advanced settings > *Sunday digest*. `DIGEST_EDITORIAL=false` turns it off; a failed or late call (`DIGEST_EDITORIAL_TIMEOUT_SEC`, 300 s) never stops the digest.
