@@ -12,7 +12,7 @@ function Save-DigestCache {
         [System.Collections.Specialized.OrderedDictionary]$FilteredArticles,
         [System.Collections.Specialized.OrderedDictionary]$TopVideos = $null,
         [hashtable]$Scores,
-        [hashtable]$ResumesMap
+        [hashtable]$SummaryMap
     )
     $threshold = if ($Profile -and $null -ne $Profile.score_threshold) { [int]$Profile.score_threshold }
                  elseif ($null -ne $script:DefaultScoreThreshold) { [int]$script:DefaultScoreThreshold } else { 7 }
@@ -39,8 +39,8 @@ function Save-DigestCache {
         if (-not $existingUrls.Add($key)) { return }
         $score = if ($Scores -and $Scores.ContainsKey($key)) { [int]$Scores[$key] } else { 0 }
         if ($score -lt $threshold) { return }
-        $resume = if ($ResumesMap -and $ResumesMap.ContainsKey($key)) { $ResumesMap[$key] } else { "" }
-        $entry = [ordered]@{ url = $key; title = $Item.Title; category = $Category; score = $score; resume = $resume
+        $summary = if ($SummaryMap -and $SummaryMap.ContainsKey($key)) { $SummaryMap[$key] } else { "" }
+        $entry = [ordered]@{ url = $key; title = $Item.Title; category = $Category; score = $score; summary = $summary
                              feed = $Item.Feed; date = $today.ToString('yyyy-MM-dd') }
         if ($Kind) { $entry['kind'] = $Kind }
         $newArticles.Add([PSCustomObject]$entry)

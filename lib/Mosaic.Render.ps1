@@ -34,14 +34,14 @@ function Build-NewsletterHtml {
     )
 
     $dateStr    = (Get-Date).ToString((Tr 'date.long'), $script:Culture)
-    $resumesMap = $AiResult.ResumesMap
-    $aRetenir   = $AiResult.ARetenir
+    $summaryMap = $AiResult.SummaryMap
+    $highlights   = $AiResult.Highlights
 
     $html = [System.Text.StringBuilder]::new()
 
     [void]$html.AppendLine('<!DOCTYPE html>')
     [void]$html.AppendLine("<html lang=`"$(Tr 'html_lang')`">")
-    [void]$html.AppendLine('<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (max-width:600px){.d6-title-left{display:block!important;width:100%!important}.d6-title-right{display:block!important;width:100%!important;text-align:center!important;border-left:none!important;border-top:1px solid rgba(255,255,255,0.15)!important;padding:12px!important}.d6-data{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.ephem-cell{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.fete-cell{width:100%!important;display:block!important}}@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background-color:#1a1a2e!important;background:linear-gradient(160deg,#1a1a2e 45%,#005f73 100%)!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-header-city{color:#80cbc4!important}.nl-content{background:#1e1e2e!important}.nl-retenir{background:#162033!important;border-left-color:#4a9eff!important}.nl-retenir-title{color:#7ab3f5!important}.nl-retenir-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-yt-link{color:#e0e0e0!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}}</style></head>')
+    [void]$html.AppendLine('<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (max-width:600px){.d6-title-left{display:block!important;width:100%!important}.d6-title-right{display:block!important;width:100%!important;text-align:center!important;border-left:none!important;border-top:1px solid rgba(255,255,255,0.15)!important;padding:12px!important}.d6-data{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.ephem-cell{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.fete-cell{width:100%!important;display:block!important}}@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background-color:#1a1a2e!important;background:linear-gradient(160deg,#1a1a2e 45%,#005f73 100%)!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-header-city{color:#80cbc4!important}.nl-content{background:#1e1e2e!important}.nl-highlights{background:#162033!important;border-left-color:#4a9eff!important}.nl-highlights-title{color:#7ab3f5!important}.nl-highlights-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-yt-link{color:#e0e0e0!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}}</style></head>')
     [void]$html.AppendLine('<body style="margin:0;padding:20px;background:#f0f2f5;font-family:Arial,sans-serif;">')
     [void]$html.AppendLine('<div style="max-width:700px;margin:0 auto;">')
 
@@ -74,11 +74,11 @@ function Build-NewsletterHtml {
     }
     [void]$html.AppendLine('  </div>')
 
-    if ($aRetenir -and $aRetenir.Count -gt 0) {
-        [void]$html.AppendLine('  <div class="nl-retenir" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
-        [void]$html.AppendLine("    <p class=`"nl-retenir-title`" style=`"margin:0 0 8px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(ConvertTo-HtmlEncoded (Tr 'highlights.title'))</p>")
-        [void]$html.AppendLine('    <ul class="nl-retenir-list" style="margin:0;padding-left:18px;color:#333;font-size:14px;line-height:1.8;">')
-        foreach ($point in $aRetenir) {
+    if ($highlights -and $highlights.Count -gt 0) {
+        [void]$html.AppendLine('  <div class="nl-highlights" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
+        [void]$html.AppendLine("    <p class=`"nl-highlights-title`" style=`"margin:0 0 8px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(ConvertTo-HtmlEncoded (Tr 'highlights.title'))</p>")
+        [void]$html.AppendLine('    <ul class="nl-highlights-list" style="margin:0;padding-left:18px;color:#333;font-size:14px;line-height:1.8;">')
+        foreach ($point in $highlights) {
             [void]$html.AppendLine("      <li>$(ConvertTo-HtmlEncoded $point)</li>")
         }
         [void]$html.AppendLine('    </ul>')
@@ -112,9 +112,9 @@ function Build-NewsletterHtml {
 
         foreach ($article in $selected) {
             $key       = if ($article.Link) { $article.Link } else { $article.Title }
-            $resume    = $resumesMap[$key]
+            $summary    = $summaryMap[$key]
             $titleEsc  = ConvertTo-HtmlEncoded $article.Title
-            $resumeEsc = ConvertTo-HtmlEncoded $resume
+            $summaryEsc = ConvertTo-HtmlEncoded $summary
             $sourceEsc = ConvertTo-HtmlEncoded $article.Feed
             $dateDisp  = $article.Date.ToString((Tr 'date.short'), $script:Culture)
             $hrefAttr  = if ($article.Link) { " href=`"$(ConvertTo-HtmlEncoded $article.Link)`"" } else { "" }
@@ -122,8 +122,8 @@ function Build-NewsletterHtml {
             [void]$html.AppendLine('    <div class="nl-article" style="padding:12px 0;border-bottom:1px solid #f5f5f5;">')
             [void]$html.AppendLine("      <a class=`"nl-link`"$hrefAttr style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$titleEsc</a>")
             [void]$html.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$sourceEsc · $dateDisp</span>")
-            if ($resumeEsc) {
-                [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$resumeEsc</p>")
+            if ($summaryEsc) {
+                [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$summaryEsc</p>")
             }
             [void]$html.AppendLine('    </div>')
         }
@@ -133,9 +133,9 @@ function Build-NewsletterHtml {
             [void]$html.AppendLine('    <div style="margin-top:8px;">')
             foreach ($vid in $vids) {
                 $key       = if ($vid.Link) { $vid.Link } else { $vid.Title }
-                $resume    = $resumesMap[$key]
+                $summary    = $summaryMap[$key]
                 $titleEsc  = ConvertTo-HtmlEncoded $vid.Title
-                $resumeEsc = ConvertTo-HtmlEncoded $resume
+                $summaryEsc = ConvertTo-HtmlEncoded $summary
                 $sourceEsc = ConvertTo-HtmlEncoded $vid.Feed
                 $dateDisp  = $vid.Date.ToString((Tr 'date.short'), $script:Culture)
                 $hrefAttr  = if ($vid.Link) { " href=`"$(ConvertTo-HtmlEncoded $vid.Link)`"" } else { "" }
@@ -143,8 +143,8 @@ function Build-NewsletterHtml {
                 [void]$html.AppendLine('    <div class="nl-article" style="padding:10px 0;border-bottom:1px solid #f5f5f5;">')
                 [void]$html.AppendLine("      $script:YtIcon<a class=`"nl-yt-link`"$hrefAttr style=`"color:#1a1a1a;font-weight:bold;font-size:13px;text-decoration:none;`">$titleEsc</a>")
                 [void]$html.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$sourceEsc · $dateDisp</span>")
-                if ($resumeEsc) {
-                    [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$resumeEsc</p>")
+                if ($summaryEsc) {
+                    [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$summaryEsc</p>")
                 }
                 [void]$html.AppendLine('    </div>')
             }

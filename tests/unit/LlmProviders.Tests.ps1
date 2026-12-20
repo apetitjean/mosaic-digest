@@ -105,8 +105,8 @@ Describe 'Invoke-LLMCall' {
 
 Describe 'Get-ModelVariant' {
     BeforeAll {
-        $script:OllamaModelScoring = 'g-score'; $script:OllamaModelResumes = 'g-sum'
-        $script:DefaultScoringProvider = 'ollama'; $script:DefaultResumesProvider = 'ollama'
+        $script:OllamaModelScoring = 'g-score'; $script:OllamaModelSummary = 'g-sum'
+        $script:DefaultScoringProvider = 'ollama'; $script:DefaultSummaryProvider = 'ollama'
         function Get-Variant([hashtable]$Profile) { @(Get-ModelVariant -Profile ([pscustomobject]$Profile)) }
     }
 
@@ -115,7 +115,7 @@ Describe 'Get-ModelVariant' {
         $v.Count | Should-Be 1
         $v[0].Name | Should-BeString 'default'
         $v[0].ScoringModel | Should-BeString 'g-score'
-        $v[0].ResumesProvider | Should-BeString 'ollama'
+        $v[0].SummaryProvider | Should-BeString 'ollama'
     }
 
     It 'override set but not enabled: global models' {
@@ -137,7 +137,7 @@ Describe 'Get-ModelVariant' {
         }
 
         It 'uses the scoring model for the summaries by default' {
-            $script:v[0].ResumesModel | Should-BeString 'x/s'
+            $script:v[0].SummaryModel | Should-BeString 'x/s'
         }
     }
 
@@ -145,8 +145,8 @@ Describe 'Get-ModelVariant' {
         $v = Get-Variant @{ or_provider = 'openai'; or_scoring_model = 'qwen'; or_summaries_model = 'qwen-small'; or_enabled = $true; or_mode = 'replace' }
         $v.Count | Should-Be 1
         $v[0].ScoringProvider | Should-BeString 'openai'
-        $v[0].ResumesProvider | Should-BeString 'openai'
-        $v[0].ResumesModel | Should-BeString 'qwen-small'
+        $v[0].SummaryProvider | Should-BeString 'openai'
+        $v[0].SummaryModel | Should-BeString 'qwen-small'
     }
 
     It 'compare: two newsletters (override, then global)' {
@@ -164,6 +164,6 @@ Describe 'Get-ModelVariant' {
     It 'still honours a per-profile local model' {
         $v = Get-Variant @{ model_scoring = 'mine' }
         $v[0].ScoringModel | Should-BeString 'mine'
-        $v[0].ResumesModel | Should-BeString 'g-sum'
+        $v[0].SummaryModel | Should-BeString 'g-sum'
     }
 }

@@ -17,7 +17,7 @@ import settings_store
 from i18n import t
 from web import templates, verify
 from core import (
-    ARCHIVE_HTML_RE, LOG_FILE, USER_DIR_RE, _clamp_a_retenir, _config_problems, _confined,
+    ARCHIVE_HTML_RE, LOG_FILE, USER_DIR_RE, _clamp_highlights, _config_problems, _confined,
     _normalize_frequency, _resolve_user_dir, category_names, default_newsletter_language,
     delivery_status, language_code, latest_newsletter, list_users, load_feeds, load_user,
     read_env_value, save_user, source_language_options, unknown_categories, user_dirname,
@@ -356,8 +356,8 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "version": config.APP_VERSION,
         "profile_description": profile_description,
         "profile_description_max": config.PROFILE_DESCRIPTION_MAX,
-        "a_retenir_min": config.A_RETENIR_MIN,
-        "a_retenir_max_allowed": config.A_RETENIR_MAX,
+        "highlights_min": config.HIGHLIGHTS_MIN,
+        "highlights_max_allowed": config.HIGHLIGHTS_MAX,
         "start_time_display": start_time_display,
         "generation_buffer": cron_utils.GENERATION_BUFFER_MINUTES,
         "execution_history": execution_history,
@@ -382,7 +382,7 @@ def save_user_profile(
     email: str = Form(...),
     enabled: Optional[str] = Form(None),
     max_per_cat: int = Form(6),
-    highlights_max: int = Form(config.A_RETENIR_DEFAULT),
+    highlights_max: int = Form(config.HIGHLIGHTS_DEFAULT),
     max_videos_per_cat: int = Form(3),
     language: str = Form(""),
     delivery_time: str = Form(""),
@@ -425,7 +425,7 @@ def save_user_profile(
     profile["email"] = email
     profile["enabled"] = enabled == "on"
     profile["max_per_cat"] = max(1, min(20, max_per_cat))
-    profile["highlights_max"] = _clamp_a_retenir(highlights_max)
+    profile["highlights_max"] = _clamp_highlights(highlights_max)
     profile["max_videos_per_cat"] = max(0, min(10, max_videos_per_cat))
     profile["language"] = language if language in config.LANGUAGES else default_newsletter_language()
     profile["delivery_time"] = valid_time

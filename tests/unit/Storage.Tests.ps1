@@ -116,7 +116,7 @@ Describe 'State files of the worker' {
         $articles = [System.Collections.Specialized.OrderedDictionary]::new()
         $articles['Tech'] = @([pscustomobject]@{ Link = 'https://a/1'; Title = 'A'; Feed = 'F'; Date = (Get-Date) })
         Save-DigestCache -UserPath $script:dir -Profile ([pscustomobject]@{ score_threshold = 7 }) -FilteredArticles $articles `
-                         -TopVideos $null -Scores @{ 'https://a/1' = 8 } -ResumesMap @{ 'https://a/1' = 'r' }
+                         -TopVideos $null -Scores @{ 'https://a/1' = 8 } -SummaryMap @{ 'https://a/1' = 'r' }
         (Get-Corrupt $script:dir 'weekly_digest_cache.json').Count | Should-Be 1
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*weekly_digest_cache\.json'
         (Get-Content "$script:dir/weekly_digest_cache.json" -Raw | ConvertFrom-Json).articles.Count | Should-Be 1

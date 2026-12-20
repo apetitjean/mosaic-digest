@@ -206,9 +206,9 @@
         </div>
 
         <div class="col-md-4">
-          <label class="form-label">{{ _("Highlights:") }} <strong id="aRetenirVal">{{ profile.highlights_max }}</strong></label>
-          <input type="range" name="highlights_max" class="form-range" min="{{ a_retenir_min }}" max="{{ a_retenir_max_allowed }}"
-                 value="{{ profile.highlights_max }}" oninput="document.getElementById('aRetenirVal').textContent=this.value">
+          <label class="form-label">{{ _("Highlights:") }} <strong id="highlightsVal">{{ profile.highlights_max }}</strong></label>
+          <input type="range" name="highlights_max" class="form-range" min="{{ highlights_min }}" max="{{ highlights_max_allowed }}"
+                 value="{{ profile.highlights_max }}" oninput="document.getElementById('highlightsVal').textContent=this.value">
           <div class="form-text">{{ _("Number of key takeaways shown at the top of the newsletter (the best-scored articles, with a score of 7 or more).") }}</div>
         </div>
 
@@ -372,14 +372,14 @@
           <label class="form-label small mb-1">
             <span class="badge bg-success me-1" style="font-size:.65rem">{{ _("Pass 2") }}</span> {{ _("Summaries") }}
           </label>
-          <select id="orResumesPicker" class="form-select form-select-sm mb-1 or-presets"
+          <select id="orSummariesPicker" class="form-select form-select-sm mb-1 or-presets"
                   onchange="pickOrModel('summaries', this.value)" {% if or_provider != 'openrouter' %}style="display:none"{% endif %}>
             <option value="">{{ _("— No override (global model) —") }}</option>
             <option value="google/gemini-2.5-flash">Google — Gemini 2.5 Flash</option>
             <option value="anthropic/claude-haiku-4.5">Anthropic — Claude Haiku 4.5</option>
             <option value="__custom__">{{ _("— Free input —") }}</option>
           </select>
-          <input type="text" id="orResumesInput" name="or_summaries_model"
+          <input type="text" id="orSummariesInput" name="or_summaries_model"
                  class="form-control form-control-sm font-monospace"
                  placeholder="{{ _('e.g.') }} mistralai/mistral-7b-instruct"
                  value="{{ or_summaries_model or '' }}"

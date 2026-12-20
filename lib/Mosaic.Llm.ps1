@@ -4,7 +4,7 @@
     .env, the call to Ollama / an OpenAI-compatible server / OpenRouter, and the model variants of a reader.
 .NOTES
     Dot-source this file, then call Import-LlmSetting -Config $cfg. The settings live in the script
-    scope of the caller ($script:OllamaUrl, $script:OllamaModelResumes…), where the functions read them.
+    scope of the caller ($script:OllamaUrl, $script:OllamaModelSummary…), where the functions read them.
 #>
 
 # Reads the model settings of .env into the script scope of the caller
@@ -14,17 +14,17 @@ function Import-LlmSetting {
     $script:OllamaUrlBase = if ($cfg["OLLAMA_URL"]) { $cfg["OLLAMA_URL"].TrimEnd("/") } else { "http://localhost:11434" }
     $script:OllamaUrl     = "$($script:OllamaUrlBase)/api/generate"
     $script:OllamaModelScoring = if ($cfg['OLLAMA_MODEL_SCORING']) { $cfg['OLLAMA_MODEL_SCORING'] } else { "gemma4:e4b" }
-    $script:OllamaModelResumes = if ($cfg["OLLAMA_MODEL_SUMMARIES"]) { $cfg["OLLAMA_MODEL_SUMMARIES"] } else { "gemma4:e2b" }
+    $script:OllamaModelSummary = if ($cfg["OLLAMA_MODEL_SUMMARIES"]) { $cfg["OLLAMA_MODEL_SUMMARIES"] } else { "gemma4:e2b" }
     # Context window sent with each Ollama call (num_ctx). 0 = use the model's own setting (e.g. from a Modelfile).
     # Ollama's default context is far too short for a full article list: the prompt would be truncated.
     $script:OllamaNumCtxScoring = if ($null -ne $cfg['OLLAMA_NUM_CTX_SCORING'] -and $cfg['OLLAMA_NUM_CTX_SCORING'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SCORING'] } else { 48000 }
-    $script:OllamaNumCtxResumes = if ($null -ne $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -and $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SUMMARIES'] } else { 20480 }
+    $script:OllamaNumCtxSummary = if ($null -ne $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -and $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SUMMARIES'] } else { 20480 }
     # CPU threads Ollama uses per call (num_thread); 0 = Ollama's choice (about the number of physical cores)
     $script:OllamaNumThread = if ($cfg['OLLAMA_NUM_THREAD'] -match '^\d+$') { [int]$cfg['OLLAMA_NUM_THREAD'] } else { 0 }
     # Model reasoning per pass: "false" disables it (much faster generation), "true" enables it;
     # missing or any other value = the model's default behaviour (no `think` parameter sent to Ollama).
     # A model without reasoning scores about 2 points lower: SCORE_OFFSET (+2, read by the newsletter) shifts the scores once.
-    $script:OllamaThinkResumes = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_SUMMARIES"]
+    $script:OllamaThinkSummary = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_SUMMARIES"]
     $script:OllamaThinkScoring = ConvertTo-OptionalBool $cfg["OLLAMA_THINK_SCORING"]
     # OpenRouter — required when provider=openrouter in the global or per-user settings
     $script:OpenRouterApiKey = if ($cfg["OPENROUTER_API_KEY"]) { $cfg["OPENROUTER_API_KEY"] } else { "" }
@@ -35,7 +35,7 @@ function Import-LlmSetting {
     $script:OpenAIApiKey     = if ($cfg["OPENAI_API_KEY"]) { $cfg["OPENAI_API_KEY"] } else { "" }
     $script:OpenAITimeoutSec = if ($cfg["OPENAI_TIMEOUT_SEC"]) { [int]$cfg["OPENAI_TIMEOUT_SEC"] } else { 1800 }
     $script:DefaultScoringProvider = if ($cfg["DEFAULT_SCORING_PROVIDER"]) { $cfg["DEFAULT_SCORING_PROVIDER"] } else { "ollama" }
-    $script:DefaultResumesProvider = if ($cfg["DEFAULT_SUMMARIES_PROVIDER"]) { $cfg["DEFAULT_SUMMARIES_PROVIDER"] } else { "ollama" }
+    $script:DefaultSummaryProvider = if ($cfg["DEFAULT_SUMMARIES_PROVIDER"]) { $cfg["DEFAULT_SUMMARIES_PROVIDER"] } else { "ollama" }
 }
 
 # "true" / "false" → $true / $false; anything else → $null (setting left to the model)
@@ -124,11 +124,11 @@ function Get-ModelVariant {
     $orProvider = if ($Profile.PSObject.Properties['or_provider'] -and $Profile.or_provider -in 'openrouter', 'openai') { $Profile.or_provider } else { 'openrouter' }
     $orMode     = if ($Profile.PSObject.Properties['or_mode'] -and $Profile.or_mode -eq 'compare') { 'compare' } else { 'replace' }
     $orScoringModel = if ($Profile.PSObject.Properties['or_scoring_model'] -and $Profile.or_scoring_model) { $Profile.or_scoring_model } else { '' }
-    $orResumesModel = if ($Profile.PSObject.Properties['or_summaries_model'] -and $Profile.or_summaries_model) { $Profile.or_summaries_model } elseif ($orScoringModel) { $orScoringModel } else { '' }
+    $orSummaryModel = if ($Profile.PSObject.Properties['or_summaries_model'] -and $Profile.or_summaries_model) { $Profile.or_summaries_model } elseif ($orScoringModel) { $orScoringModel } else { '' }
     $orEnabled      = if ($Profile.PSObject.Properties['or_enabled'] -and $Profile.or_enabled) { [bool]$Profile.or_enabled } else { $false }
 
     $localScoringModel  = if ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
-    $localResumesModel  = if ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelResumes }
+    $localSummaryModel  = if ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelSummary }
 
     if ($orScoringModel -and $orEnabled -and $orMode -eq 'replace') {
         # Override models instead of the global ones (one newsletter)
@@ -136,8 +136,8 @@ function Get-ModelVariant {
             Name            = 'default'
             ScoringProvider = $orProvider
             ScoringModel    = $orScoringModel
-            ResumesProvider = $orProvider
-            ResumesModel    = $orResumesModel
+            SummaryProvider = $orProvider
+            SummaryModel    = $orSummaryModel
         })
     } elseif ($orScoringModel -and $orEnabled) {
         # Comparison: global models AND override models (2 newsletters)
@@ -145,15 +145,15 @@ function Get-ModelVariant {
             Name            = $orProvider
             ScoringProvider = $orProvider
             ScoringModel    = $orScoringModel
-            ResumesProvider = $orProvider
-            ResumesModel    = $orResumesModel
+            SummaryProvider = $orProvider
+            SummaryModel    = $orSummaryModel
         }
         $localVariant = [PSCustomObject]@{
             Name            = 'local'
             ScoringProvider = $script:DefaultScoringProvider
             ScoringModel    = $localScoringModel
-            ResumesProvider = $script:DefaultResumesProvider
-            ResumesModel    = $localResumesModel
+            SummaryProvider = $script:DefaultSummaryProvider
+            SummaryModel    = $localSummaryModel
         }
         @($orVariant, $localVariant)
     } elseif ($Profile.PSObject.Properties['compare_variants'] -and $Profile.compare_variants) {
@@ -163,8 +163,8 @@ function Get-ModelVariant {
                 Name            = if ($_.PSObject.Properties['name']             -and $_.name)             { $_.name }             else { 'default' }
                 ScoringProvider = if ($_.PSObject.Properties['scoring_provider'] -and $_.scoring_provider) { $_.scoring_provider } else { 'ollama' }
                 ScoringModel    = if ($_.PSObject.Properties['scoring_model']    -and $_.scoring_model)    { $_.scoring_model }    else { $script:OllamaModelScoring }
-                ResumesProvider = if ($_.PSObject.Properties['summaries_provider'] -and $_.summaries_provider) { $_.summaries_provider } else { 'ollama' }
-                ResumesModel    = if ($_.PSObject.Properties['summaries_model']    -and $_.summaries_model)    { $_.summaries_model }    else { $script:OllamaModelResumes }
+                SummaryProvider = if ($_.PSObject.Properties['summaries_provider'] -and $_.summaries_provider) { $_.summaries_provider } else { 'ollama' }
+                SummaryModel    = if ($_.PSObject.Properties['summaries_model']    -and $_.summaries_model)    { $_.summaries_model }    else { $script:OllamaModelSummary }
             }
         })
     } else {
@@ -172,8 +172,8 @@ function Get-ModelVariant {
             Name            = 'default'
             ScoringProvider = $script:DefaultScoringProvider
             ScoringModel    = $localScoringModel
-            ResumesProvider = $script:DefaultResumesProvider
-            ResumesModel    = $localResumesModel
+            SummaryProvider = $script:DefaultSummaryProvider
+            SummaryModel    = $localSummaryModel
         })
     }
 }

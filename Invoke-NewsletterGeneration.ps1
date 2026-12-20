@@ -67,7 +67,7 @@ $null = Rename-SettingKey -Setting $cfg
 # Model settings (Ollama, OpenAI-compatible server, OpenRouter): lib/Mosaic.Llm.ps1, shared with the Sunday digest
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Llm.ps1')
 Import-LlmSetting -Config $cfg
-$ResumeBatchSize = if ($cfg["SUMMARY_BATCH_SIZE"]) { [int]$cfg["SUMMARY_BATCH_SIZE"] } else { 15 }
+$SummaryBatchSize = if ($cfg["SUMMARY_BATCH_SIZE"]) { [int]$cfg["SUMMARY_BATCH_SIZE"] } else { 15 }
 
 # SCORE_OFFSET (+2 in fast mode): a model without reasoning scores about 2 points lower; the scores are shifted once,
 # right after scoring, so that every threshold of the pipeline (≥ 7) stays valid.
@@ -311,7 +311,7 @@ foreach ($userDir in $userDirs) {
         $seenSaved = $false
 
         foreach ($variant in $variantList) {
-        if ($variantList.Count -gt 1) { Write-Log "── Variant [$($variant.Name)]: scoring=$($variant.ScoringProvider)/$($variant.ScoringModel) · summaries=$($variant.ResumesProvider)/$($variant.ResumesModel)" -UserName $userName }
+        if ($variantList.Count -gt 1) { Write-Log "── Variant [$($variant.Name)]: scoring=$($variant.ScoringProvider)/$($variant.ScoringModel) · summaries=$($variant.SummaryProvider)/$($variant.SummaryModel)" -UserName $userName }
 
         # ── Pass 1: scoring (articles and videos together) ───────────────────────
         $sw.Restart()
@@ -442,35 +442,35 @@ foreach ($userDir in $userDirs) {
                                                  -PromptTemplate $promptTemplate `
                                                  -Profile $profile `
                                                  -Scores $(if ($scoringResult) { $scoringResult.Scores } else { $null }) `
-                                                 -OverrideProvider $variant.ResumesProvider `
-                                                 -OverrideModel $variant.ResumesModel
+                                                 -OverrideProvider $variant.SummaryProvider `
+                                                 -OverrideModel $variant.SummaryModel
             } catch {
                 Write-Log "Summaries error: $_" -Level "ERROR" -UserName $userName
                 if ($selectedVidCount -eq 0) { continue }
-                $aiResult = [PSCustomObject]@{ ARetenir = @(); ResumesMap = @{} }
+                $aiResult = [PSCustomObject]@{ Highlights = @(); SummaryMap = @{} }
             }
         } else {
-            $aiResult = [PSCustomObject]@{ ARetenir = @(); ResumesMap = @{} }
+            $aiResult = [PSCustomObject]@{ Highlights = @(); SummaryMap = @{} }
         }
         $timeOllama = $sw.Elapsed
 
         # ── Pass 3: algorithmic pick + key takeaways ───────────────────────────
         if (-not $MockAI.IsPresent) {
-            $maxRetenir = if ($profile.PSObject.Properties['highlights_max'] -and $profile.highlights_max) { [int]$profile.highlights_max } else { 3 }
-            $topArticlesRetenir = Select-TopStory -FilteredArticles $filteredArticles `
+            $maxHighlights = if ($profile.PSObject.Properties['highlights_max'] -and $profile.highlights_max) { [int]$profile.highlights_max } else { 3 }
+            $topStoryArticles = Select-TopStory -FilteredArticles $filteredArticles `
                                                         -Scores $(if ($scoringResult) { $scoringResult.Scores } else { @{} }) `
-                                                        -Max $maxRetenir
-            if ($topArticlesRetenir.Count -gt 0) {
-                $faitsMarquants = Invoke-LlmHighlight -TopArticles $topArticlesRetenir `
-                                                               -ResumesMap $aiResult.ResumesMap `
+                                                        -Max $maxHighlights
+            if ($topStoryArticles.Count -gt 0) {
+                $highlightResult = Invoke-LlmHighlight -TopArticles $topStoryArticles `
+                                                               -SummaryMap $aiResult.SummaryMap `
                                                                -Profile $profile `
-                                                               -OverrideProvider $variant.ResumesProvider `
-                                                               -OverrideModel $variant.ResumesModel
-                $aiResult = [PSCustomObject]@{ ARetenir = $faitsMarquants; ResumesMap = $aiResult.ResumesMap }
+                                                               -OverrideProvider $variant.SummaryProvider `
+                                                               -OverrideModel $variant.SummaryModel
+                $aiResult = [PSCustomObject]@{ Highlights = $highlightResult; SummaryMap = $aiResult.SummaryMap }
             }
         }
 
-        $resumeCount = $aiResult.ResumesMap.Count
+        $summaryCount = $aiResult.SummaryMap.Count
         $timingParts = @((Tr 'footer.collect' (Format-Elapsed $timeCollecte)), (Tr 'footer.scoring' (Format-Elapsed $timeScoring)),
                          (Tr 'footer.summaries' (Format-Elapsed $timeOllama)), (Tr 'footer.kept' $filteredCount $articleCount))
         if ($selectedVidCount -gt 0) { $timingParts += (Tr 'footer.videos' $selectedVidCount) }
@@ -478,10 +478,10 @@ foreach ($userDir in $userDirs) {
         $timingStr   = $timingParts -join ' · '
         # Effective models of the current variant
         $effModelScoring = $variant.ScoringModel
-        $effModelResumes = $variant.ResumesModel
+        $effModelSummary = $variant.SummaryModel
         $labelScoring = if ($variant.ScoringProvider -eq 'ollama') { Get-ModelLabel -ModelName $effModelScoring -EffectiveTemp 0.2 } else { $effModelScoring }
-        $labelResumes = if ($variant.ResumesProvider -eq 'ollama') { Get-ModelLabel -ModelName $effModelResumes -EffectiveTemp 0.3 } else { $effModelResumes }
-        $modelInfo  = Get-ModelFooterText -Variant $variant -Profile $profile -GlobalThinkScoring $script:OllamaThinkScoring -GlobalThinkResumes $script:OllamaThinkResumes
+        $labelSummary = if ($variant.SummaryProvider -eq 'ollama') { Get-ModelLabel -ModelName $effModelSummary -EffectiveTemp 0.3 } else { $effModelSummary }
+        $modelInfo  = Get-ModelFooterText -Variant $variant -Profile $profile -GlobalThinkScoring $script:OllamaThinkScoring -GlobalThinkSummary $script:OllamaThinkSummary
 
         # ── Daily info block (weather / ephemeris) ──────────────────────
         $dailyInfoIconHtml = ''
@@ -546,7 +546,7 @@ foreach ($userDir in $userDirs) {
                                      -FilteredArticles $filteredArticles `
                                      -TopVideos $topVideos `
                                      -Scores $scoresForDigest `
-                                     -ResumesMap $aiResult.ResumesMap
+                                     -SummaryMap $aiResult.SummaryMap
                 } catch {
                     Write-Log "DigestCache not saved: $_" -Level "WARN" -UserName $userName
                 }
@@ -561,7 +561,7 @@ foreach ($userDir in $userDirs) {
                                -Profile $profile `
                                -UserArticles $userArticles `
                                -Scores $scoresArg `
-                               -ResumesMap $aiResult.ResumesMap `
+                               -SummaryMap $aiResult.SummaryMap `
                                -TopVideos $topVideos `
                                -Timestamp $reportTimestamp `
                                -ChosenCategories $chosenCats `
@@ -572,7 +572,7 @@ foreach ($userDir in $userDirs) {
         }
         $timeEnvoi = $sw.Elapsed
 
-        $retenuLog = " · kept: $resumeCount/$total"
+        $retenuLog = " · kept: $summaryCount/$total"
         Write-Log "Done [$($variant.Name)] — Scoring: $(Format-Elapsed $timeScoring) · Summaries: $(Format-Elapsed $timeOllama) · Sending: $(Format-Elapsed $timeEnvoi)$retenuLog" -UserName $userName
 
         } # end foreach variant

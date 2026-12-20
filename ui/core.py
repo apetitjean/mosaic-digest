@@ -88,13 +88,13 @@ def _normalize_frequency(value) -> str:
     return "weekly" if str(value or "").strip().lower() == "weekly" else "daily"
 
 
-def _clamp_a_retenir(value) -> int:
-    """Number of highlights: bounded integer; config.A_RETENIR_DEFAULT when missing or invalid."""
+def _clamp_highlights(value) -> int:
+    """Number of highlights: bounded integer; config.HIGHLIGHTS_DEFAULT when missing or invalid."""
     try:
         n = int(value)
     except (TypeError, ValueError):
-        return config.A_RETENIR_DEFAULT
-    return max(config.A_RETENIR_MIN, min(config.A_RETENIR_MAX, n))
+        return config.HIGHLIGHTS_DEFAULT
+    return max(config.HIGHLIGHTS_MIN, min(config.HIGHLIGHTS_MAX, n))
 
 
 def load_user(username: str) -> dict:
@@ -106,7 +106,7 @@ def load_user(username: str) -> dict:
     config.rename_profile_keys(p)   # old setting names, saved under the new ones at the next save (issue #19)
     p.setdefault("enabled", True)
     p.setdefault("max_per_cat", 6)
-    p["highlights_max"] = _clamp_a_retenir(p.get("highlights_max"))
+    p["highlights_max"] = _clamp_highlights(p.get("highlights_max"))
     p.setdefault("max_videos_per_cat", 3)
     p.setdefault("language", default_newsletter_language())
     p.setdefault("weather_enabled", False)
