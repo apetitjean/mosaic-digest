@@ -72,6 +72,13 @@ def open_toast(page, base: str, message: str, kind: str = "info") -> None:
     page.wait_for_selector("#toastContainer .toast-body")
 
 
+def set_language(page, base: str, language: str) -> None:
+    page.context.add_cookies([{
+        "name": "mosaic_lang", "value": language,
+        "url": base, "httpOnly": False, "sameSite": "Lax",
+    }])
+
+
 def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
@@ -132,6 +139,7 @@ def main() -> int:
                         role: document.querySelector('#toastContainer .toast').getAttribute('role'),
                         live: document.querySelector('#toastContainer .toast').getAttribute('aria-live'),
                         atomic: document.querySelector('#toastContainer .toast').getAttribute('aria-atomic'),
+                        classes: document.querySelector('#toastContainer .toast').className,
                         closeLabel: document.querySelector('#toastContainer .btn-close').getAttribute('aria-label'),
                         url: location.href
                     })""")
@@ -139,6 +147,7 @@ def main() -> int:
                     assert normal["role"] == "alert", normal
                     assert normal["live"] == "assertive", normal
                     assert normal["atomic"] == "true", normal
+                    assert "bg-success" in normal["classes"], normal
                     assert normal["closeLabel"], normal
                     assert "toast=" not in normal["url"], normal
                     results.append({"case": "normal_toast_and_accessibility", "result": normal})
@@ -147,6 +156,18 @@ def main() -> int:
                     percent = page.locator("#toastContainer .toast-body").text_content()
                     assert percent == "100% done", percent
                     results.append({"case": "percent_is_preserved", "result": percent})
+
+                    set_language(page, base, "fr")
+                    open_toast(page, base, "Profil enregistré", "success")
+                    french = page.evaluate("""() => ({
+                        text: document.querySelector('#toastContainer .toast-body').textContent,
+                        closeLabel: document.querySelector('#toastContainer .btn-close').getAttribute('aria-label'),
+                        language: document.documentElement.lang
+                    })""")
+                    assert french["text"] == "Profil enregistré", french
+                    assert french["closeLabel"] == "Fermer", french
+                    assert french["language"] == "fr", french
+                    results.append({"case": "french_toast_and_close_label", "result": french})
                     browser.close()
             except Exception:
                 print(log_path.read_text(errors="replace"), file=sys.stderr)
