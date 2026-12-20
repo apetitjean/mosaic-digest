@@ -183,12 +183,14 @@ function Save-MarkdownArchive {
     $md = [regex]::Replace($md, '(?si)<head>.*?</head>', '')
     $md = [regex]::Replace($md, '(?si)<h1[^>]*>(.*?)</h1>',  '# $1')
     $md = [regex]::Replace($md, '(?si)<h2[^>]*>(.*?)</h2>',  '## $1')
-    $md = [regex]::Replace($md, '(?si)<a\s+href="([^"]*)"[^>]*>(.*?)</a>', '[$2]($1)')
+    $md = [regex]::Replace($md, '(?si)<a\s[^>]*?\bhref="([^"]*)"[^>]*>(.*?)</a>', '[$2]($1)')   # href may follow other attributes
     $md = [regex]::Replace($md, '(?si)<strong>(.*?)</strong>', '**$1**')
     $md = [regex]::Replace($md, '(?si)<li[^>]*>(.*?)</li>',  '- $1')
-    $md = [regex]::Replace($md, '(?si)<p[^>]*>(.*?)</p>',    "$1`n")
+    # Single quotes: in "$1`n" PowerShell would expand $1 itself (an empty variable) and drop every paragraph
+    $md = [regex]::Replace($md, '(?si)<p[^>]*>(.*?)</p>',    ('$1' + "`n"))
     $md = [regex]::Replace($md, '<[^>]+>', '')
     $md = $md -replace '&amp;','&' -replace '&lt;','<' -replace '&gt;','>' -replace '&quot;','"'
+    $md = [regex]::Replace($md, '(?m)^[ \t]+', '')   # HTML indentation: 4 spaces would make a code block
     $md = [regex]::Replace($md, '\n{3,}', "`n`n")
     $md = $md.Trim()
 

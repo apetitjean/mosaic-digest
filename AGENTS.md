@@ -54,7 +54,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/Test-PowerShellSyntax.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -m py_compile ui/*.py ui/routers/*.py`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
-  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`, `ConfigMigration`).
+  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`, `ConfigMigration`, `MarkdownArchive`).
   - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `SettingNames` (old setting names still read, new ones written), `ReferenceNewsletter` (see below). Without the requirements they are skipped, with the reason in the report.
   - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
@@ -128,7 +128,7 @@ After parsing the summaries JSON, the code computes the missing keys. If any and
 
 ### 3. HTML→Markdown regexes use inline `(?si)`
 
-In `Save-MarkdownArchive`, EVERY pattern starts with `(?si)`. Passing `'IgnoreCase,Singleline'` as the 4th argument of `[regex]::Replace()` does NOT apply Singleline (this bug once truncated the archives).
+In `Save-MarkdownArchive`, EVERY pattern starts with `(?si)`. Passing `'IgnoreCase,Singleline'` as the 4th argument of `[regex]::Replace()` does NOT apply Singleline (this bug once truncated the archives). A replacement that uses a group goes in single quotes (`'$1'`): in double quotes PowerShell expands `$1` itself, an empty variable, and the text is lost (issue #24). Tests: `tests/unit/MarkdownArchive.Tests.ps1`.
 
 ### 4. Categories are off by default
 
