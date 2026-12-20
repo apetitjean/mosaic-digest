@@ -104,8 +104,7 @@ function Invoke-LlmSummary {
         [string]$PromptTemplate,
         [PSCustomObject]$Profile,
         [hashtable]$Scores = $null,  # pass 1 scores, injected as metadata
-        [string]$OverrideProvider = 'ollama',
-        [string]$OverrideModel    = '',
+        $PassModel = $null,          # Resolve-PassModel; by default the reader's main variant
         [switch]$NoTargetedRetry   # internal: a targeted retry is running, do not start another one
     )
 
@@ -127,7 +126,7 @@ function Invoke-LlmSummary {
                     $batchDict = [ordered]@{}
                     foreach ($bk in $buffer.Keys) { $batchDict[$bk] = @($buffer[$bk]) }
                     $br = Invoke-LlmSummary -ArticlesByCategory $batchDict -PromptTemplate $PromptTemplate `
-                        -Profile $Profile -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel
+                        -Profile $Profile -Scores $Scores -PassModel $PassModel
                     foreach ($kv in $br.SummaryMap.GetEnumerator()) { $mergedSummaries[$kv.Key] = $kv.Value }
                     foreach ($r in $br.Highlights) { [void]$mergedHighlights.Add($r) }
                     $buffer = [ordered]@{}; $bufferCount = 0
@@ -138,7 +137,7 @@ function Invoke-LlmSummary {
             $batchDict = [ordered]@{}
             foreach ($bk in $buffer.Keys) { $batchDict[$bk] = @($buffer[$bk]) }
             $br = Invoke-LlmSummary -ArticlesByCategory $batchDict -PromptTemplate $PromptTemplate `
-                -Profile $Profile -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel
+                -Profile $Profile -Scores $Scores -PassModel $PassModel
             foreach ($kv in $br.SummaryMap.GetEnumerator()) { $mergedSummaries[$kv.Key] = $kv.Value }
             foreach ($r in $br.Highlights) { [void]$mergedHighlights.Add($r) }
         }
@@ -162,8 +161,9 @@ function Invoke-LlmSummary {
         }
     }
 
-    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_summaries'] -and $Profile.model_summaries) { $Profile.model_summaries } else { $script:OllamaModelSummary }
-    $effectiveProvider = $OverrideProvider
+    if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Summary }
+    $effectiveModel    = $PassModel.Model
+    $effectiveProvider = $PassModel.Provider
     $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -IncludeSourceDate -Scores $Scores
     $keyMap       = $idx.KeyMap
     $articleCount = $idx.Count
@@ -196,7 +196,7 @@ function Invoke-LlmSummary {
         }
         $effectiveTemp = if ($attempt -eq 3 -or $missingKeysFromPrev.Count -gt 0) { 0.1 } else { 0.3 }
         Write-Log "LLM summaries call ($effectiveProvider/$effectiveModel, $articleCount articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
-        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary) -NumCtx $script:OllamaNumCtxSummary).Trim()
+        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
         Write-Log "DEBUG summaries — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
         $raw = $rawOrig
         $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
@@ -240,7 +240,7 @@ function Invoke-LlmSummary {
                     if ($picked.Count -gt 0) { $subDict[$cat] = $picked }
                 }
                 $sub = Invoke-LlmSummary -ArticlesByCategory $subDict -PromptTemplate $PromptTemplate -Profile $Profile `
-                    -Scores $Scores -OverrideProvider $OverrideProvider -OverrideModel $OverrideModel -NoTargetedRetry
+                    -Scores $Scores -PassModel $PassModel -NoTargetedRetry
                 foreach ($kv in $sub.SummaryMap.GetEnumerator()) {
                     if ($kv.Value) { $summaryHt[$kv.Key] = $kv.Value }
                 }
@@ -300,8 +300,7 @@ function Invoke-LlmHighlight {
         [object[]]$TopArticles,
         [hashtable]$SummaryMap,
         [PSCustomObject]$Profile,
-        [string]$OverrideProvider = 'ollama',
-        [string]$OverrideModel    = ''
+        $PassModel = $null           # Resolve-PassModel; by default the reader's main variant
     )
     if (-not $TopArticles -or $TopArticles.Count -eq 0) { return @() }
     $lang  = Get-LanguageName $Profile.language
@@ -315,12 +314,13 @@ function Invoke-LlmHighlight {
     $templateFile = Get-PromptPath -BaseDir $script:BaseDir -Lang $Profile.language -Name 'highlights.txt'
     if (-not (Test-Path $templateFile)) { throw "Highlights prompt missing: $templateFile" }
     $prompt = (Get-Content $templateFile -Raw -Encoding UTF8).Replace('{{COUNT}}', [string]$count).Replace('{{LANGUAGE}}', $lang).Replace('{{ARTICLES}}', $articlesText)
-    $effectiveProvider = if ($OverrideProvider) { $OverrideProvider } else { $script:DefaultProvider }
-    $effectiveModel    = if ($OverrideModel)    { $OverrideModel }    else { $script:DefaultModel }
+    if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Summary }
+    $effectiveProvider = $PassModel.Provider
+    $effectiveModel    = $PassModel.Model
     for ($attempt = 1; $attempt -le 2; $attempt++) {
         try {
             Write-Log "Highlights ($effectiveProvider/$effectiveModel, $count articles, attempt $attempt/2)..." -UserName $Profile.name
-            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think (Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary) -NumCtx $script:OllamaNumCtxSummary).Trim()
+            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
             $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
             if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
             $raw = $raw -replace '(?m)//[^\n]*', ''
@@ -504,8 +504,7 @@ function Invoke-LlmScoring {
         [string]$PromptTemplate,
         [PSCustomObject]$Profile,
         [string]$UserPath = "",
-        [string]$OverrideProvider = 'ollama',
-        [string]$OverrideModel    = '',
+        $PassModel = $null,          # Resolve-PassModel; by default the reader's main variant
         [switch]$DetectLanguage                 # ask the language of the items of unknown language (issue #11)
     )
 
@@ -522,8 +521,9 @@ function Invoke-LlmScoring {
         return [PSCustomObject]@{ Scores = $mockScores; Categories = @{}; Languages = @{} }
     }
 
-    $effectiveModel    = if ($OverrideModel) { $OverrideModel } elseif ($Profile.PSObject.Properties['model_scoring'] -and $Profile.model_scoring) { $Profile.model_scoring } else { $script:OllamaModelScoring }
-    $effectiveProvider = $OverrideProvider
+    if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Scoring }
+    $effectiveModel    = $PassModel.Model
+    $effectiveProvider = $PassModel.Provider
     $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -MarkUnknownLanguage:$DetectLanguage
     $keyMap       = $idx.KeyMap
     $articleCount = $idx.Count
@@ -547,7 +547,7 @@ function Invoke-LlmScoring {
     elseif ($languageRule) { $prompt = $prompt.TrimEnd() + "`n" + $languageRule }
 
     Write-Log "Scoring LLM ($effectiveProvider/$effectiveModel, $articleCount articles)..." -UserName $Profile.name
-    $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think (Get-EffectiveThink $Profile 'think_scoring' $script:OllamaThinkScoring) -NumCtx $script:OllamaNumCtxScoring).Trim()
+    $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
     Write-Log "DEBUG scoring — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
     $raw = $rawOrig
     $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''

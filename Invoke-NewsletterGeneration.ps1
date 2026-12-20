@@ -321,8 +321,7 @@ foreach ($userDir in $userDirs) {
                                                  -PromptTemplate $promptTemplate `
                                                  -Profile $profile `
                                                  -UserPath $userDir.FullName `
-                                                 -OverrideProvider $variant.ScoringProvider `
-                                                 -OverrideModel $variant.ScoringModel `
+                                                 -PassModel (Resolve-PassModel -Profile $profile -Pass Scoring -Variant $variant) `
                                                  -DetectLanguage:$langFilter.Active
         } catch {
             Write-Log "Scoring error: $_ — single-pass fallback" -Level "WARN" -UserName $userName
@@ -442,8 +441,7 @@ foreach ($userDir in $userDirs) {
                                                  -PromptTemplate $promptTemplate `
                                                  -Profile $profile `
                                                  -Scores $(if ($scoringResult) { $scoringResult.Scores } else { $null }) `
-                                                 -OverrideProvider $variant.SummaryProvider `
-                                                 -OverrideModel $variant.SummaryModel
+                                                 -PassModel (Resolve-PassModel -Profile $profile -Pass Summary -Variant $variant)
             } catch {
                 Write-Log "Summaries error: $_" -Level "ERROR" -UserName $userName
                 if ($selectedVidCount -eq 0) { continue }
@@ -464,8 +462,7 @@ foreach ($userDir in $userDirs) {
                 $highlightResult = Invoke-LlmHighlight -TopArticles $topStoryArticles `
                                                                -SummaryMap $aiResult.SummaryMap `
                                                                -Profile $profile `
-                                                               -OverrideProvider $variant.SummaryProvider `
-                                                               -OverrideModel $variant.SummaryModel
+                                                               -PassModel (Resolve-PassModel -Profile $profile -Pass Summary -Variant $variant)
                 $aiResult = [PSCustomObject]@{ Highlights = $highlightResult; SummaryMap = $aiResult.SummaryMap }
             }
         }

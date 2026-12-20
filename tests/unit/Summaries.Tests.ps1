@@ -20,6 +20,7 @@ BeforeAll {
     $script:SummaryBatchSize = 15
     $script:OllamaModelSummary = 'test-model'
     $script:OllamaModelScoring = 'test-model'
+    $script:DefaultScoringProvider = 'ollama'; $script:DefaultSummaryProvider = 'ollama'
     $script:OllamaUrl = 'http://ollama.test/api/generate'
     $script:OllamaThinkSummary = $null
     $script:OllamaThinkScoring = $null
@@ -304,7 +305,7 @@ Describe 'Scoring, highlights and prompts' {
         $script:ScoreJson = '{"scores": {"C01": 3, "C02": 9, "C03": 5, "C04": 1}}'
         function Invoke-LLMCall {
             param([string]$Provider = 'ollama', [string]$Model, [string]$Prompt, [double]$Temperature = 0.3, [object]$Think = $null)
-            $script:Calls.Add([pscustomobject]@{ Think = $Think; Temperature = $Temperature; Model = $Model; Prompt = $Prompt })
+            $script:Calls.Add([pscustomobject]@{ Think = $Think; Temperature = $Temperature; Model = $Model; Prompt = $Prompt; Provider = $Provider })
             $script:ScoreJson
         }
         function New-TestScoringArticle {
@@ -319,6 +320,14 @@ Describe 'Scoring, highlights and prompts' {
     }
     AfterAll {
         $script:OllamaThinkScoring = $null; $script:ScoreOffset = 0
+    }
+
+    Context 'scoring: global provider when no pass model is given' {
+        It 'calls the provider of DEFAULT_SCORING_PROVIDER' {
+            $script:Calls.Clear(); $script:DefaultScoringProvider = 'openai'
+            try { $null = Invoke-Scoring $script:pNone } finally { $script:DefaultScoringProvider = 'ollama' }
+            $script:Calls[0].Provider | Should-BeString 'openai'
+        }
     }
 
     Context 'scoring: think and score offset' {
@@ -437,6 +446,12 @@ Describe 'Scoring, highlights and prompts' {
             $script:Calls[0].Think | Should-BeFalse
             $script:Calls[0].Temperature | Should-Be 0.4
             @($f).Count | Should-Be 2
+        }
+
+        It 'uses the global summaries model when no pass model is given' {
+            $script:Calls.Clear()
+            $null = Invoke-LlmHighlight -TopArticles $script:top -SummaryMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone
+            $script:Calls[0].Model | Should-BeString 'test-model'
         }
 
         It 'sends no think for a profile without setting' {
