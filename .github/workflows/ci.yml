@@ -51,7 +51,7 @@ jobs:
       - name: Install the UI requirements
         run: pip install -r ui/requirements.txt
       - name: Python syntax
-        run: python -m py_compile ui/*.py
+        run: python -m py_compile ui/*.py ui/routers/*.py
       - name: Install Pester
         shell: pwsh
         run: Install-PSResource -Name Pester -Version $env:PESTER_VERSION -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop

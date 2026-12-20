@@ -1,0 +1,651 @@
+"""Feeds page: categories, feeds, feed checks and detection, YouTube imports."""
+import csv
+import datetime
+import io
+import json
+import re
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+import feedparser
+import httpx
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse, quote
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+import config
+import git_utils
+import storage
+from i18n import t
+from web import templates, verify
+from core import (
+    LOG_FILE, _is_user_dir, feed_language_value, language_code, list_users, load_feeds, save_feeds,
+    source_language_options,
+)
+
+router = APIRouter()
+
+
+def remove_category_from_profiles(cat_name: str) -> list[str]:
+    """Removes a deleted category from every profile: categories, display order, feed choices.
+    Returns the profile files changed."""
+    changed = []
+    for user_dir in sorted(config.USERS_DIR.iterdir()) if config.USERS_DIR.is_dir() else []:
+        if not _is_user_dir(user_dir):
+            continue
+        profile_file = user_dir / "profile.json"
+        try:
+            p = storage.read_json(profile_file)
+        except (OSError, storage.DamagedFileError):
+            continue   # a damaged profile is logged and left as it is
+        modified = False
+        for key in ("categories", "category_order"):
+            if isinstance(p.get(key), list) and cat_name in p[key]:
+                p[key] = [c for c in p[key] if c != cat_name]
+                modified = True
+        if isinstance(p.get("feed_overrides"), dict) and cat_name in p["feed_overrides"]:
+            del p["feed_overrides"][cat_name]
+            modified = True
+        if modified:
+            storage.write_json_atomic(profile_file, p)
+            changed.append(f"users/{user_dir.name}/profile.json")
+    return changed
+
+
+def _parse_feed_errors(days: int = 7) -> dict:
+    """Reads the logs of the last N days to find the feeds in error.
+
+    Returns { feed_name: {"status": str, "last_seen": str, "reason": str, "occurrences": int} }.
+    Matched line: `[WARN] Fetch error [RSS|YouTube] <feed_name>: <reason>`
+    """
+    health: dict[str, dict] = {}
+    cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
+
+    log_files: list[Path] = []
+    if LOG_FILE.exists():
+        log_files.append(LOG_FILE)
+    archive_dir = config.GIT_DIR / "log-archives"
+    if archive_dir.exists():
+        for f in sorted(archive_dir.glob("newsletter-*.log")):
+            try:
+                if datetime.datetime.fromtimestamp(f.stat().st_mtime) > cutoff:
+                    log_files.append(f)
+            except OSError:
+                continue
+
+    pattern = re.compile(
+        r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) "
+        r"\[WARN\] Fetch error \[(?P<name>[^\]]+)\](?: (?P<yt_name>[^:]+?))? ?: (?P<reason>.+)$"
+    )
+
+    for log_file in log_files:
+        try:
+            for line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                m = pattern.match(line)
+                if not m:
+                    continue
+                try:
+                    ts = datetime.datetime.strptime(m.group("ts"), "%Y-%m-%d %H:%M:%S")
+                except ValueError:
+                    continue
+                if ts < cutoff:
+                    continue
+                # `[RSS] name` / `[YouTube] name` → the feed name follows the type
+                name_in_log = m.group("name").strip()
+                yt_name = (m.group("yt_name") or "").strip()
+                feed_name = yt_name if name_in_log in ("RSS", "YouTube") and yt_name else name_in_log
+                reason = m.group("reason").strip()
+                # Short classification
+                if "404" in reason:
+                    status = "HTTP 404"
+                elif "403" in reason:
+                    status = "HTTP 403"
+                elif "500" in reason or "502" in reason or "503" in reason:
+                    status = "HTTP 5xx"
+                elif "timed out" in reason.lower() or "timeout" in reason.lower():
+                    status = "Timeout"
+                elif "xml" in reason.lower() or "parse" in reason.lower():
+                    status = "Parse error"
+                else:
+                    status = "Error"
+                entry = health.get(feed_name)
+                if entry is None or ts > entry["_last_dt"]:
+                    health[feed_name] = {
+                        "status": status,
+                        "last_seen": ts.strftime("%Y-%m-%d %H:%M"),
+                        "reason": reason[:120],
+                        "occurrences": (entry["occurrences"] if entry else 0) + 1,
+                        "_last_dt": ts,
+                    }
+                else:
+                    entry["occurrences"] += 1
+        except OSError:
+            continue
+
+    # Drop internal _last_dt before returning
+    for v in health.values():
+        v.pop("_last_dt", None)
+    return health
+
+
+@router.get("/feeds", response_class=HTMLResponse)
+def feeds_page(request: Request, _=Depends(verify)):
+    feeds_data = load_feeds()
+    feed_health = _parse_feed_errors(days=7)
+    reader_cats = [u.get("categories") or [] for u in list_users()]   # how many readers use each category
+    return templates.TemplateResponse(request, "feeds.html", {
+        "request": request,
+        "categories": feeds_data.get("categories", []),
+        "category_readers": {c["name"]: sum(1 for cats in reader_cats if c["name"] in cats)
+                             for c in feeds_data.get("categories", [])},
+        "feed_health": feed_health,
+        "label_languages": {k: v for k, v in config.LANGUAGES.items() if k != "en"},
+        "source_language_options": source_language_options(feeds_data, extra=config.OTHER_SOURCE_LANGUAGES),
+        "version": config.APP_VERSION,
+    })
+
+
+@router.post("/feeds/category")
+def add_category(
+    request: Request,
+    name: str = Form(...),
+    emoji: str = Form("📁"),
+    _=Depends(verify),
+):
+    data = load_feeds()
+    if any(c["name"] == name for c in data["categories"]):
+        raise HTTPException(status_code=400, detail="Category already exists")
+    data["categories"].append({"name": name, "emoji": emoji, "feeds": []})
+    save_feeds(data)
+    git_utils.commit(
+        f'feat(feeds): add category "{name}"',
+        ["feeds.json"]
+    )
+    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category “{name}” created.', name=name))}", status_code=303)
+
+
+@router.post("/feeds/category/{cat_name}/rename")
+async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
+    """Renames a category in feeds.json AND in every user profile; also saves the names shown in the
+    newsletters of other languages ("labels": {"fr": "..."}, label_<code> fields; empty = the name itself)."""
+    form = await request.form()
+    new_name = str(form.get("new_name", "")).strip()
+    if not new_name:
+        raise HTTPException(status_code=400, detail="Empty name")
+    data = load_feeds()
+    cat = next((c for c in data["categories"] if c["name"] == cat_name), None)
+    if cat is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    if new_name != cat_name and any(c["name"] == new_name for c in data["categories"]):
+        return RedirectResponse(f"/feeds?toast={quote(t(request, 'A category with this name already exists.'))}&toast_type=danger", status_code=303)
+    labels = {code: str(form.get(f"label_{code}", "")).strip()[:80] for code in config.LANGUAGES if code != "en"}
+    labels = {k: v for k, v in labels.items() if v}
+    if labels:
+        cat["labels"] = labels
+    else:
+        cat.pop("labels", None)
+    cat["name"] = new_name
+    save_feeds(data)
+    if new_name == cat_name:
+        git_utils.commit(f'feat(feeds): translations of the category "{cat_name}"', ["feeds.json"])
+        return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category saved.'))}", status_code=303)
+
+    # Update every user profile
+    files_changed = ["feeds.json"]
+    for user_dir in sorted(config.USERS_DIR.iterdir()):
+        profile_file = user_dir / "profile.json"
+        if not user_dir.is_dir() or not profile_file.exists():
+            continue
+        try:
+            p = storage.read_json(profile_file)
+        except (OSError, storage.DamagedFileError):
+            continue   # a damaged profile is logged and left as it is
+        modified = False
+        # Update categories[]
+        if p.get("categories"):
+            new_cats = [new_name if c == cat_name else c for c in p["categories"]]
+            if new_cats != p["categories"]:
+                p["categories"] = new_cats
+                modified = True
+        # Update the display order
+        if p.get("category_order") and cat_name in p["category_order"]:
+            p["category_order"] = [new_name if c == cat_name else c for c in p["category_order"]]
+            modified = True
+        # Update the feed_overrides keys
+        if p.get("feed_overrides") and cat_name in p["feed_overrides"]:
+            p["feed_overrides"][new_name] = p["feed_overrides"].pop(cat_name)
+            modified = True
+        if modified:
+            storage.write_json_atomic(profile_file, p)
+            files_changed.append(f"users/{user_dir.name}/profile.json")
+
+    git_utils.commit(
+        f'feat(feeds): rename category "{cat_name}" → "{new_name}"',
+        files_changed
+    )
+    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category renamed to “{name}”.', name=new_name))}", status_code=303)
+
+
+@router.post("/feeds/category/{cat_name}/delete")
+def delete_category(request: Request, cat_name: str, _=Depends(verify)):
+    data = load_feeds()
+    data["categories"] = [c for c in data["categories"] if c["name"] != cat_name]
+    save_feeds(data)
+    # The readers lose it too, as a rename updates them (issue #1)
+    profiles = remove_category_from_profiles(cat_name)
+    git_utils.commit(
+        f'feat(feeds): remove category "{cat_name}"',
+        ["feeds.json", *profiles]
+    )
+    msg = t(request, 'Category “{name}” deleted.', name=cat_name)
+    if profiles:
+        msg += " " + t(request, "It was removed from {n} reader profile(s).", n=len(profiles))
+    return RedirectResponse(f"/feeds?toast={quote(msg)}&toast_type=warning", status_code=303)
+
+
+@router.post("/feeds/category/{cat_name}/feed")
+def add_feed(
+    request: Request,
+    cat_name: str,
+    feed_name: str = Form(...),
+    feed_url: str = Form(...),
+    feed_language: str = Form(""),
+    _=Depends(verify),
+):
+    data = load_feeds()
+    for cat in data["categories"]:
+        if cat["name"] == cat_name:
+            if any(f["url"] == feed_url for f in cat.get("feeds", [])):
+                raise HTTPException(status_code=400, detail="Feed URL already exists")
+            feed = {"name": feed_name, "url": feed_url}
+            if feed_language_value(feed_language):
+                feed["language"] = feed_language_value(feed_language)
+            cat.setdefault("feeds", []).append(feed)
+            break
+    else:
+        raise HTTPException(status_code=404, detail="Category not found")
+    save_feeds(data)
+    git_utils.commit(
+        f'feat(feeds): add feed "{feed_name}" to category "{cat_name}"',
+        ["feeds.json"]
+    )
+    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” added.', name=feed_name))}", status_code=303)
+
+
+@router.post("/feeds/category/{cat_name}/feed/language")
+def set_feed_language(request: Request, cat_name: str, feed_url: str = Form(...), language: str = Form(""), _=Depends(verify)):
+    """Language of a feed (issue #11): a code, "auto" (detected per item by the AI) or empty (the feed's own)."""
+    value = feed_language_value(language)
+    if language.strip() and not value:
+        return RedirectResponse(f"/feeds?toast={quote(t(request, 'Unknown language code: {code}', code=language.strip()[:20]))}&toast_type=danger", status_code=303)
+    data = load_feeds()
+    cat = next((c for c in data["categories"] if c["name"] == cat_name), None)
+    feed = next((f for f in (cat or {}).get("feeds", []) if f.get("url") == feed_url), None)
+    if feed is None:
+        raise HTTPException(status_code=404, detail="Feed not found")
+    if value:
+        feed["language"] = value
+    else:
+        feed.pop("language", None)
+    save_feeds(data)
+    name = feed.get("name", feed_url)
+    git_utils.commit(f'feat(feeds): language of "{name}" = {value or "from the feed"}', ["feeds.json"])
+    msg = t(request, "Language of “{name}” saved.", name=name)
+    return RedirectResponse(f"/feeds?toast={quote(msg)}", status_code=303)
+
+
+@router.post("/feeds/category/{cat_name}/feed/delete")
+def delete_feed(request: Request, cat_name: str, feed_url: str = Form(...), _=Depends(verify)):
+    data = load_feeds()
+    feed_name = feed_url
+    for cat in data["categories"]:
+        if cat["name"] == cat_name:
+            for f in cat.get("feeds", []):
+                if f["url"] == feed_url:
+                    feed_name = f.get("name", feed_url)
+            cat["feeds"] = [f for f in cat.get("feeds", []) if f["url"] != feed_url]
+            break
+    save_feeds(data)
+    git_utils.commit(
+        f'feat(feeds): remove feed from category "{cat_name}"',
+        ["feeds.json"]
+    )
+    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” deleted.', name=feed_name))}&toast_type=warning", status_code=303)
+
+
+_YT_CHANNEL_RE = re.compile(r"channel_id=(UC[\w-]+)")
+
+
+_YT_URL_RE     = re.compile(r"youtube\.com/(?:channel|c|user)/(UC[\w-]+|[\w-]+)")
+
+
+_YT_HANDLE_RE  = re.compile(r"youtube\.com/@([\w.-]+)")
+
+
+def _extract_yt_channel_id(url: str) -> str | None:
+    """Extracts the UC... channel_id from any YouTube URL."""
+    m = _YT_CHANNEL_RE.search(url)
+    if m:
+        return m.group(1)
+    m = _YT_URL_RE.search(url)
+    if m and m.group(1).startswith("UC"):
+        return m.group(1)
+    return None
+
+
+async def _yt_channel_info(url: str, request: Request = None) -> dict:
+    """
+    From a YouTube URL (channel, @handle, RSS),
+    returns {"ok": True, "rss_url": ..., "name": ...} or {"ok": False, "error": ...}.
+    """
+    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+    headers = {
+        "User-Agent": ua,
+        "Accept-Language": "en-US,en;q=0.9",
+        # Skip the YouTube GDPR consent page (redirect to consent.youtube.com)
+        "Cookie": "CONSENT=YES+cb; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiAjr2oBg",
+    }
+
+    channel_id = _extract_yt_channel_id(url)
+    fetch_url  = url
+
+    # Already an RSS URL: rebuild the channel URL to get the name
+    if "feeds/videos.xml" in url and channel_id:
+        fetch_url = f"https://www.youtube.com/channel/{channel_id}"
+
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+            resp = await client.get(fetch_url, headers=headers)
+            html = resp.text
+
+        # Make sure we did not land on the consent page
+        if "consent.youtube.com" in str(resp.url):
+            return {"ok": False, "error": t(request, "YouTube asks for consent — the page cannot be reached")}
+
+        # Name: og:title or <title>
+        m = re.search(r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']', html)
+        name = m.group(1).strip() if m else ""
+        if not name:
+            m = re.search(r"<title>([^<]+)</title>", html, re.IGNORECASE)
+            name = m.group(1).replace(" - YouTube", "").strip() if m else ""
+
+        # channel_id, if not found in the URL yet
+        if not channel_id:
+            for pattern in [
+                r'"channelId"\s*:\s*"(UC[\w-]+)"',
+                r'channel_id=(UC[\w-]+)',
+                r'"externalId"\s*:\s*"(UC[\w-]+)"',
+                r'/channel/(UC[\w-]+)',
+            ]:
+                m = re.search(pattern, html)
+                if m:
+                    channel_id = m.group(1)
+                    break
+
+        if not channel_id:
+            return {"ok": False, "error": t(request, "Channel id not found. Try the /channel/UCxxxxxxx URL directly.")}
+
+        rss_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
+        return {"ok": True, "rss_url": rss_url, "name": name or channel_id}
+
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+@router.post("/feeds/youtube-info")
+async def youtube_info(request: Request, _=Depends(verify)):
+    body = await request.json()
+    url  = (body.get("url") or "").strip()
+    if not url:
+        return {"ok": False, "error": t(request, "Missing URL")}
+    # Also accepts a bare UCxxxxxxxxx id
+    if re.fullmatch(r"UC[\w-]+", url):
+        url = f"https://www.youtube.com/channel/{url}"
+    if not url.startswith("http"):
+        return {"ok": False, "error": t(request, "Invalid URL")}
+    return await _yt_channel_info(url, request)
+
+
+@router.post("/feeds/test")
+async def test_feed(request: Request, _=Depends(verify)):
+    body = await request.json()
+    url = body.get("url", "")
+    # YouTube feeds cannot be tested over HTTP from this server (TLS fingerprinting).
+    # Only the format is checked.
+    if "youtube.com/feeds/videos.xml" in url:
+        m = _YT_CHANNEL_RE.search(url)
+        if m:
+            return {"ok": True, "titles": [], "feed_title": f"YouTube channel {m.group(1)}"}
+        return {"ok": False, "error": t(request, "Invalid YouTube URL (no channel_id)")}
+    try:
+        parsed = feedparser.parse(url)
+        if not parsed.entries:
+            # Retry with a browser User-Agent
+            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0 Newsletter-Bot/1.0"})
+                parsed = feedparser.parse(resp.content)
+        if not parsed.entries:
+            return {"ok": False, "error": t(request, "Invalid or unreachable feed")}
+        titles = [e.get("title", "(sans titre)") for e in parsed.entries[:3]]
+        return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url), "language": language_code(parsed.feed.get("language", ""))}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+class _LinkParser(HTMLParser):
+    """Extracts the <link rel="alternate" type="application/rss+xml|atom+xml"> tags."""
+    def __init__(self):
+        super().__init__()
+        self.feeds: list[dict] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "link":
+            return
+        d = dict(attrs)
+        if d.get("rel") == "alternate" and d.get("type", "") in (
+            "application/rss+xml", "application/atom+xml"
+        ):
+            href = d.get("href", "").strip()
+            if href:
+                self.feeds.append({"url": href, "name": d.get("title", "").strip()})
+
+
+async def _fetch_feed(url: str):
+    """Fetch and parse RSS/Atom feed, retrying with browser UA if no entries found."""
+    parsed = feedparser.parse(url)
+    if not parsed.entries:
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0 Newsletter-Bot/1.0"})
+                parsed = feedparser.parse(resp.content)
+        except Exception:
+            pass
+    return parsed
+
+
+@router.post("/feeds/detect")
+async def detect_feed(request: Request, _=Depends(verify)):
+    body = await request.json()
+    url = body.get("url", "").strip()
+    if not url:
+        return {"ok": False, "error": t(request, "Missing URL")}
+
+    # Step 1: the URL may already be a valid RSS feed (with a fallback User-Agent)
+    parsed = await _fetch_feed(url)
+    if parsed.entries:
+        return {"ok": True, "feeds": [{"url": url, "name": parsed.feed.get("title", ""), "language": language_code(parsed.feed.get("language", ""))}]}
+
+    # Step 2: fetch the HTML page and look for <link rel="alternate">
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; NewsletterDetector/1.0)"}
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=10) as client:
+            resp = await client.get(url, headers=headers)
+            html_content = resp.text
+    except Exception as e:
+        return {"ok": False, "error": t(request, "Cannot reach the site: {e}", e=e)}
+
+    link_parser = _LinkParser()
+    try:
+        link_parser.feed(html_content)
+    except Exception:
+        pass
+
+    feeds = []
+    for f in link_parser.feeds:
+        abs_url = urljoin(url, f["url"])
+        p = feedparser.parse(abs_url)
+        name = f["name"] or p.feed.get("title", "") if not p.bozo else f["name"]
+        feeds.append({"url": abs_url, "name": name or abs_url, "language": language_code(p.feed.get("language", ""))})
+
+    if feeds:
+        return {"ok": True, "feeds": feeds}
+
+    # Step 3: try the usual paths
+    base_url = f"{urlparse(url).scheme}://{urlparse(url).netloc}"
+    for path in ["/feed", "/rss", "/feed.xml", "/rss.xml", "/atom.xml",
+                 "/feeds/posts/default", "/feed/rss2"]:
+        candidate = base_url + path
+        p = feedparser.parse(candidate)
+        if not p.bozo and p.entries:
+            feeds.append({"url": candidate, "name": p.feed.get("title", candidate), "language": language_code(p.feed.get("language", ""))})
+            break
+
+    if feeds:
+        return {"ok": True, "feeds": feeds}
+
+    return {"ok": False, "error": t(request, "No RSS feed found on this site")}
+
+
+def _parse_csv(content: str) -> list[dict]:
+    """Parses the Google Takeout CSV (current format): id, URL, title."""
+    channels = []
+    try:
+        reader = csv.DictReader(content.splitlines())
+        for row in reader:
+            # Column names are in French or English depending on the account locale
+            channel_id = (
+                row.get("ID des chaînes") or row.get("Channel Id") or ""
+            ).strip()
+            title = (
+                row.get("Titres des chaînes") or row.get("Channel Title") or ""
+            ).strip()
+            if channel_id.startswith("UC"):
+                rss_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
+                channels.append({"name": title or channel_id, "url": rss_url})
+    except Exception:
+        pass
+    return channels
+
+
+def _parse_opml(xml_content: str) -> list[dict]:
+    """Extracts the YouTube channels from OPML content (old Takeout format)."""
+    try:
+        root = ET.fromstring(xml_content)
+    except ET.ParseError:
+        return []
+    channels = []
+    for outline in root.iter("outline"):
+        url = outline.get("xmlUrl", "")
+        if "youtube.com/feeds" in url:
+            name = (outline.get("title") or outline.get("text") or "Unnamed channel").strip()
+            channels.append({"name": name, "url": url})
+    return channels
+
+
+async def _extract_channels(file: UploadFile) -> list[dict]:
+    """Accepts a Google Takeout ZIP (CSV or OPML), or a CSV, XML or OPML file."""
+    data = await file.read()
+    fname = (file.filename or "").lower()
+
+    if fname.endswith(".zip"):
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                names = zf.namelist()
+                # Prefer files whose name contains "abonnement" or "subscription"
+                priority = sorted(
+                    names,
+                    key=lambda n: 0 if any(
+                        k in n.lower() for k in ("abonnement", "subscription")
+                    ) else 1,
+                )
+                for name in priority:
+                    nl = name.lower()
+                    if nl.endswith(".csv"):
+                        content = zf.read(name).decode("utf-8", errors="replace")
+                        channels = _parse_csv(content)
+                        if channels:
+                            return channels
+                    elif nl.endswith((".xml", ".opml")):
+                        content = zf.read(name).decode("utf-8", errors="replace")
+                        channels = _parse_opml(content)
+                        if channels:
+                            return channels
+        except zipfile.BadZipFile:
+            return []
+        return []
+
+    if fname.endswith(".csv"):
+        return _parse_csv(data.decode("utf-8", errors="replace"))
+
+    return _parse_opml(data.decode("utf-8", errors="replace"))
+
+
+@router.get("/feeds/import-youtube", response_class=HTMLResponse)
+def import_youtube_page(request: Request, _=Depends(verify)):
+    feeds_data = load_feeds()
+    return templates.TemplateResponse(request, "import_youtube.html", {
+        "request": request,
+        "categories": [c["name"] for c in feeds_data.get("categories", [])],
+        "version": config.APP_VERSION,
+    })
+
+
+@router.post("/feeds/import-youtube", response_class=HTMLResponse)
+async def import_youtube_parse(
+    request: Request,
+    file: UploadFile = File(...),
+    _=Depends(verify),
+):
+    channels = await _extract_channels(file)
+    feeds_data = load_feeds()
+    categories = [c["name"] for c in feeds_data.get("categories", [])]
+    return templates.TemplateResponse(request, "import_youtube_assign.html", {
+        "request": request,
+        "channels": channels,
+        "categories": categories,
+        "channels_json": json.dumps(channels, ensure_ascii=False),
+        "version": config.APP_VERSION,
+    })
+
+
+@router.post("/feeds/import-youtube/confirm")
+async def import_youtube_confirm(request: Request, _=Depends(verify)):
+    form = await request.form()
+    channels = json.loads(form.get("channels_json", "[]"))
+
+    data = load_feeds()
+    added = skipped = 0
+
+    for i, ch in enumerate(channels):
+        if not form.get(f"sel_{i}"):
+            continue
+        cat_name = form.get(f"cat_{i}", "")
+        if not cat_name:
+            continue
+        for cat in data["categories"]:
+            if cat["name"] == cat_name:
+                existing = [f["url"] for f in cat.get("feeds", [])]
+                if ch["url"] not in existing:
+                    cat.setdefault("feeds", []).append({"name": ch["name"], "url": ch["url"]})
+                    added += 1
+                else:
+                    skipped += 1
+                break
+
+    save_feeds(data)
+    if added > 0:
+        git_utils.commit(
+            f"feat(feeds): import {added} YouTube channels from subscriptions",
+            ["feeds.json"],
+        )
+    return RedirectResponse(f"/feeds?yt_added={added}&yt_skipped={skipped}", status_code=303)

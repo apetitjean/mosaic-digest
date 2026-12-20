@@ -225,7 +225,7 @@
   "YouTube and YouTube Music": "YouTube et YouTube Music",
   "YouTube asks for consent — the page cannot be reached": "YouTube demande un consentement — impossible d'accéder à la page",
   "YouTube export file": "Fichier d'export YouTube",
-  "_comment": "French translation of the interface. Key = English text used in templates and main.py; value = French text. Missing keys fall back to English.",
+  "_comment": "French translation of the interface. Key = English text used in templates and the Python code; value = French text. Missing keys fall back to English.",
   "articles kept, 1–10": "articles conservés, 1–10",
   "before importing.": "avant d'importer.",
   "disabled": "désactivé",
