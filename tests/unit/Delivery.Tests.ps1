@@ -12,7 +12,7 @@ BeforeAll {
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
     $script:cfg = @{ SMTP_HOST = 'smtp.example.invalid' }
 
-    function New-Articles([string[]]$Urls) {
+    function New-TestArticle([string[]]$Urls) {
         $d = [System.Collections.Specialized.OrderedDictionary]::new()
         $d['Tech'] = @($Urls | ForEach-Object { [pscustomobject]@{ Link = $_; Title = $_ } })
         $d
@@ -30,7 +30,7 @@ BeforeAll {
     function Invoke-Delivery([string]$Root, [bool]$Already = $false, [string]$Key = '2026-12-21') {
         Complete-Delivery -HtmlContent '<html></html>' -Profile ([pscustomobject]@{ name = 'Alice'; email = 'alice@example.invalid' }) `
             -DeliveryDir "$Root/archives" -DeliveryKey $Key -UserPath "$Root/user" `
-            -Articles (New-Articles @('https://a.example/1', 'https://a.example/2')) -AlreadyRemembered $Already -UserName 'Alice'
+            -Articles (New-TestArticle @('https://a.example/1', 'https://a.example/2')) -AlreadyRemembered $Already -UserName 'Alice'
     }
 }
 

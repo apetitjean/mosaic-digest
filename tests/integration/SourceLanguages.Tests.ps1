@@ -28,7 +28,7 @@ Describe 'Source languages in the interface (issue #11)' -Skip:$skipUi -Because 
         $script:mock.Routes['/fr.xml'] = "<?xml version=`"1.0`" encoding=`"utf-8`"?><rss version=`"2.0`"><channel><title>Le Flux</title><link>https://example.org</link><description>d</description><language>fr-FR</language><item><title>Un</title><link>https://example.org/1</link><pubDate>$now</pubDate></item></channel></rss>"
         $script:ui = Start-MosaicUi -DataDir $script:data -Port 18610 -Username 'lang' -Password 'lang-test'
 
-        function Get-Feeds { (Get-Content "$script:data/feeds.json" -Raw | ConvertFrom-Json).categories[0].feeds }
+        function Get-TestFeedList { (Get-Content "$script:data/feeds.json" -Raw | ConvertFrom-Json).categories[0].feeds }
         function Get-Profile { Get-Content "$script:data/users/ivan/profile.json" -Raw | ConvertFrom-Json }
         function Save-Reader([object[]]$Extra) {
             $form = @(@('email', 'ivan@example.com'), @('enabled', 'on'), @('language', 'ru'), @('feeds_selected', 'Science||https://example.org/de.xml')) + $Extra
@@ -52,27 +52,27 @@ Describe 'Source languages in the interface (issue #11)' -Skip:$skipUi -Because 
         It 'changes the language of a feed' {
             $r = Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/category/Science/feed/language' -Lang 'en' -Form @(@('feed_url', 'https://example.org/plain.xml'), @('language', 'auto'))
             $r.StatusCode | Should-Be 303
-            (Get-Feeds | Where-Object name -eq 'Plain').language | Should-BeString 'auto'
+            (Get-TestFeedList | Where-Object name -eq 'Plain').language | Should-BeString 'auto'
         }
 
         It 'an empty value removes it (the RSS element is used)' {
             $null = Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/category/Science/feed/language' -Lang 'en' -Form @(@('feed_url', 'https://example.org/plain.xml'), @('language', ''))
-            (Get-Feeds | Where-Object name -eq 'Plain').PSObject.Properties.Name | Should-NotContainCollection 'language'
+            (Get-TestFeedList | Where-Object name -eq 'Plain').PSObject.Properties.Name | Should-NotContainCollection 'language'
         }
 
         It 'refuses a value that is not a language code' {
             $null = Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/category/Science/feed/language' -Lang 'en' -Form @(@('feed_url', 'https://example.org/de.xml'), @('language', '<b>x</b>'))
-            (Get-Feeds | Where-Object name -eq 'Spektrum').language | Should-BeString 'de'
+            (Get-TestFeedList | Where-Object name -eq 'Spektrum').language | Should-BeString 'de'
         }
 
         It 'stores the language of a new feed (region removed)' {
             $null = Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/category/Science/feed' -Lang 'en' -Form @(@('feed_name', 'Le Monde'), @('feed_url', 'https://example.org/lemonde.xml'), @('feed_language', 'fr-FR'))
-            (Get-Feeds | Where-Object name -eq 'Le Monde').language | Should-BeString 'fr'
+            (Get-TestFeedList | Where-Object name -eq 'Le Monde').language | Should-BeString 'fr'
         }
 
         It 'a new feed without a language has no language key' {
             $null = Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/category/Science/feed' -Lang 'en' -Form @(@('feed_name', 'Bare'), @('feed_url', 'https://example.org/bare.xml'), @('feed_language', ''))
-            (Get-Feeds | Where-Object name -eq 'Bare').PSObject.Properties.Name | Should-NotContainCollection 'language'
+            (Get-TestFeedList | Where-Object name -eq 'Bare').PSObject.Properties.Name | Should-NotContainCollection 'language'
         }
 
         It 'detection returns the language of the RSS feed, to pre-fill the form' {

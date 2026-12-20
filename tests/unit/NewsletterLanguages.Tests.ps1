@@ -19,7 +19,7 @@ BeforeAll {
     $script:repo = Get-RepoRoot
     . "$script:repo/Mosaic-I18n.ps1"
     function Read-Json([string]$Code) { Get-Content "$script:repo/i18n/newsletter.$Code.json" -Raw | ConvertFrom-Json -AsHashtable }
-    function Get-Placeholders([string]$Text) { @([regex]::Matches($Text, '\{\d+\}').Value | Sort-Object -Unique) }
+    function Get-Placeholder([string]$Text) { @([regex]::Matches($Text, '\{\d+\}').Value | Sort-Object -Unique) }
     $script:en = Read-Json 'en'
     # Keys the reader sees: everything but the LLM instructions and the file comment
     $script:visibleKeys = @($script:en.Keys | Where-Object { -not $_.StartsWith('_') -and -not $_.StartsWith('llm.') })
@@ -50,7 +50,7 @@ Describe 'Newsletter strings in <Name> (<Code>), issue #2' -ForEach $languages {
 
     It 'keeps the placeholders of each English text' {
         $bad = foreach ($k in $script:tr.Keys | Where-Object { -not $_.StartsWith('_') }) {
-            if ($script:en.ContainsKey($k) -and ((Get-Placeholders $script:en[$k]) -join ',') -ne ((Get-Placeholders $script:tr[$k]) -join ',')) { $k }
+            if ($script:en.ContainsKey($k) -and ((Get-Placeholder $script:en[$k]) -join ',') -ne ((Get-Placeholder $script:tr[$k]) -join ',')) { $k }
         }
         @($bad) | Should-BeCollection @()
     }

@@ -26,10 +26,10 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
         $repo = Get-RepoRoot
         $script:current = [regex]::Match((Get-Content "$repo/ui/config.py" -Raw), 'APP_VERSION = "([^"]+)"').Groups[1].Value
         $script:mock = Start-MockLlmServer -Port 18631
-        function Set-Ps([long]$Size, [long]$Vram) {
+        function Set-TestOllamaProcess([long]$Size, [long]$Vram) {
             $script:mock.Routes['/api/ps'] = (@{ models = @(@{ name = 'gemma4:e4b'; size = $Size; size_vram = $Vram }) } | ConvertTo-Json -Depth 4 -Compress)
         }
-        Set-Ps 1000 1000
+        Set-TestOllamaProcess 1000 1000
 
         $script:tmp = Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-feedback-$PID-$(Get-Random)"
         $script:data = Join-Path $script:tmp 'data'
@@ -50,7 +50,7 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
             }
             [pscustomobject]@{ Response = $r; Query = $q }
         }
-        function Set-Deliveries([int]$FirstDaysAgo, [int]$Count) {
+        function Set-TestDelivery([int]$FirstDaysAgo, [int]$Count) {
             $d = [ordered]@{}
             for ($i = 0; $i -lt $Count; $i++) { $d[(Get-Date).AddDays(-$FirstDaysAgo + $i).ToString('yyyy-MM-dd')] = 'sent' }
             $d[(Get-Date).AddDays(-1).ToString('yyyy-MM-dd') + '-digest'] = 'failed'
@@ -77,12 +77,12 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
         }
 
         It 'reads CPU when the model is not in video memory' {
-            Set-Ps 1000 0
+            Set-TestOllamaProcess 1000 0
             Get-Page '/feedback' | Should-MatchString 'Ollama hardware: CPU'
         }
 
         It 'and a split between both' {
-            Set-Ps 1000 400
+            Set-TestOllamaProcess 1000 400
             Get-Page '/feedback' | Should-MatchString 'Ollama hardware: GPU 40 % / CPU 60 %'
         }
 
@@ -91,7 +91,7 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
             $r = Invoke-MosaicUi $script:ui -Path '/feedback' -Lang 'en'
             $r.StatusCode | Should-Be 200
             $r.Content | Should-MatchString 'Ollama hardware: unknown'
-            Set-Ps 1000 1000
+            Set-TestOllamaProcess 1000 1000
         }
 
         It 'is translated in French' {
@@ -164,12 +164,12 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
         }
 
         It 'not before three weeks' {
-            Set-Deliveries -FirstDaysAgo 10 -Count 8
+            Set-TestDelivery -FirstDaysAgo 10 -Count 8
             Get-Page '/' | Should-NotMatchString 'Tell us how it goes'
         }
 
         It 'after three weeks, with the number of newsletters sent' {
-            Set-Deliveries -FirstDaysAgo 30 -Count 12
+            Set-TestDelivery -FirstDaysAgo 30 -Count 12
             Get-Page '/' | Should-MatchString 'Mosaic has sent 12 newsletters\. Tell us how it goes\?'
         }
 
