@@ -11,6 +11,7 @@ Requires the UI requirements, Playwright, and its Chromium browser.
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,10 @@ import sys
 import tempfile
 import time
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 
+from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[2]
@@ -280,6 +284,59 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
 
         check("log_markup_remains_text_control", log_text)
 
+        def tracking_detail() -> dict:
+            sys.path.insert(0, str(REPO / "ui"))
+            os.environ["MOSAIC_DATA_DIR"] = str(data)
+            os.environ["MOSAIC_LOG_FILE"] = str(log_path)
+            os.environ["UPDATE_CHECK"] = "false"
+            import main
+            from routers import logs
+            today = dt.date.today().isoformat()
+            logs._fetch_tracking_data = lambda days=30: {"alice": {today: {
+                "count": 1, "first": "10:00 UTC", "times": [MARKUP],
+            }}}
+            previous_directory = Path.cwd()
+            try:
+                os.chdir(REPO / "ui")
+                with TestClient(main.app) as client:
+                    response = client.get("/tracking", headers={"Authorization": AUTH})
+                    assert response.status_code == 200, response.text
+            finally:
+                os.chdir(previous_directory)
+            class TrackingHandler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    body = response.text.encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+                def log_message(self, fmt, *args):
+                    pass
+
+            tracking_server = ThreadingHTTPServer(("127.0.0.1", 0), TrackingHandler)
+            threading.Thread(target=tracking_server.serve_forever, daemon=True).start()
+            tracking_page = context.new_page()
+            tracking_page.add_init_script(BOOTSTRAP_STUB)
+            tracking_page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(
+                status=200, content_type="application/javascript", body="",
+            ))
+            tracking_page.goto(f"http://127.0.0.1:{tracking_server.server_port}/tracking", wait_until="domcontentloaded")
+            cell = tracking_page.locator(".hc.has-data").first
+            cell.evaluate("el => el.click()")
+            tracking_page.wait_for_timeout(100)
+            result = tracking_page.evaluate("""() => ({
+                injected: document.querySelectorAll('#detailBody .remote-markup').length,
+                text: document.getElementById('detailBody').textContent
+            })""")
+            assert result["injected"] == 0 and MARKUP in result["text"], result
+            tracking_page.close()
+            tracking_server.shutdown()
+            tracking_server.server_close()
+            return result
+
+        check("tracking_detail_remains_text", tracking_detail)
         browser.close()
     return results
 

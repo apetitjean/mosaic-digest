@@ -2,6 +2,12 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Security
+- Dynamic feed and tracking results and health details are rendered as text rather than HTML. Feed selection and test buttons use event listeners and data attributes, preserving names and URLs containing quotes. Browser regression tests cover RSS, YouTube, errors, tooltips, tracking details and ordinary controls.
+- Archived newsletters are served with a sandboxed Content Security Policy, `nosniff` and `no-referrer`: their text, inline styles, images and links remain readable, while scripts and forms are blocked and the document receives an opaque origin.
+
 ## [1.5.0] - 2026-12-20
 
 ### Changed

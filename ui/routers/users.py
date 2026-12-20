@@ -617,7 +617,12 @@ def view_archive(username: str, filename: str, _=Depends(verify)):
     archive_path = config.DATA_DIR / "archives" / dirname / filename
     if not archive_path.exists():
         raise HTTPException(status_code=404, detail="Archive not found")
-    return HTMLResponse(archive_path.read_text(encoding="utf-8-sig", errors="replace"))
+    headers = {
+        "Content-Security-Policy": "sandbox; default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; font-src https: http: data:; base-uri 'none'; form-action 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+    return HTMLResponse(archive_path.read_text(encoding="utf-8-sig", errors="replace"), headers=headers)
 
 
 @router.post("/users/{username}/description")
