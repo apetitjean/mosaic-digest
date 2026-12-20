@@ -169,24 +169,20 @@ function ConvertTo-DigestEditorialText([string]$Raw) {
 # or answers nothing: the digest is then sent without editorial.
 function Invoke-DigestEditorial {
     param([object[]]$Articles, $Profile, [string]$Template, [string]$LanguageName)
-    $variants = @(Get-ModelVariant -Profile $Profile)
-    $v = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
-    if (-not $v) { $v = $variants[0] }
-    $think  = Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary
-    $numCtx = if ($v.SummaryProvider -eq 'ollama') { [int]$script:OllamaNumCtxSummary } else { 0 }
+    $v = Resolve-PassModel -Profile $Profile -Pass Summary
     $prompt = Get-DigestEditorialPrompt -Template $Template -Articles $Articles -UserName ([string]$Profile.name) -LanguageName $LanguageName
     try {
-        $raw  = Invoke-LLMCall -Provider $v.SummaryProvider -Model $v.SummaryModel -Prompt $prompt -Temperature 0.5 `
-                               -Think $think -NumCtx $numCtx -TimeoutSec ([int]$script:DigestEditorialTimeoutSec)
+        $raw  = Invoke-LLMCall -Provider $v.Provider -Model $v.Model -Prompt $prompt -Temperature 0.5 `
+                               -Think $v.Think -NumCtx $v.NumCtx -TimeoutSec ([int]$script:DigestEditorialTimeoutSec)
         $text = ConvertTo-DigestEditorialText ([string]$raw)
         if (-not $text) {
-            Write-Log "Weekly editorial not written: empty answer from $($v.SummaryModel)" -Level 'WARN' -UserName $Profile.name
+            Write-Log "Weekly editorial not written: empty answer from $($v.Model)" -Level 'WARN' -UserName $Profile.name
             return $null
         }
-        Write-Log "Weekly editorial written by $($v.SummaryModel) ($($text.Length) characters)" -UserName $Profile.name
+        Write-Log "Weekly editorial written by $($v.Model) ($($text.Length) characters)" -UserName $Profile.name
         return $text
     } catch {
-        Write-Log "Weekly editorial not written ($($v.SummaryModel)): $_" -Level 'WARN' -UserName $Profile.name
+        Write-Log "Weekly editorial not written ($($v.Model)): $_" -Level 'WARN' -UserName $Profile.name
         return $null
     }
 }

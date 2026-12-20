@@ -53,6 +53,28 @@ function Get-EffectiveThink {
     return $GlobalValue
 }
 
+# Provider, model, reasoning and context window of one pass of a reader: Scoring, or Summary (also used by
+# the highlights and the Sunday editorial). Variant: one entry of Get-ModelVariant (comparison newsletters);
+# without it, the reader's main variant. Reasoning and context window go to Ollama only ($null and 0 otherwise).
+function Resolve-PassModel {
+    param($Profile, [ValidateSet('Scoring', 'Summary')][string]$Pass, $Variant = $null)
+    if (-not $Profile) { $Profile = [pscustomobject]@{} }
+    if (-not $Variant) {
+        $variants = @(Get-ModelVariant -Profile $Profile)
+        $Variant = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
+        if (-not $Variant) { $Variant = $variants[0] }
+    }
+    if ($Pass -eq 'Scoring') {
+        $provider = $Variant.ScoringProvider; $model = $Variant.ScoringModel
+        $think = Get-EffectiveThink $Profile 'think_scoring' $script:OllamaThinkScoring; $numCtx = [int]$script:OllamaNumCtxScoring
+    } else {
+        $provider = $Variant.SummaryProvider; $model = $Variant.SummaryModel
+        $think = Get-EffectiveThink $Profile 'think_summaries' $script:OllamaThinkSummary; $numCtx = [int]$script:OllamaNumCtxSummary
+    }
+    if ($provider -ne 'ollama') { $think = $null; $numCtx = 0 }
+    [PSCustomObject]@{ Provider = $provider; Model = $model; Think = $think; NumCtx = $numCtx }
+}
+
 # One LLM call, whatever the provider
 function Invoke-LLMCall {
     param(

@@ -167,3 +167,49 @@ Describe 'Get-ModelVariant' {
         $v[0].SummaryModel | Should-BeString 'g-sum'
     }
 }
+
+Describe 'Resolve-PassModel: provider, model, reasoning and context of one pass (issue #19)' {
+    BeforeAll {
+        $script:OllamaModelScoring = 'g-score'; $script:OllamaModelSummary = 'g-sum'
+        $script:DefaultScoringProvider = 'ollama'; $script:DefaultSummaryProvider = 'ollama'
+        $script:OllamaThinkScoring = $null; $script:OllamaThinkSummary = $false
+        $script:OllamaNumCtxScoring = 48000; $script:OllamaNumCtxSummary = 20480
+    }
+
+    It 'gives the global settings of each pass without a profile setting' {
+        $p = [pscustomobject]@{ name = 'a' }
+        $s = Resolve-PassModel -Profile $p -Pass Scoring
+        $s.Provider | Should-BeString 'ollama'; $s.Model | Should-BeString 'g-score'
+        $s.Think | Should-BeNull; $s.NumCtx | Should-Be 48000
+        $m = Resolve-PassModel -Profile $p -Pass Summary
+        $m.Model | Should-BeString 'g-sum'; $m.Think | Should-BeFalse; $m.NumCtx | Should-Be 20480
+    }
+
+    It 'takes the reasoning and the model of the profile first' {
+        $p = [pscustomobject]@{ think_summaries = $true; model_summaries = 'mine' }
+        $m = Resolve-PassModel -Profile $p -Pass Summary
+        $m.Model | Should-BeString 'mine'
+        $m.Think | Should-BeTrue
+    }
+
+    It 'follows the global provider of the pass' {
+        $script:DefaultScoringProvider = 'openai'
+        try { (Resolve-PassModel -Profile ([pscustomobject]@{}) -Pass Scoring).Provider | Should-BeString 'openai' }
+        finally { $script:DefaultScoringProvider = 'ollama' }
+    }
+
+    It 'sends neither reasoning nor context to a provider that ignores them' {
+        $p = [pscustomobject]@{ or_enabled = $true; or_scoring_model = 'x/s'; think_scoring = $false }
+        $s = Resolve-PassModel -Profile $p -Pass Scoring
+        $s.Provider | Should-BeString 'openrouter'; $s.Model | Should-BeString 'x/s'
+        $s.Think | Should-BeNull; $s.NumCtx | Should-Be 0
+    }
+
+    It 'resolves the pass of a given variant (comparison newsletters)' {
+        $p = [pscustomobject]@{ or_enabled = $true; or_mode = 'compare'; or_provider = 'openai'; or_scoring_model = 'qwen' }
+        $variants = @(Get-ModelVariant -Profile $p)
+        (Resolve-PassModel -Profile $p -Pass Summary -Variant $variants[0]).Model | Should-BeString 'qwen'
+        (Resolve-PassModel -Profile $p -Pass Summary -Variant $variants[1]).Model | Should-BeString 'g-sum'
+    }
+}
+

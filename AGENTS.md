@@ -94,7 +94,7 @@ Variants, computed by `Get-ModelVariant`, highest priority first:
 2. **`compare_variants`** (advanced, set by hand in `profile.json`) → N newsletters
 3. **Default** → 1 newsletter with the global providers/models of `.env`
 
-The effective reasoning setting of each pass is resolved by `Get-EffectiveThink` (profile `think_*`, else `OLLAMA_THINK_*`).
+What one pass sends to the LLM comes from **`Resolve-PassModel -Profile -Pass Scoring|Summary [-Variant]`** only: provider and model of the variant (without `-Variant`, the reader's main one), reasoning (`Get-EffectiveThink`: profile `think_*`, else `OLLAMA_THINK_*`) and context window (`OLLAMA_NUM_CTX_*`), both sent to Ollama only. Scoring, summaries, highlights and the Sunday editorial take it (`-PassModel`); do not pick a model, a reasoning setting or a context size anywhere else.
 
 ## Pipeline (`Invoke-NewsletterGeneration.ps1`)
 
@@ -230,7 +230,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.Render.ps1` | HTML of the newsletter (`Build-NewsletterHtml`), Markdown archive (`Save-MarkdownArchive`, invariant 3), tracking pixel, text helpers (`ConvertTo-HtmlEncoded`, `Remove-HtmlTag`, `Format-Elapsed`) |
 | `lib/Mosaic.DailyInfo.ps1` | Optional block at the top of the newsletter (`Build-DailyInfoBlock`): weather (Open-Meteo), moon phase, name day (`Get-NameDay`), tides (`Get-TideData`, invariant 6) |
 | `lib/Mosaic.Delivery.ps1` | Sending and delivery status (`Complete-Delivery`, `Send-Newsletter`, issue #16), digest cache (`Save-DigestCache`) |
-| `lib/Mosaic.Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSetting` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariant`, `Get-EffectiveThink` |
+| `lib/Mosaic.Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSetting` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariant`, `Resolve-PassModel` (provider, model, reasoning and context of one pass), `Get-EffectiveThink` |
 | `lib/Mosaic.I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
 | `lib/Mosaic.Mail.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
 | `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`, `Read-JsonState`: atomic writes and damaged state files of the worker (invariant 9) |
