@@ -10,7 +10,8 @@ BeforeAll {
     $script:Logs = [System.Collections.Generic.List[string]]::new()
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
     . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems', 'ConvertTo-LanguageCode', 'Get-FeedLanguage', 'Get-SourceLanguageFilter', 'Select-ItemsByLanguage', 'Resolve-DetectedLanguages', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Get-EffectiveScoreOffset', 'Resolve-ChosenCategories', 'Save-ScoringReport')
+    . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Resolve-DetectedLanguages', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Get-EffectiveScoreOffset', 'Resolve-ChosenCategories', 'Save-ScoringReport')
     $script:BaseDir = $repo
     $script:DescMaxLen = 500
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
@@ -56,7 +57,7 @@ Describe 'Get-FeedLanguage: the language given to the items of a feed' {
     }
 }
 
-Describe 'Get-FeedItems: language of each item' {
+Describe 'Get-FeedItem: language of each item' {
     BeforeAll {
         $script:Rss = @'
 <?xml version="1.0"?>
@@ -75,22 +76,22 @@ Describe 'Get-FeedItems: language of each item' {
 
     It 'takes the RSS <language> element' {
         $script:Body = $script:Rss
-        (Get-FeedItems -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5)[0].Language | Should-BeString 'fr'
+        (Get-FeedItem -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5)[0].Language | Should-BeString 'fr'
     }
 
     It 'takes the xml:lang of an Atom feed' {
         $script:Body = $script:Atom
-        (Get-FeedItems -Url 'https://ex.org/atom' -FeedName 'F' -HoursBack 24 -MaxItems 5)[0].Language | Should-BeString 'ru'
+        (Get-FeedItem -Url 'https://ex.org/atom' -FeedName 'F' -HoursBack 24 -MaxItems 5)[0].Language | Should-BeString 'ru'
     }
 
     It 'the declared language wins' {
         $script:Body = $script:Rss
-        (Get-FeedItems -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5 -Language 'de')[0].Language | Should-BeString 'de'
+        (Get-FeedItem -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5 -Language 'de')[0].Language | Should-BeString 'de'
     }
 
     It '"auto" leaves it unknown' {
         $script:Body = $script:Rss
-        (Get-FeedItems -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5 -Language 'auto')[0].Language | Should-BeString ''
+        (Get-FeedItem -Url 'https://ex.org/rss' -FeedName 'F' -HoursBack 24 -MaxItems 5 -Language 'auto')[0].Language | Should-BeString ''
     }
 }
 
@@ -112,7 +113,7 @@ Describe 'Get-SourceLanguageFilter: the choice of the reader' {
     }
 }
 
-Describe 'Select-ItemsByLanguage' {
+Describe 'Select-ItemByLanguage' {
     BeforeAll {
         function New-Set {
             $d = [ordered]@{}
@@ -124,7 +125,7 @@ Describe 'Select-ItemsByLanguage' {
     }
 
     Context 'before scoring' {
-        BeforeAll { $script:r = Select-ItemsByLanguage -ArticlesByCategory (New-Set) -Filter $script:Filter }
+        BeforeAll { $script:r = Select-ItemByLanguage -ArticlesByCategory (New-Set) -Filter $script:Filter }
 
         It 'drops articles and videos of a known language the reader did not choose' {
             Get-TestTitle $script:r.Articles | Should-BeCollection @('Title 1', 'Title 3', 'Title 4', 'Title 6')
@@ -140,7 +141,7 @@ Describe 'Select-ItemsByLanguage' {
 
         It 'drops a whole category emptied by the filter' {
             $d = [ordered]@{ 'Only DE' = @((New-Item2 7 'de')) }
-            (Select-ItemsByLanguage -ArticlesByCategory $d -Filter $script:Filter).Articles.Contains('Only DE') | Should-BeFalse
+            (Select-ItemByLanguage -ArticlesByCategory $d -Filter $script:Filter).Articles.Contains('Only DE') | Should-BeFalse
         }
     }
 
@@ -152,7 +153,7 @@ Describe 'Select-ItemsByLanguage' {
         }
 
         It 'uses the language given by the model, and keeps the still unknown when the reader wants them' {
-            $r = Select-ItemsByLanguage -ArticlesByCategory $script:set -Filter $script:Filter -Detected $script:det -Final
+            $r = Select-ItemByLanguage -ArticlesByCategory $script:set -Filter $script:Filter -Detected $script:det -Final
             Get-TestTitle $r.Articles | Should-BeCollection @('Title 3', 'Title 9')
             @($r.Dropped | ForEach-Object { "$($_.Item.Title)=$($_.Language)" }) | Should-BeCollection @('Title 8=en')
             $r.UnknownCount | Should-Be 1
@@ -160,20 +161,20 @@ Describe 'Select-ItemsByLanguage' {
 
         It 'drops the still unknown when the reader unchecked them' {
             $f = [pscustomobject]@{ Active = $true; Languages = @('fr', 'ru'); IncludeUnknown = $false }
-            $r = Select-ItemsByLanguage -ArticlesByCategory $script:set -Filter $f -Detected $script:det -Final
+            $r = Select-ItemByLanguage -ArticlesByCategory $script:set -Filter $f -Detected $script:det -Final
             Get-TestTitle $r.Articles | Should-BeCollection @('Title 3')
             @($r.Dropped | ForEach-Object { "$($_.Item.Title)=$($_.Language)" }) | Should-BeCollection @('Title 8=en', 'Title 9=?')
         }
 
         It 'does not apply the model''s answer to an item whose language was already known' {
             $d = [ordered]@{ 'Cat A' = @((New-Item2 10 'fr')) }
-            $r = Select-ItemsByLanguage -ArticlesByCategory $d -Filter $script:Filter -Detected @{ 'https://test/10' = 'en' } -Final
+            $r = Select-ItemByLanguage -ArticlesByCategory $d -Filter $script:Filter -Detected @{ 'https://test/10' = 'en' } -Final
             Get-TestTitle $r.Articles | Should-BeCollection @('Title 10')
         }
     }
 
     It 'an inactive filter changes nothing' {
-        $r = Select-ItemsByLanguage -ArticlesByCategory (New-Set) -Filter ([pscustomobject]@{ Active = $false; Languages = @(); IncludeUnknown = $false }) -Final
+        $r = Select-ItemByLanguage -ArticlesByCategory (New-Set) -Filter ([pscustomobject]@{ Active = $false; Languages = @(); IncludeUnknown = $false }) -Final
         (Get-TestTitle $r.Articles).Count | Should-Be 6
     }
 }

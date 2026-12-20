@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# YouTube feed cache (Youtube-Feeds.ps1) and its use by Get-FeedItems, without network access.
+# YouTube feed cache (Youtube-Feeds.ps1) and its use by Get-FeedItem, without network access.
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
@@ -171,9 +171,10 @@ Describe 'Invoke-YoutubeCacheRefresh' {
     }
 }
 
-Describe 'Get-FeedItems (main script)' {
+Describe 'Get-FeedItem (main script)' {
     BeforeAll {
-        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Get-FeedItems', 'Get-FeedLanguage', 'ConvertTo-LanguageCode')
+        . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags')
         $script:DescMaxLen = 300
         $script:YtWaitSec = 0     # no real wait between retries
         $script:YtCacheDir = Join-Path $script:tmp 'items'; $script:YtCachePreferHours = 12; $script:YtCacheMaxHours = 72
@@ -191,7 +192,7 @@ Describe 'Get-FeedItems (main script)' {
     Context 'YouTube down, 30 h old cache' {
         BeforeAll {
             Reset-Net 'fail'
-            $items = Get-FeedItems -Url 'https://www.youtube.com/feeds/videos.xml?channel_id=UCitems0001' -FeedName 'Test channel' -HoursBack 168 -MaxItems 3 -FeedType 'YouTube'
+            $items = Get-FeedItem -Url 'https://www.youtube.com/feeds/videos.xml?channel_id=UCitems0001' -FeedName 'Test channel' -HoursBack 168 -MaxItems 3 -FeedType 'YouTube'
             $script:items = @($items)
         }
 
@@ -208,14 +209,14 @@ Describe 'Get-FeedItems (main script)' {
 
     It 'returns no video and logs the error as before without cache (no exception)' {
         Reset-Net 'fail'
-        $items = Get-FeedItems -Url 'https://www.youtube.com/feeds/videos.xml?channel_id=UCnocache01' -FeedName 'No cache' -HoursBack 168 -MaxItems 3 -FeedType 'YouTube'
+        $items = Get-FeedItem -Url 'https://www.youtube.com/feeds/videos.xml?channel_id=UCnocache01' -FeedName 'No cache' -HoursBack 168 -MaxItems 3 -FeedType 'YouTube'
         @($items).Count | Should-Be 0
         @($script:Logs | Where-Object { $_ -match 'Fetch error \[YouTube\] No cache: .*404' }).Count | Should-Be 1
     }
 
     It 'keeps the live request without cache for plain RSS feeds' {
         Reset-Net 'ok'
-        $null = Get-FeedItems -Url 'https://example.test/rss.xml' -FeedName 'Blog' -HoursBack 48 -MaxItems 3 -FeedType 'RSS'
+        $null = Get-FeedItem -Url 'https://example.test/rss.xml' -FeedName 'Blog' -HoursBack 48 -MaxItems 3 -FeedType 'RSS'
         $script:WebCalls | Should-Be 1
         $script:YtStats.direct | Should-Be 0
         $script:YtStats.cache | Should-Be 0

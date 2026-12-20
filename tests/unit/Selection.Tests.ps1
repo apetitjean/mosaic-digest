@@ -3,7 +3,8 @@
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Select-TopVideos', 'ConvertTo-NormalizedUrl', 'Merge-DuplicateItems', 'Set-ChosenCategories', 'Resolve-ChosenCategories')
+    . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Select-TopVideos', 'Set-ChosenCategories', 'Resolve-ChosenCategories')
 
     function New-Video([string]$Id, [int]$DaysAgo) {
         [pscustomobject]@{ Link = "https://www.youtube.com/watch?v=$Id"; Title = "Video $Id"; Date = (Get-Date).AddDays(-$DaysAgo); IsVideo = $true }
@@ -90,14 +91,14 @@ Describe 'ConvertTo-NormalizedUrl (issue #6)' {
     }
 }
 
-Describe 'Merge-DuplicateItems' {
+Describe 'Merge-DuplicateItem' {
     BeforeAll {
         $script:in = [ordered]@{
             Tech    = @((New-TestItem 'https://ex.com/co2?utm_source=x' 'CO2'), (New-TestItem 'https://ex.com/only-tech'))
             Science = @((New-TestItem 'https://www.ex.com/co2/' 'CO2'), (New-TestItem 'https://ex.com/only-science'))
             Empty   = @()
         }
-        $script:m = Merge-DuplicateItems -ArticlesByCategory $script:in
+        $script:m = Merge-DuplicateItem -ArticlesByCategory $script:in
         $script:co2 = @($script:m.Articles.Tech)[0]
     }
 
@@ -134,7 +135,7 @@ Describe 'Merge-DuplicateItems' {
     }
 
     It 'is harmless for a duplicate feed within one category' {
-        $same = Merge-DuplicateItems -ArticlesByCategory ([ordered]@{ A = @((New-TestItem 'https://ex.com/x'), (New-TestItem 'https://ex.com/x')) })
+        $same = Merge-DuplicateItem -ArticlesByCategory ([ordered]@{ A = @((New-TestItem 'https://ex.com/x'), (New-TestItem 'https://ex.com/x')) })
         @($same.Articles.A).Count | Should-Be 1
         @(@($same.Articles.A)[0].Candidates) | Should-BeCollection @('A')
     }
@@ -147,7 +148,7 @@ Describe 'Resolve-ChosenCategories / Set-ChosenCategories' {
             Science = @((New-TestItem 'https://www.ex.com/co2/' 'CO2'), (New-TestItem 'https://ex.com/only-science'))
             Empty   = @()
         }
-        $script:articles = (Merge-DuplicateItems -ArticlesByCategory $in).Articles
+        $script:articles = (Merge-DuplicateItem -ArticlesByCategory $in).Articles
         $script:keyMap = [ordered]@{ C01 = 'https://ex.com/co2?utm_source=x'; C02 = 'https://ex.com/only-tech'; C03 = 'https://ex.com/only-science' }
         $script:labels = @{ Tech = 'Tech'; Science = 'Sciences'; Empty = 'Vide' }
         $ans = '{ "C01": "sciences", "C02": "Science", "C99": "Tech" }' | ConvertFrom-Json
