@@ -1,0 +1,15 @@
+{
+  "categories": [
+    { "name": "AI", "emoji": "🤖", "color": "#6f42c1", "feeds": [
+      { "name": "AI Daily",  "url": "{{MOCK}}/feeds/ai-daily.xml" },
+      { "name": "Model Lab", "url": "{{MOCK}}/feeds/model-lab.xml" },
+      { "name": "Agent Talks", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCreferenceAgentTalks" }
+    ] },
+    { "name": "Tech", "emoji": "💻", "feeds": [
+      { "name": "Tech Wire", "url": "{{MOCK}}/feeds/tech-wire.xml" }
+    ] },
+    { "name": "Science", "emoji": "🔬", "color": "#198754", "feeds": [
+      { "name": "Lab Notes", "url": "{{MOCK}}/feeds/lab-notes.xml" }
+    ] }
+  ]
+}

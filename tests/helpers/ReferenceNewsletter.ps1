@@ -113,7 +113,7 @@ function Invoke-ReferenceNewsletter {
         # A disposable Mosaic folder: code from the repository, data from the fixtures
         New-Item -ItemType Directory -Path "$Root/users/reference", "$Root/cache/youtube", "$Root/out" -Force | Out-Null
         foreach ($f in 'prompts', 'i18n') { Copy-Item "$repo/$f" $Root -Recurse }
-        (Get-Content "$script:ReferenceDir/feeds.json" -Raw).Replace('{{MOCK}}', $mock.Url) | Set-Content "$Root/feeds.json" -Encoding utf8NoBOM
+        (Get-Content "$script:ReferenceDir/feeds.reference.json" -Raw).Replace('{{MOCK}}', $mock.Url) | Set-Content "$Root/feeds.json" -Encoding utf8NoBOM
         Copy-Item "$script:ReferenceDir/profile.json" "$Root/users/reference/profile.json"
         Set-Content "$Root/users/reference/seen_articles.json" '[]' -NoNewline
         ConvertTo-ReferenceYoutubeFeed -Videos @($items.youtube) -Now $now | Set-Content "$Root/cache/youtube/UCreferenceAgentTalks.xml" -Encoding utf8NoBOM
