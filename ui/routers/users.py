@@ -503,7 +503,7 @@ def toggle_or_enabled(
     profile["or_enabled"] = or_enabled == "on"
     save_user(username, profile)
     git_utils.commit(
-        f"fix(users): toggle or_enabled={profile['or_enabled']} pour {username}",
+        f"fix(users): toggle or_enabled={profile['or_enabled']} for {username}",
         [f"users/{_resolve_user_dir(username)}/profile.json"],
     )
     from fastapi.responses import JSONResponse
