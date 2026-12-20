@@ -13,7 +13,7 @@ BeforeAll {
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags')
+    . "$(Get-RepoRoot)/lib/Mosaic.Render.ps1"
     $script:BaseDir = $repo
     $script:DescMaxLen = 500
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)

@@ -174,7 +174,7 @@ Describe 'Invoke-YoutubeCacheRefresh' {
 Describe 'Get-FeedItem (main script)' {
     BeforeAll {
         . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
-        . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags')
+        . "$(Get-RepoRoot)/lib/Mosaic.Render.ps1"
         $script:DescMaxLen = 300
         $script:YtWaitSec = 0     # no real wait between retries
         $script:YtCacheDir = Join-Path $script:tmp 'items'; $script:YtCachePreferHours = 12; $script:YtCacheMaxHours = 72

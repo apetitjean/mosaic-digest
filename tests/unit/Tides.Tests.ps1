@@ -8,7 +8,7 @@ BeforeAll {
 
     $script:Logs = [System.Collections.Generic.List[string]]::new()
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
-    function Escape-Html([string]$t) { [System.Net.WebUtility]::HtmlEncode($t) }
+    function ConvertTo-HtmlEncoded([string]$t) { [System.Net.WebUtility]::HtmlEncode($t) }
 
     . (Join-Path $repo 'Mosaic-I18n.ps1')
     Import-MosaicStrings -BaseDir $repo -Lang 'fr'
