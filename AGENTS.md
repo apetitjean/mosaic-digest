@@ -51,7 +51,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 ## Checks before committing
 
 - **PowerShell**: `pwsh tools/Test-PowerShellSyntax.ps1 -FilePath <file>` for every changed `.ps1`.
-- **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
+- **Python**: `python3 -m py_compile ui/*.py ui/routers/*.py`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
   - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`).
   - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `ReferenceNewsletter` (see below). Without the requirements they are skipped, with the reason in the report.
@@ -76,7 +76,7 @@ Where the texts live and how to add a language: README, *Languages*. Rules for t
 | Newsletter texts (`i18n/newsletter.<lang>.json`, loaded by `lib/Mosaic.I18n.ps1`) | Flat keys, .NET `{0}` placeholders. `en` is the base, other languages overlay it. Use `Tr 'key' args…` for every visible text |
 | Prompts (`prompts/<lang>/`) | `Get-PromptPath` falls back to `prompts/en/`. Keep the JSON keys identical in every language (invariant 7) |
 | Language name sent to the LLM | `Get-LanguageName`: `llm.language_name` of the loaded strings, else the English culture name (`Russian`). A strings file without its own `prompts/<lang>/` (de, es, it, pt, ru, zh) keeps the `llm.*` keys in English and sets `llm.language_name` to the English name (`German`): the base file would otherwise answer `English` |
-| Admin interface (`ui/i18n.py`, `ui/locales/fr.json`) | English text is the key: `{{ _("Save") }}` in templates, `t(request, "…")` in `main.py`. Add every new English string to `fr.json`. JS strings: `{{ _("…")|tojson }}` |
+| Admin interface (`ui/i18n.py`, `ui/locales/fr.json`) | English text is the key: `{{ _("Save") }}` in templates, `t(request, "…")` in the Python code. Add every new English string to `fr.json`. JS strings: `{{ _("…")|tojson }}` |
 
 - The profile `language` drives the newsletter strings, the prompts and the geocoding language. Strings are reloaded for each user (`Import-MosaicString`).
 - Category emoji and colour come from `feeds.json` (`emoji`, `color`); without a colour, `Get-CategoryMeta` picks a stable colour from a palette.
@@ -239,7 +239,12 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `prompts/<lang>/summaries.txt` | Summaries prompt (NEVER put selection back in it) |
 | `prompts/<lang>/highlights.txt` | Highlights prompt |
 | `prompts/<lang>/digest.txt` | Sunday editorial prompt (plain text answer; titles of the week only) |
-| `ui/main.py`, `ui/settings_store.py`, `ui/config.py` | Web interface, `.env` access, constants (`APP_VERSION`) |
+| `ui/main.py` | Web interface: the application, its guards (`one_write_at_a_time`, `same_origin_writes`, damaged files) and the routers it includes |
+| `ui/routers/` | Pages, one module per area: `dashboard` (`/`, language, feedback, update banner, `/api/status`), `feeds`, `users`, `settings`, `setup` (`/welcome`, wizard), `logs` (logs, tracking). A new page goes in the module of its area, as a `@router.get/post` |
+| `ui/web.py` | Templates and sign-in (`verify`, wizard redirect), used by every router |
+| `ui/core.py` | Data shared by the pages: `feeds.json`, subscriber folders and profiles (`_resolve_user_dir`, invariant 8), `.env` values, archives, delivery status |
+| `ui/llm_admin.py`, `ui/settings_forms.py` | AI engine helpers (models of `.env`, servers, connection tests, model installs) / values shared by the Settings tabs and the wizard |
+| `ui/settings_store.py`, `ui/config.py` | `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
 | `ui/feedback.py` | *Give feedback*: details added to the pre-filled GitHub issue (Ollama `/api/ps` for CPU or GPU), issue address, dashboard invitation (`archives/*/delivery.json`) |
