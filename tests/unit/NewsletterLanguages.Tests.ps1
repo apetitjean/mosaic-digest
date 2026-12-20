@@ -17,7 +17,7 @@ BeforeDiscovery {
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
-    . "$script:repo/Mosaic-I18n.ps1"
+    . "$script:repo/lib/Mosaic.I18n.ps1"
     function Read-Json([string]$Code) { Get-Content "$script:repo/i18n/newsletter.$Code.json" -Raw | ConvertFrom-Json -AsHashtable }
     function Get-Placeholder([string]$Text) { @([regex]::Matches($Text, '\{\d+\}').Value | Sort-Object -Unique) }
     $script:en = Read-Json 'en'
@@ -70,7 +70,7 @@ Describe 'Newsletter strings in <Name> (<Code>), issue #2' -ForEach $languages {
     }
 
     Context 'loaded by the generator' {
-        BeforeAll { Import-MosaicStrings -BaseDir $script:repo -Lang $Code }
+        BeforeAll { Import-MosaicString -BaseDir $script:repo -Lang $Code }
 
         It 'uses the translated headings' {
             Tr 'highlights.title' | Should-BeString $script:tr['highlights.title'] -CaseSensitive

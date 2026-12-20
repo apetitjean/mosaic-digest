@@ -1,4 +1,4 @@
-# Mail-Transport.ps1 — e-mail sending, shared (dot-sourced) by
+# Mosaic.Mail.ps1 — e-mail sending, shared (dot-sourced) by
 # Invoke-NewsletterGeneration.ps1 and Invoke-DigestGeneration.ps1.
 #
 # Two transports, chosen by .env:
@@ -24,7 +24,7 @@ function Set-MailTransportEnv {
     $env:MOSAIC_MSMTP_ACCOUNT  = [string]$Config['MSMTP_ACCOUNT']
 }
 
-. (Join-Path $PSScriptRoot 'Mosaic-Storage.ps1')   # atomic writes, damaged state files (issue #15)
+. (Join-Path $PSScriptRoot 'Mosaic.Storage.ps1')   # atomic writes, damaged state files (issue #15)
 
 function Test-MailConfigured {
     # True when a transport is set up: SMTP_HOST, or msmtp with an account (MSMTP_ACCOUNT or a msmtprc file).

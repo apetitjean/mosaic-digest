@@ -3,7 +3,7 @@
 .SYNOPSIS
     Refreshes the disk cache of the YouTube RSS feeds (outside the night window when YouTube answers 404).
 .DESCRIPTION
-    The worker runs it during the day (YT_CACHE_REFRESH_UTC). Newsletter runs use this cache (Youtube-Feeds.ps1).
+    The worker runs it during the day (YT_CACHE_REFRESH_UTC). Newsletter runs use this cache (lib/Mosaic.YouTube.ps1).
 #>
 $ErrorActionPreference = 'Stop'
 $BaseDir  = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
@@ -16,7 +16,7 @@ function Write-Log {
     try { Add-Content -Path $LogFile -Value $line -Encoding UTF8 } catch { }
     Write-Host $line
 }
-. (Join-Path $PSScriptRoot 'Youtube-Feeds.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.YouTube.ps1')
 
 $feedsFile = "$BaseDir/feeds.json"
 if (-not (Test-Path $feedsFile)) { Write-Log "[YT-CACHE] feeds.json not found: $feedsFile" -Level "ERROR"; exit 1 }

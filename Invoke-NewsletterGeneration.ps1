@@ -61,9 +61,9 @@ Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } 
     $k, $v = $_ -split '=', 2; $cfg[$k.Trim()] = $v.Trim()
 }
 
-# Model settings (Ollama, OpenAI-compatible server, OpenRouter): Mosaic-Llm.ps1, shared with the Sunday digest
-. (Join-Path $PSScriptRoot 'Mosaic-Llm.ps1')
-Import-LlmSettings -Config $cfg
+# Model settings (Ollama, OpenAI-compatible server, OpenRouter): lib/Mosaic.Llm.ps1, shared with the Sunday digest
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Llm.ps1')
+Import-LlmSetting -Config $cfg
 $ResumeBatchSize = if ($cfg["RESUME_BATCH_SIZE"]) { [int]$cfg["RESUME_BATCH_SIZE"] } else { 15 }
 
 # SCORE_OFFSET (+2 in fast mode): a model without reasoning scores about 2 points lower; the scores are shifted once,
@@ -78,7 +78,7 @@ $DefaultMinArticlesKept = if ($cfg["DEFAULT_MIN_ARTICLES_KEPT"]) { [int]$cfg["DE
 $MailFrom     = if ($cfg['MAIL_FROM'])     { $cfg['MAIL_FROM'] }     else { "mosaic@localhost" }
 $MailFromName = if ($cfg['MAIL_FROM_NAME']) { $cfg['MAIL_FROM_NAME'] } else { "" }
 # E-mail sending (direct SMTP or msmtp): functions shared with the Sunday digest
-. (Join-Path $PSScriptRoot 'Mail-Transport.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Mail.ps1')
 $HoursBack        = if ($cfg['HOURS_BACK'])         { [int]$cfg['HOURS_BACK'] }         else { 48 }
 $HoursBackYoutube = if ($cfg['HOURS_BACK_YOUTUBE']) { [int]$cfg['HOURS_BACK_YOUTUBE'] } else { 168 }
 $MaxPerFeed  = if ($cfg['MAX_PER_FEED']) { [int]$cfg['MAX_PER_FEED'] } else { 3 }
@@ -87,7 +87,7 @@ $MaxPerFeed  = if ($cfg['MAX_PER_FEED']) { [int]$cfg['MAX_PER_FEED'] } else { 3 
 $YtCacheDir         = "$BaseDir/cache/youtube"
 $YtCachePreferHours = if ($cfg['YT_CACHE_PREFER_HOURS']) { [double]$cfg['YT_CACHE_PREFER_HOURS'] } else { 12 }
 $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACHE_MAX_HOURS'] }    else { 72 }
-. (Join-Path $PSScriptRoot 'Youtube-Feeds.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.YouTube.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Feeds.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Delivery.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.DailyInfo.ps1')
@@ -105,8 +105,8 @@ $ArchiveBase = "$BaseDir/archives"
 # Localisation: e-mail text and prompts follow the language of each subscriber (profile.json "language").
 # DEFAULT_LANGUAGE applies to profiles without a language.
 $DefaultLanguage = if ($cfg['DEFAULT_LANGUAGE']) { $cfg['DEFAULT_LANGUAGE'].ToLowerInvariant() } else { 'en' }
-. (Join-Path $PSScriptRoot 'Mosaic-I18n.ps1')
-Import-MosaicStrings -BaseDir $BaseDir -Lang $DefaultLanguage
+. (Join-Path $PSScriptRoot 'lib/Mosaic.I18n.ps1')
+Import-MosaicString -BaseDir $BaseDir -Lang $DefaultLanguage
 Import-CategoryMeta -FeedsFile $FeedsFile
 
 # YouTube icon — official logo through the Google favicon service (PNG, works in Gmail)
@@ -255,7 +255,7 @@ foreach ($userDir in $userDirs) {
     $script:CurrentUserFolder = $userName
     try {
         $profile = Get-UserProfile $userDir.FullName
-        Import-MosaicStrings -BaseDir $BaseDir -Lang $profile.language
+        Import-MosaicString -BaseDir $BaseDir -Lang $profile.language
         if (-not $profile.enabled) {
             Write-Log "User disabled — skipped" -UserName $userName
             continue
@@ -303,7 +303,7 @@ foreach ($userDir in $userDirs) {
         Write-Log "Split: $articleCount article(s), $videoCount video(s)" -UserName $userName
 
         # ── Model variants (global models, per-user override, comparison) ──
-        $variantList = @(Get-ModelVariants -Profile $profile)
+        $variantList = @(Get-ModelVariant -Profile $profile)
         $seenSaved = $false
 
         foreach ($variant in $variantList) {

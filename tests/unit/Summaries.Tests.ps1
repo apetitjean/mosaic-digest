@@ -12,8 +12,8 @@ BeforeAll {
     $script:LastBody = ''
     function Invoke-RestMethod { param($Uri, $Method, $Body, $ContentType, $TimeoutSec); $script:LastBody = [System.Text.Encoding]::UTF8.GetString($Body); [pscustomobject]@{ response = 'ok' } }
 
-    . (Join-Path $repo 'Mosaic-I18n.ps1')
-    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . (Join-Path $repo 'lib/Mosaic.I18n.ps1')
+    . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
@@ -25,7 +25,7 @@ BeforeAll {
     $script:OllamaThinkScoring = $null
     $script:ScoreOffset = 0
     $script:BaseDir = $repo
-    Import-MosaicStrings -BaseDir $repo -Lang 'fr'
+    Import-MosaicString -BaseDir $repo -Lang 'fr'
 
     $script:Calls = [System.Collections.Generic.List[object]]::new()
     $script:template = "Summarise {{ARTICLE_COUNT}} articles for {{USER_NAME}} in {{LANGUAGE}}.`n{{ARTICLES}}`nMax {{MAX_PER_CAT}}"
@@ -436,18 +436,18 @@ Describe 'Scoring, highlights and prompts' {
             function Get-Prompt([scriptblock]$Call) { $script:Calls.Clear(); $null = & $Call; $script:Calls[0].Prompt }
         }
         AfterAll {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'fr'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'fr'
         }
 
         It 'French subscriber: French scoring prompt and French article labels' {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'fr'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'fr'
             $p = Get-Prompt { Invoke-Scoring $script:pNone }
             $p | Should-MatchString 'Note chaque article'
             $p | Should-MatchString '- CLE: C01'
         }
 
         It 'French subscriber: French highlights prompt, language "français"' {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'fr'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'fr'
             $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pNone }
             $p | Should-MatchString 'fait marquant'
             $p | Should-MatchString 'Langue : français'
@@ -455,7 +455,7 @@ Describe 'Scoring, highlights and prompts' {
         }
 
         It 'English subscriber: English scoring prompt and English article labels' {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'en'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'en'
             $p = Get-Prompt { Invoke-Scoring $script:pEn }
             $p | Should-MatchString 'Rate each article'
             $p | Should-MatchString '- KEY: C01'
@@ -463,14 +463,14 @@ Describe 'Scoring, highlights and prompts' {
         }
 
         It 'English subscriber: English highlights prompt, language "English"' {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'en'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'en'
             $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pEn }
             $p | Should-MatchString 'key takeaway'
             $p | Should-MatchString 'Language: English'
         }
 
         It 'language without its own files: English prompt asking for Russian' {
-            Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'ru'
+            Import-MosaicString -BaseDir $script:BaseDir -Lang 'ru'
             $p = Get-Prompt { Invoke-LlmHighlight -TopArticles $script:top -ResumesMap @{ k1 = 'r1'; k2 = 'r2' } -Profile $script:pRu }
             $p | Should-MatchString 'key takeaway'
             $p | Should-MatchString 'Language: Russian'

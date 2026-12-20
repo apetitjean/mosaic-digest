@@ -1,5 +1,5 @@
 # Delivery of the newsletter (dot-sourced by Invoke-NewsletterGeneration.ps1): sending through
-# Mail-Transport.ps1, delivery status, articles remembered only once delivered (issue #16), and the cache the
+# Mosaic.Mail.ps1, delivery status, articles remembered only once delivered (issue #16), and the cache the
 # Sunday digest is built from. Functions only: the settings they use come from the script that loads this file
 # and are read when a function runs.
 

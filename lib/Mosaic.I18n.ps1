@@ -1,7 +1,7 @@
 # Mosaic — localisation helpers shared by Invoke-NewsletterGeneration.ps1 and Invoke-DigestGeneration.ps1.
 # Dot-source this file: the functions set variables in the caller's script scope.
 #
-#   Import-MosaicStrings -BaseDir <root> -Lang <code>   loads i18n/newsletter.<code>.json over newsletter.en.json
+#   Import-MosaicString -BaseDir <root> -Lang <code>   loads i18n/newsletter.<code>.json over newsletter.en.json
 #   Tr '<key>' [args...]                                 returns the localized string, formatted with -f
 #   Get-LanguageName <code>                              language name to inject in prompts ({{LANGUAGE}})
 #   Get-PromptPath -BaseDir <root> -Lang <code> -Name    prompts/<code>/<name>, falling back to prompts/en/<name>
@@ -14,7 +14,7 @@ $script:StringsLang = 'en'
 $script:NewsletterLang = 'en'   # language asked for (may have no strings file): used for the category labels
 $script:Culture     = [System.Globalization.CultureInfo]::new('en-US')
 
-function Read-StringsFile([string]$Path) {
+function Read-StringFile([string]$Path) {
     $table = @{}
     if (-not (Test-Path $Path)) { return $table }
     $json = Get-Content $Path -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -25,15 +25,15 @@ function Read-StringsFile([string]$Path) {
     return $table
 }
 
-function Import-MosaicStrings {
+function Import-MosaicString {
     param([string]$BaseDir, [string]$Lang = 'en')
     $dir     = Join-Path $BaseDir 'i18n'
-    $strings = Read-StringsFile (Join-Path $dir 'newsletter.en.json')
+    $strings = Read-StringFile (Join-Path $dir 'newsletter.en.json')
     $loaded  = 'en'
     $code    = if ($Lang) { $Lang.ToLowerInvariant() } else { 'en' }
     $script:NewsletterLang = $code
     if ($code -ne 'en') {
-        $overlay = Read-StringsFile (Join-Path $dir "newsletter.$code.json")
+        $overlay = Read-StringFile (Join-Path $dir "newsletter.$code.json")
         if ($overlay.Count -gt 0) {
             foreach ($k in $overlay.Keys) { $strings[$k] = $overlay[$k] }
             $loaded = $code
@@ -50,7 +50,9 @@ function Import-MosaicStrings {
     catch { $script:Culture = [System.Globalization.CultureInfo]::InvariantCulture }
 }
 
-function Tr {
+# Text of a key in the loaded strings, with its .NET {0} placeholders filled. Called through its short alias
+# Tr everywhere a visible text is built: Tr 'footer.mock', Tr 'subject.weekly' $week $from $to.
+function Get-LocalizedString {
     param(
         [Parameter(Mandatory, Position = 0)][string]$Key,
         [Parameter(ValueFromRemainingArguments)][object[]]$Values
@@ -60,6 +62,7 @@ function Tr {
     if ($Values -and $Values.Count -gt 0) { return ($s -f [object[]]$Values) }
     return $s
 }
+Set-Alias -Name Tr -Value Get-LocalizedString
 
 # Name of the language as written in the prompts. Languages with a strings file use their own
 # llm.language_name (e.g. "français"); the others use their English name (e.g. "Russian").

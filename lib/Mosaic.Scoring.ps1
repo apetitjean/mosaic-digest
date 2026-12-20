@@ -1,6 +1,6 @@
 # LLM passes of the newsletter (dot-sourced by Invoke-NewsletterGeneration.ps1): article index, scoring,
 # summaries (the list is already selected: invariant 1), highlights, scoring report, and the model names shown
-# in the footer. Every provider goes through Invoke-LLMCall (Mosaic-Llm.ps1). Functions only: the settings
+# in the footer. Every provider goes through Invoke-LLMCall (Mosaic.Llm.ps1). Functions only: the settings
 # they use come from the script that loads this file and are read when a function runs.
 
 # Reasoning setting of a pass as shown in the footer (issue #3). Only Ollama receives "think":

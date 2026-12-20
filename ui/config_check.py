@@ -2,7 +2,7 @@
 
 Each problem has a level: ERROR when the subscriber will receive nothing (or a page would fail), WARN when a
 value is ignored or replaced by its default. The rules follow the forms and the generator
-(cron_utils.parse_delivery_time, PROFILE_DESCRIPTION_MAX, the categories compared ignoring case, Get-ModelVariants).
+(cron_utils.parse_delivery_time, PROFILE_DESCRIPTION_MAX, the categories compared ignoring case, Get-ModelVariant).
 A paused subscriber (enabled false) is not checked, except a damaged file.
 
 check_all() reads a few small files: the dashboard runs it at each display. log_startup() writes the summary

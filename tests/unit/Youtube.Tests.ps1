@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# YouTube feed cache (Youtube-Feeds.ps1) and its use by Get-FeedItem, without network access.
+# YouTube feed cache (lib/Mosaic.YouTube.ps1) and its use by Get-FeedItem, without network access.
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
@@ -16,7 +16,7 @@ BeforeAll {
         if ($bad) { throw 'Response status code does not indicate success: 404 (Not Found).' }
         [pscustomobject]@{ Content = "<feed>$Uri</feed>" }
     }
-    . (Join-Path (Get-RepoRoot) 'Youtube-Feeds.ps1')
+    . (Join-Path (Get-RepoRoot) 'lib/Mosaic.YouTube.ps1')
 
     # Own folder, not $TestDrive: Pester empties $TestDrive at the end of each block, the cache must outlive them
     $script:tmp = Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-yt-$PID-$(Get-Random)"

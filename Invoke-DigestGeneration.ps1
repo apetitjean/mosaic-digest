@@ -24,9 +24,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $ScriptVersion = "1.4.0"
 $BaseDir       = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
-. (Join-Path $PSScriptRoot 'Mail-Transport.ps1')
-. (Join-Path $PSScriptRoot 'Mosaic-I18n.ps1')
-. (Join-Path $PSScriptRoot 'Mosaic-Llm.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Mail.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.I18n.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Llm.ps1')
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 $EnvFile = "$BaseDir/.env"
@@ -47,7 +47,7 @@ $DigestMaxBytes    = if ($cfg["DIGEST_MAX_BYTES"]    -match '^\d+$') { [int]$cfg
 $DigestEditorial   = $cfg["DIGEST_EDITORIAL"] -ne 'false'
 $script:DigestEditorialTimeoutSec = if ($cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] -match '^\d+$') { [int]$cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] } else { 300 }
 $DefaultScoreThreshold = if ($cfg["DEFAULT_SCORE_THRESHOLD"] -match '^\d+$') { [int]$cfg["DEFAULT_SCORE_THRESHOLD"] } else { 7 }
-Import-LlmSettings -Config $cfg
+Import-LlmSetting -Config $cfg
 $MailFromName  = if ($cfg["MAIL_FROM_NAME"]) { $cfg["MAIL_FROM_NAME"] } else { "" }
 $TrackingUrl   = if ($cfg["TRACKING_URL"])  { $cfg["TRACKING_URL"].TrimEnd("/") } else { "" }
 
@@ -166,7 +166,7 @@ function ConvertTo-DigestEditorialText([string]$Raw) {
 # or answers nothing: the digest is then sent without editorial.
 function Invoke-DigestEditorial {
     param([object[]]$Articles, $Profile, [string]$Template, [string]$LanguageName)
-    $variants = @(Get-ModelVariants -Profile $Profile)
+    $variants = @(Get-ModelVariant -Profile $Profile)
     $v = $variants | Where-Object { $_.Name -eq 'default' } | Select-Object -First 1
     if (-not $v) { $v = $variants[0] }
     $think  = Get-EffectiveThink $Profile 'think_resumes' $script:OllamaThinkResumes
@@ -351,7 +351,7 @@ if (-not (Test-Path $profileFile)) {
 
 $profile = Get-Content $profileFile -Raw | ConvertFrom-Json
 $language = if ($profile.PSObject.Properties['language'] -and $profile.language) { [string]$profile.language } else { $DefaultLanguage }
-Import-MosaicStrings -BaseDir $BaseDir -Lang $language
+Import-MosaicString -BaseDir $BaseDir -Lang $language
 Write-Log "════ Digest v$ScriptVersion — started ════" -UserName $profile.name
 
 # ─── Fallback to the normal newsletter ────────────────────────────────────
@@ -437,7 +437,7 @@ function Send-DigestEmail {
     $env:MOSAIC_MAIL_TO        = $Profile.email
     $env:MOSAIC_SUBJECT    = $Subject
 
-    # Same transport as the normal newsletter (Mail-Transport.ps1): direct SMTP or msmtp
+    # Same transport as the normal newsletter (lib/Mosaic.Mail.ps1): direct SMTP or msmtp
     Set-MailTransportEnv -Config $script:cfg
     $result = $script:SendMailPy | python3 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Digest e-mail sending failed: $result" }
@@ -446,7 +446,7 @@ function Send-DigestEmail {
 }
 
 # ─── Archive the cache ────────────────────────────────────────────────────────
-function Archive-DigestCache {
+function Backup-DigestCache {
     param([string]$CacheFile)
     $archiveDir = "$(Split-Path $CacheFile -Parent)/digest_archives"
     if (-not (Test-Path $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null }
@@ -486,13 +486,13 @@ try {
         if (-not (Test-Path $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null }
         [System.IO.File]::WriteAllText("$archiveDir/$dayKey.html", $html, [System.Text.Encoding]::UTF8)
         Save-DeliveryStatus -ArchiveDir $archiveDir -Key $dayKey -Status 'archived'
-        Archive-DigestCache -CacheFile $cacheFile
+        Backup-DigestCache -CacheFile $cacheFile
         Write-Log "No e-mail settings: digest archived only ($archiveDir/$dayKey.html)" -Level "WARN" -UserName $profile.name
     } else {
         Send-DigestEmail -HtmlContent $html -Profile $profile -Subject $subject
         Save-DeliveryStatus -ArchiveDir $archiveDir -Key $dayKey -Status 'sent'
 
-        Archive-DigestCache -CacheFile $cacheFile
+        Backup-DigestCache -CacheFile $cacheFile
 
         Write-Log "Digest sent — $($content.ArticleCount) articles, $(@($content.Videos).Count) videos, subject: $subject" -UserName $profile.name
     }
