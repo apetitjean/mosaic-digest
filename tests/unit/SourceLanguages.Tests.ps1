@@ -12,7 +12,8 @@ BeforeAll {
     . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Save-ScoringReport')
+    . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags')
     $script:BaseDir = $repo
     $script:DescMaxLen = 500
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
@@ -210,7 +211,7 @@ Describe 'Scoring pass: language of the unknown items' {
 
     It 'marks only the unknown items and adds the language rule' {
         $script:Calls.Clear()
-        $r = Invoke-OllamaScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof -DetectLanguage
+        $r = Invoke-LlmScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof -DetectLanguage
         $p = $script:Calls[0]
         $p | Should-MatchString '(?s)TITLE: Title 2\s+LANGUAGE: \?'
         $p | Should-NotMatchString '(?s)TITLE: Title 1\s+LANGUAGE:'
@@ -221,7 +222,7 @@ Describe 'Scoring pass: language of the unknown items' {
 
     It 'without detection: no mark, no rule, no answer read' {
         $script:Calls.Clear()
-        $r = Invoke-OllamaScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof
+        $r = Invoke-LlmScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof
         $script:Calls[0] | Should-NotMatchString 'LANGUAGE: \?'
         $script:Calls[0] | Should-NotMatchString '"languages"'
         $r.Languages.Count | Should-Be 0
@@ -234,7 +235,7 @@ Describe 'Scoring pass: language of the unknown items' {
         $saved = $script:BaseDir; $script:BaseDir = $tmp
         try {
             $script:Calls.Clear()
-            $null = Invoke-OllamaScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof -DetectLanguage
+            $null = Invoke-LlmScoring -ArticlesByCategory (New-Scoring) -Profile $script:prof -DetectLanguage
         } finally { $script:BaseDir = $saved }
         $script:Calls[0] | Should-MatchString '"languages"'
     }

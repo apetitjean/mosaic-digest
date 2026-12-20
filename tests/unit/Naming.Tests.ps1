@@ -39,7 +39,6 @@ Describe 'PowerShell function names' {
             'Get-GeoCoordinates',
             'Get-LocalExtrema',
             'Get-ModelVariants',
-            'Get-ModelsFooterText',
             'Get-NameDuJour',
             'Get-TidesData',
             'Get-TidesLocalPort',
@@ -48,8 +47,6 @@ Describe 'PowerShell function names' {
             'Import-LlmSettings',
             'Import-MosaicStrings',
             'Import-TidesLocalPorts',
-            'Invoke-OllamaFaitsMarquants',
-            'Invoke-OllamaResumes',
             'Read-StringsFile',
             'Remove-HtmlTags',
             'Tr'
