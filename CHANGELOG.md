@@ -11,6 +11,9 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - A subscriber's delivery time and description follow one rule on creation (also in the setup wizard) and on update (#14). Only real times from `00:00` to `23:59` are accepted (`7:05` is stored as `07:05`, empty = no scheduled delivery); `99:99` used to be saved and then broke the subscriber page with an error 500, and a value like `7h` silently turned the deliveries off. A description over 4,000 characters is refused on creation too, instead of being cut. Every value is checked before anything is written: a refused creation leaves no folder behind. A `profile.json` with an invalid time, written by hand or by an older version, no longer breaks any page.
 - `GIT_AUTOCOMMIT` no longer fails silently (#17). It commits only the files git versions (the prompts by default) and never forces in `feeds.json` or `users/`, ignored as personal data; an unchanged file is not an error. A real git failure is written to the log (`[WARN] [GIT]`, git's own error line) and shown at the top of every page of the interface until a commit works again.
 
+### Contributing
+- Interface tests: `Send-RawHttp` sends the head and the body of a request in one write; a server that answered before reading the body could reset the connection and fail a `PathSafety` test at random in CI.
+
 ## [1.3.0] - 2026-12-20
 
 ### Changed
