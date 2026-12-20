@@ -202,9 +202,14 @@ function Send-RawHttp {
             [void]$head.Append("Content-Type: application/x-www-form-urlencoded`r`nContent-Length: $($bodyBytes.Length)`r`n")
         }
         [void]$head.Append("`r`n")
+        # Head and body in one write: when the server answers (and closes) as soon as it has read the head,
+        # a body still in flight reached a closed socket and the reply was lost in a reset (random CI failure)
         $headBytes = [Text.Encoding]::ASCII.GetBytes($head.ToString())
-        $stream.Write($headBytes, 0, $headBytes.Length)
-        if ($bodyBytes.Length) { $stream.Write($bodyBytes, 0, $bodyBytes.Length) }
+        $request = [byte[]]::new($headBytes.Length + $bodyBytes.Length)
+        [Array]::Copy($headBytes, 0, $request, 0, $headBytes.Length)
+        [Array]::Copy($bodyBytes, 0, $request, $headBytes.Length, $bodyBytes.Length)
+        $stream.Write($request, 0, $request.Length)
+        $stream.Flush()
         $reader = [System.IO.StreamReader]::new($stream, [Text.Encoding]::UTF8)
         $all = $reader.ReadToEnd()
     } finally { $tcp.Dispose() }
