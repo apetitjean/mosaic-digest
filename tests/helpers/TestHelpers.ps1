@@ -24,8 +24,8 @@ function Get-ScriptFunction {
     .SYNOPSIS
         Returns a script block that defines the named functions of a Mosaic script, taken from its
         syntax tree: the script itself never runs. Dot-source the result where the functions are needed:
-            . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
-            . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Build-ArticleIndex')
+            . (Get-ScriptFunction 'Invoke-DigestGeneration.ps1' 'Select-DigestContent', 'Get-YoutubeVideoId')
+        Functions of lib/ (functions only) are loaded by dot-sourcing their file: . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
     #>
     param(
         [Parameter(Mandatory)][string]$Path,     # relative to the repository root, or absolute
