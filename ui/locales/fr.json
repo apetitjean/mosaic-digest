@@ -579,5 +579,7 @@
   "Sent to the summaries model on Sunday to write the editorial of the week from the titles of the week (DIGEST_EDITORIAL=false turns it off).": "Envoyé au modèle des résumés le dimanche pour écrire l'édito de la semaine à partir des titres de la semaine (DIGEST_EDITORIAL=false le désactive).",
   "GIT_AUTOCOMMIT: the last change could not be committed ({at}).": "GIT_AUTOCOMMIT : la dernière modification n'a pas pu être commitée ({at}).",
   "The change itself is saved. Git said:": "La modification elle-même est bien enregistrée. Git a répondu :",
-  "Invalid delivery time: “{value}” (expected HH:MM, from 00:00 to 23:59). Nothing was saved.": "Heure d'envoi invalide : « {value} » (format HH:MM attendu, de 00:00 à 23:59). Rien n'a été enregistré."
+  "Invalid delivery time: “{value}” (expected HH:MM, from 00:00 to 23:59). Nothing was saved.": "Heure d'envoi invalide : « {value} » (format HH:MM attendu, de 00:00 à 23:59). Rien n'a été enregistré.",
+  "The file {file} is damaged ({reason}). Mosaic left it as it is and changes nothing until it is fixed by hand or restored from a backup.": "Le fichier {file} est abîmé ({reason}). Mosaic l'a laissé tel quel et n'y touche plus tant qu'il n'est pas corrigé à la main ou restauré depuis une sauvegarde.",
+  "A generation of this subscriber is queued or running: clear the memory once it is finished.": "Une génération de cet abonné est en attente ou en cours : vide la mémoire une fois qu'elle est terminée."
 }

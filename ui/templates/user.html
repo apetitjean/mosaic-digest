@@ -651,7 +651,8 @@ function clearTodaySeen(dirname, count) {
   confirmThen({{ _("Clear the {n} articles remembered today? The next generation will pick them up again.")|tojson }}.replace('{n}', count), function() {
     fetch('/users/' + dirname + '/seen/clear-today', {method: 'POST'})
       .then(function(r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
+        // 409 while a generation of this subscriber runs, 500 when the memory file is damaged: show why
+        if (!r.ok) return r.json().catch(function() { return {}; }).then(function(e) { throw new Error(e.detail || ('HTTP ' + r.status)); });
         return r.json();
       })
       .then(function(d) {
