@@ -4,7 +4,7 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Select-TopVideos', 'Set-ChosenCategories', 'Resolve-ChosenCategories')
+    . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
 
     function New-Video([string]$Id, [int]$DaysAgo) {
         [pscustomobject]@{ Link = "https://www.youtube.com/watch?v=$Id"; Title = "Video $Id"; Date = (Get-Date).AddDays(-$DaysAgo); IsVideo = $true }
@@ -13,7 +13,7 @@ BeforeAll {
     function New-TestItem([string]$Link, [string]$Title = 'T') { [pscustomobject]@{ Link = $Link; Title = $Title; Date = Get-Date } }
 }
 
-Describe 'Select-TopVideos (issue #5)' {
+Describe 'Select-TopVideo (issue #5)' {
     BeforeAll {
         $script:vids = [ordered]@{ Tech = @((New-Video 'a' 1), (New-Video 'b' 2), (New-Video 'c' 3)); Science = @((New-Video 'd' 1)) }
         $script:scores = @{ 'https://www.youtube.com/watch?v=a' = 4; 'https://www.youtube.com/watch?v=b' = 8; 'https://www.youtube.com/watch?v=c' = 7; 'https://www.youtube.com/watch?v=d' = 3 }
@@ -21,7 +21,7 @@ Describe 'Select-TopVideos (issue #5)' {
 
     Context 'threshold 7' {
         BeforeAll {
-            $script:r = Select-TopVideos -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 3 -Threshold 7
+            $script:r = Select-TopVideo -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 3 -Threshold 7
         }
 
         It 'leaves out a video below the threshold' {
@@ -38,18 +38,18 @@ Describe 'Select-TopVideos (issue #5)' {
     }
 
     It 'still applies MaxPerCat' {
-        $r = Select-TopVideos -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 1 -Threshold 7
+        $r = Select-TopVideo -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 1 -Threshold 7
         @($r.Tech).Count | Should-Be 1
     }
 
     It 'leaves out a video the model did not score' {
-        $r = Select-TopVideos -VideosByCategory $script:vids -Scores @{ 'https://www.youtube.com/watch?v=x' = 9 } -MaxPerCat 3 -Threshold 7
+        $r = Select-TopVideo -VideosByCategory $script:vids -Scores @{ 'https://www.youtube.com/watch?v=x' = 9 } -MaxPerCat 3 -Threshold 7
         $r.Count | Should-Be 0
     }
 
     Context 'scoring failed' {
         BeforeAll {
-            $script:r = Select-TopVideos -VideosByCategory $script:vids -Scores $null -MaxPerCat 2 -Threshold 7
+            $script:r = Select-TopVideo -VideosByCategory $script:vids -Scores $null -MaxPerCat 2 -Threshold 7
         }
 
         It 'keeps the most recent videos' {
@@ -62,7 +62,7 @@ Describe 'Select-TopVideos (issue #5)' {
     }
 
     It 'honours a lower threshold (profile setting)' {
-        $r = Select-TopVideos -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 3 -Threshold 3
+        $r = Select-TopVideo -VideosByCategory $script:vids -Scores $script:scores -MaxPerCat 3 -Threshold 3
         @($r.Science).Count | Should-Be 1
     }
 }
@@ -141,7 +141,7 @@ Describe 'Merge-DuplicateItem' {
     }
 }
 
-Describe 'Resolve-ChosenCategories / Set-ChosenCategories' {
+Describe 'Resolve-ChosenCategory / Set-ChosenCategory' {
     BeforeAll {
         $in = [ordered]@{
             Tech    = @((New-TestItem 'https://ex.com/co2?utm_source=x' 'CO2'), (New-TestItem 'https://ex.com/only-tech'))
@@ -152,7 +152,7 @@ Describe 'Resolve-ChosenCategories / Set-ChosenCategories' {
         $script:keyMap = [ordered]@{ C01 = 'https://ex.com/co2?utm_source=x'; C02 = 'https://ex.com/only-tech'; C03 = 'https://ex.com/only-science' }
         $script:labels = @{ Tech = 'Tech'; Science = 'Sciences'; Empty = 'Vide' }
         $ans = '{ "C01": "sciences", "C02": "Science", "C99": "Tech" }' | ConvertFrom-Json
-        $script:chosen = Resolve-ChosenCategories -Answer $ans -KeyMap $script:keyMap -ArticlesByCategory $script:articles -Labels $script:labels
+        $script:chosen = Resolve-ChosenCategory -Answer $ans -KeyMap $script:keyMap -ArticlesByCategory $script:articles -Labels $script:labels
     }
 
     It 'maps a label answer to the category name, case ignored' {
@@ -168,17 +168,17 @@ Describe 'Resolve-ChosenCategories / Set-ChosenCategories' {
     }
 
     It 'refuses a category outside the candidates' {
-        $bad = Resolve-ChosenCategories -Answer ('{ "C01": "Robotics" }' | ConvertFrom-Json) -KeyMap $script:keyMap -ArticlesByCategory $script:articles -Labels $script:labels
+        $bad = Resolve-ChosenCategory -Answer ('{ "C01": "Robotics" }' | ConvertFrom-Json) -KeyMap $script:keyMap -ArticlesByCategory $script:articles -Labels $script:labels
         $bad.Count | Should-Be 0
     }
 
     It 'chooses nothing without an answer' {
-        (Resolve-ChosenCategories -Answer $null -KeyMap $script:keyMap -ArticlesByCategory $script:articles).Count | Should-Be 0
+        (Resolve-ChosenCategory -Answer $null -KeyMap $script:keyMap -ArticlesByCategory $script:articles).Count | Should-Be 0
     }
 
-    Context 'Set-ChosenCategories' {
+    Context 'Set-ChosenCategory' {
         BeforeAll {
-            $script:moved = Set-ChosenCategories -ArticlesByCategory $script:articles -Chosen $script:chosen
+            $script:moved = Set-ChosenCategory -ArticlesByCategory $script:articles -Chosen $script:chosen
         }
 
         It 'moves the item to the chosen category' {
@@ -191,7 +191,7 @@ Describe 'Resolve-ChosenCategories / Set-ChosenCategories' {
         }
 
         It 'leaves the item in its first candidate on an invalid choice' {
-            $stay = Set-ChosenCategories -ArticlesByCategory $script:articles -Chosen @{ 'https://ex.com/co2?utm_source=x' = 'Robotics' }
+            $stay = Set-ChosenCategory -ArticlesByCategory $script:articles -Chosen @{ 'https://ex.com/co2?utm_source=x' = 'Robotics' }
             @($stay.Tech | Where-Object Title -eq 'CO2').Count | Should-Be 1
         }
     }

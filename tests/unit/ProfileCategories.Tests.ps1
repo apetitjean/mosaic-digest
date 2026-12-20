@@ -4,16 +4,16 @@
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Test-ProfileCategories')
+    . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
     function Write-Log([string]$Message, [string]$Level = 'INFO', [string]$UserName = '') { $script:logLines.Add("[$Level] $Message") }
     function Invoke-Check([object]$Categories) {
         $script:logLines = [System.Collections.Generic.List[string]]::new()
         $profile = [pscustomobject]@{ name = 'Carol'; categories = $Categories }
-        Test-ProfileCategories -Profile $profile -KnownNames 'Science', 'Space', 'Tech'
+        Test-ProfileCategory -Profile $profile -KnownNames 'Science', 'Space', 'Tech'
     }
 }
 
-Describe 'Test-ProfileCategories (issue #1)' {
+Describe 'Test-ProfileCategory (issue #1)' {
     It 'goes on without a word when every category exists' {
         Invoke-Check @('Science', 'Space') | Should-BeTrue
         $script:logLines | Should-BeCollection @()

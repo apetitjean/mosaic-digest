@@ -14,7 +14,8 @@ BeforeAll {
 
     . (Join-Path $repo 'Mosaic-I18n.ps1')
     . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-EffectiveScoreOffset', 'Build-ArticleIndex', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants', 'Resolve-ChosenCategories')
+    . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Build-ArticleIndex', 'Invoke-OllamaResumes', 'Invoke-OllamaScoring', 'Invoke-OllamaFaitsMarquants')
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
     $script:ResumeBatchSize = 15
     $script:OllamaModelResumes = 'test-model'

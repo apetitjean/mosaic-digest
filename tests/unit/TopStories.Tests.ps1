@@ -1,9 +1,9 @@
 #Requires -Version 7.4
-# Highlights selection (Get-ARetenirArticles of Invoke-NewsletterGeneration.ps1), without network access.
+# Top stories selection (Select-TopStory of lib/Mosaic.Selection.ps1), without network access.
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-ARetenirArticles')
+    . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
 
     # Seven articles scored 10 down to 4, one per category, and a video scored 10
     $script:arts = [ordered]@{}; $script:scores = @{}
@@ -17,10 +17,10 @@ BeforeAll {
     $script:scores[$video] = 10
 }
 
-Describe 'Get-ARetenirArticles' {
+Describe 'Select-TopStory' {
     Context 'default' {
         BeforeAll {
-            $script:r = @(Get-ARetenirArticles -FilteredArticles $script:arts -Scores $script:scores)
+            $script:r = @(Select-TopStory -FilteredArticles $script:arts -Scores $script:scores)
         }
 
         It 'keeps 3 articles' {
@@ -41,11 +41,11 @@ Describe 'Get-ARetenirArticles' {
         @{ Max = 2; Expected = 2 }
         @{ Max = 0; Expected = 1 }   # at least one
     ) {
-        @(Get-ARetenirArticles -FilteredArticles $script:arts -Scores $script:scores -Max $Max).Count | Should-Be $Expected
+        @(Select-TopStory -FilteredArticles $script:arts -Scores $script:scores -Max $Max).Count | Should-Be $Expected
     }
 
     It 'returns an empty list when no article reaches 7' {
         $one = [ordered]@{ A = @([pscustomobject]@{ Link = 'l'; Title = 't' }) }
-        @(Get-ARetenirArticles -FilteredArticles $one -Scores @{ l = 5 }).Count | Should-Be 0
+        @(Select-TopStory -FilteredArticles $one -Scores @{ l = 5 }).Count | Should-Be 0
     }
 }

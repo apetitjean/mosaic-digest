@@ -36,7 +36,6 @@ Describe 'PowerShell function names' {
             'Archive-DigestCache',
             'ConvertFrom-TideExtrema',
             'Escape-Html',
-            'Get-ARetenirArticles',
             'Get-GeoCoordinates',
             'Get-LocalExtrema',
             'Get-ModelVariants',
@@ -44,7 +43,6 @@ Describe 'PowerShell function names' {
             'Get-NameDuJour',
             'Get-TidesData',
             'Get-TidesLocalPort',
-            'Get-UserArticles',
             'Get-WeatherRisks',
             'Get-WeatherUnits',
             'Import-LlmSettings',
@@ -54,12 +52,6 @@ Describe 'PowerShell function names' {
             'Invoke-OllamaResumes',
             'Read-StringsFile',
             'Remove-HtmlTags',
-            'Resolve-ChosenCategories',
-            'Resolve-DetectedLanguages',
-            'Select-ArticlesByScore',
-            'Select-TopVideos',
-            'Set-ChosenCategories',
-            'Test-ProfileCategories',
             'Tr'
         )
     }
