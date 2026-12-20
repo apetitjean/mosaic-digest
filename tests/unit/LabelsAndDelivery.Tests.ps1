@@ -1,6 +1,6 @@
 #Requires -Version 7.4
-# Newsletter side of the settings: translated category labels (Mosaic-I18n.ps1) and newsletters
-# archived without e-mail settings (Mail-Transport.ps1).
+# Newsletter side of the settings: translated category labels (lib/Mosaic.I18n.ps1) and newsletters
+# archived without e-mail settings (lib/Mosaic.Mail.ps1).
 
 BeforeDiscovery {
     $hasMsmtp = [bool](Get-Command msmtp -ErrorAction SilentlyContinue)
@@ -13,7 +13,7 @@ BeforeAll {
 
 Describe 'Get-CategoryMeta: category labels' {
     BeforeAll {
-        . "$script:repo/Mosaic-I18n.ps1"
+        . "$script:repo/lib/Mosaic.I18n.ps1"
         $feeds = Join-Path $TestDrive 'feeds.json'
         @{ categories = @(
             @{ name = 'Science'; labels = @{ fr = 'Sciences'; de = ' ' }; emoji = '🔬'; feeds = @() },
@@ -22,26 +22,26 @@ Describe 'Get-CategoryMeta: category labels' {
         Import-CategoryMeta -FeedsFile $feeds
     }
     AfterAll {
-        Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
+        Import-MosaicString -BaseDir $script:repo -Lang 'en'
     }
 
     It 'French newsletter: the translated name' {
-        Import-MosaicStrings -BaseDir $script:repo -Lang 'fr'
+        Import-MosaicString -BaseDir $script:repo -Lang 'fr'
         (Get-CategoryMeta 'Science').Label | Should-BeString 'Sciences'
     }
 
     It 'no translation: the name itself' {
-        Import-MosaicStrings -BaseDir $script:repo -Lang 'fr'
+        Import-MosaicString -BaseDir $script:repo -Lang 'fr'
         (Get-CategoryMeta 'Tech').Label | Should-BeString 'Tech'
     }
 
     It 'ignores a blank translation' {
-        Import-MosaicStrings -BaseDir $script:repo -Lang 'de'
+        Import-MosaicString -BaseDir $script:repo -Lang 'de'
         (Get-CategoryMeta 'Science').Label | Should-BeString 'Science'
     }
 
     It 'English newsletter: the name' {
-        Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
+        Import-MosaicString -BaseDir $script:repo -Lang 'en'
         (Get-CategoryMeta 'Science').Label | Should-BeString 'Science'
     }
 
@@ -51,9 +51,9 @@ Describe 'Get-CategoryMeta: category labels' {
     }
 }
 
-Describe 'Mail-Transport: no e-mail settings, archived only' {
+Describe 'Mosaic.Mail: no e-mail settings, archived only' {
     BeforeAll {
-        . "$script:repo/Mail-Transport.ps1"
+        . "$script:repo/lib/Mosaic.Mail.ps1"
     }
 
     It 'SMTP_HOST set: e-mail configured' {

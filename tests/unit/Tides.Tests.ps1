@@ -10,8 +10,8 @@ BeforeAll {
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
     function ConvertTo-HtmlEncoded([string]$t) { [System.Net.WebUtility]::HtmlEncode($t) }
 
-    . (Join-Path $repo 'Mosaic-I18n.ps1')
-    Import-MosaicStrings -BaseDir $repo -Lang 'fr'
+    . (Join-Path $repo 'lib/Mosaic.I18n.ps1')
+    Import-MosaicString -BaseDir $repo -Lang 'fr'
     . "$(Get-RepoRoot)/lib/Mosaic.DailyInfo.ps1"
 
     # Fictional local port "Village-sur-Mer": reference port Arcachon-Eyrac, +10 min
@@ -427,7 +427,7 @@ Describe 'Get-TideData: unknown port and /water-levels failing' {
 
 Describe 'English rendering' {
     BeforeAll {
-        Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'en'
+        Import-MosaicString -BaseDir $script:BaseDir -Lang 'en'
         $script:wx = [pscustomobject]@{ WeatherCode = 2; WeatherEmoji = '⛅'; WeatherLabel = 'Cloudy'; TempMax = 19; TempMin = 11; WindMax = 22; PrecipSum = 0.4; UvIndex = 3; Sunrise = '2026-10-05T08:11'; Sunset = '2026-10-05T19:34' }
         $tides = [pscustomobject]@{ Extremes = @(
             [pscustomobject]@{ Time = '01:17'; Height = '3.42 m'; Type = 'HM'; Icon = '🌊'; Label = 'High water' },
@@ -436,7 +436,7 @@ Describe 'English rendering' {
         $script:h = (Build-DailyInfoHtml -CityDisplay 'Lanton' -Weather $script:wx -MoonPhase $null -NameDay '' -TidesData $tides -Risks @() -ShowEphemeris $false -ShowNameday $false -EmbedInHeader $true).BodyHtml
     }
     AfterAll {
-        Import-MosaicStrings -BaseDir $script:BaseDir -Lang 'fr'
+        Import-MosaicString -BaseDir $script:BaseDir -Lang 'fr'
     }
 
     It 'uses English level labels (Neap tide / Very high tide)' {

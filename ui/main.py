@@ -2757,7 +2757,7 @@ def settings_test_mail(
     _=Depends(verify),
 ):
     """Sends one short e-mail with the values typed in the form (saved ones for the fields not sent,
-    and for an empty password field), with the same transport as Mail-Transport.ps1."""
+    and for an empty password field), with the same transport as lib/Mosaic.Mail.ps1."""
     import smtplib
     import ssl
     from email.message import EmailMessage

@@ -1,5 +1,5 @@
-# Mosaic-Storage.ps1 — writing and reading the JSON state files of the worker (issue #15).
-# Dot-sourced by Mail-Transport.ps1 (so by the generator and the digest). PowerShell 7, no module.
+# Mosaic.Storage.ps1 — writing and reading the JSON state files of the worker (issue #15).
+# Dot-sourced by Mosaic.Mail.ps1 (so by the generator and the digest). PowerShell 7, no module.
 #
 # - Write-TextAtomic: the new content goes to a temporary file in the same folder, then replaces the old file
 #   in one move: a reader (the interface) sees the old file or the new one, never a half-written one, and a

@@ -3,12 +3,12 @@
     Mosaic LLM access, shared by the daily newsletter and the Sunday digest: model settings read from
     .env, the call to Ollama / an OpenAI-compatible server / OpenRouter, and the model variants of a reader.
 .NOTES
-    Dot-source this file, then call Import-LlmSettings -Config $cfg. The settings live in the script
+    Dot-source this file, then call Import-LlmSetting -Config $cfg. The settings live in the script
     scope of the caller ($script:OllamaUrl, $script:OllamaModelResumes…), where the functions read them.
 #>
 
 # Reads the model settings of .env into the script scope of the caller
-function Import-LlmSettings {
+function Import-LlmSetting {
     param([hashtable]$Config)
     $cfg = $Config
     $script:OllamaUrlBase = if ($cfg["OLLAMA_URL"]) { $cfg["OLLAMA_URL"].TrimEnd("/") } else { "http://localhost:11434" }
@@ -115,7 +115,7 @@ function Invoke-LLMCall {
 }
 
 # ─── Model variants of a profile: one newsletter per variant ──────────────────
-function Get-ModelVariants {
+function Get-ModelVariant {
     param($Profile)
     # Priority: (1) per-user model override, (2) compare_variants (any list, set by hand), (3) global default
     # Override: or_provider (openrouter|openai), or_*_model, or_enabled, or_mode

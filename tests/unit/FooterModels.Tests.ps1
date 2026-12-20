@@ -5,8 +5,8 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
-    . "$script:repo/Mosaic-I18n.ps1"
-    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . "$script:repo/lib/Mosaic.I18n.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
     function New-Variant([string]$ScoringProvider = 'ollama', [string]$ResumesProvider = 'ollama') {
         [pscustomobject]@{ ScoringProvider = $ScoringProvider; ScoringModel = 'model-s'; ResumesProvider = $ResumesProvider; ResumesModel = 'model-r' }
@@ -14,7 +14,7 @@ BeforeAll {
 }
 
 Describe 'Get-ThinkLabel (issue #3)' {
-    BeforeAll { Import-MosaicStrings -BaseDir $script:repo -Lang 'en' }
+    BeforeAll { Import-MosaicString -BaseDir $script:repo -Lang 'en' }
 
     It 'names the <Case> setting for Ollama' -ForEach @(
         @{ Case = 'fast'; Think = $false; Expected = 'fast mode' }
@@ -31,7 +31,7 @@ Describe 'Get-ThinkLabel (issue #3)' {
 
 Describe 'Get-ModelFooterText (issue #3)' {
     Context 'English' {
-        BeforeAll { Import-MosaicStrings -BaseDir $script:repo -Lang 'en' }
+        BeforeAll { Import-MosaicString -BaseDir $script:repo -Lang 'en' }
 
         It 'gives the state of each pass, from the profile first' {
             $profile = [pscustomobject]@{ think_scoring = $false }
@@ -51,7 +51,7 @@ Describe 'Get-ModelFooterText (issue #3)' {
     }
 
     Context 'French' {
-        BeforeAll { Import-MosaicStrings -BaseDir $script:repo -Lang 'fr' }
+        BeforeAll { Import-MosaicString -BaseDir $script:repo -Lang 'fr' }
 
         It 'is translated' {
             $text = Get-ModelFooterText -Variant (New-Variant) -Profile ([pscustomobject]@{}) -GlobalThinkScoring $false -GlobalThinkResumes $true

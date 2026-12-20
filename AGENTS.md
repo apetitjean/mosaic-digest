@@ -32,7 +32,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 - **Languages**: generator, scripts and scheduler in **PowerShell 7** (`pwsh`, portable on Linux: no Windows dependency, no module outside pwsh 7); web interface in **Python** (FastAPI). Do not add another language.
 - **English** for code, comments, logs, docs and commits. **Every visible text is translatable** (see [Localisation](#localisation)).
-- **PowerShell names**: every function, in the scripts and in the tests, is `Verb-Noun` with an approved verb (`Get-Verb`), a singular noun and English words (`Get-FeedItem`, not `Get-FeedItem`; no provider name in a function that works with every provider). `tests/unit/Naming.Tests.ps1` checks it; its `$script:Pending` list holds the old names still to rename (issue #19), and only shrinks.
+- **PowerShell names**: every function, in the scripts and in the tests, is `Verb-Noun` with an approved verb (`Get-Verb`), a singular noun and English words (`Get-FeedItem`, not `Get-FeedItems`; no provider name in a function that works with every provider). `tests/unit/Naming.Tests.ps1` checks it (its `$script:Pending` list of names left to rename is empty since issue #19; keep it so). A short alias is fine where a name is called very often: `Tr` for `Get-LocalizedString`.
 - **No hard-coded IP, infrastructure URL or machine-specific path**: the root is `MOSAIC_DIR` on the host (otherwise the scripts' folder) and `/data` in the UI container; generic variable names (`OLLAMA_URL`, not a machine name).
 - **Configuration only through `.env`**: no secret and no infrastructure value in the source; document every new variable in `.env.example` and in the README's `.env` table.
 - **No secret and no personal data in the repository**: `.env`, `ui/.env`, `feeds.json`, `tides-local-ports.json` and `users/*` (except `users/example/`) are never versioned.
@@ -50,7 +50,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 
 ## Checks before committing
 
-- **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
+- **PowerShell**: `pwsh tools/Test-PowerShellSyntax.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
   - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `Naming`).
@@ -73,19 +73,19 @@ Where the texts live and how to add a language: README, *Languages*. Rules for t
 
 | Layer | Rule |
 |-------|------|
-| Newsletter texts (`i18n/newsletter.<lang>.json`, loaded by `Mosaic-I18n.ps1`) | Flat keys, .NET `{0}` placeholders. `en` is the base, other languages overlay it. Use `Tr 'key' args…` for every visible text |
+| Newsletter texts (`i18n/newsletter.<lang>.json`, loaded by `lib/Mosaic.I18n.ps1`) | Flat keys, .NET `{0}` placeholders. `en` is the base, other languages overlay it. Use `Tr 'key' args…` for every visible text |
 | Prompts (`prompts/<lang>/`) | `Get-PromptPath` falls back to `prompts/en/`. Keep the JSON keys identical in every language (invariant 7) |
 | Language name sent to the LLM | `Get-LanguageName`: `llm.language_name` of the loaded strings, else the English culture name (`Russian`). A strings file without its own `prompts/<lang>/` (de, es, it, pt, ru, zh) keeps the `llm.*` keys in English and sets `llm.language_name` to the English name (`German`): the base file would otherwise answer `English` |
 | Admin interface (`ui/i18n.py`, `ui/locales/fr.json`) | English text is the key: `{{ _("Save") }}` in templates, `t(request, "…")` in `main.py`. Add every new English string to `fr.json`. JS strings: `{{ _("…")|tojson }}` |
 
-- The profile `language` drives the newsletter strings, the prompts and the geocoding language. Strings are reloaded for each user (`Import-MosaicStrings`).
+- The profile `language` drives the newsletter strings, the prompts and the geocoding language. Strings are reloaded for each user (`Import-MosaicString`).
 - Category emoji and colour come from `feeds.json` (`emoji`, `color`); without a colour, `Get-CategoryMeta` picks a stable colour from a palette.
 
 ## Two LLM passes and variants
 
 The **two-pass** design (scoring, then summaries and highlights; see the README, *Two LLM passes*) is intentional and must be kept. The global providers and models come from `.env`; per-user overrides use the `or_*` fields of `profile.json`.
 
-Variants, computed by `Get-ModelVariants`, highest priority first:
+Variants, computed by `Get-ModelVariant`, highest priority first:
 
 1. **Per-user override** (`or_provider` = `openrouter`|`openai`, `or_scoring_model`, `or_resumes_model`), only when `or_enabled=true`
    - `or_mode=replace` (default) → 1 newsletter with the override models
@@ -110,7 +110,7 @@ For each user, in this order:
 8. **HTML** — `Build-NewsletterHtml`, iterating over `$filteredArticles`.
 9. **Markdown archive** — `Save-MarkdownArchive`. Regexes with inline `(?si)` (invariant 3).
 10. **Delivery, then mark as seen** — `Complete-Delivery` sends the newsletter (`Send-Newsletter`, or archives it when no e-mail is configured), records `sent` / `archived` / `failed` in `delivery.json`, and only then calls `Save-UserSeenUrl` (issue #16). A failed sending remembers nothing: the articles stay eligible for "Generate now" or the next run. In compare mode they are remembered once, by the first variant delivered. Accepted windows: an e-mail accepted by the server but reported as failed (timeout), or a crash between sending and remembering, can send the same articles again — a duplicate, never a silent loss.
-11. **E-mail transport** — `Send-Newsletter` → `Mail-Transport.ps1` (direct SMTP when `SMTP_HOST` is set, else msmtp with `MSMTP_ACCOUNT` or the default account). Data passes through environment variables (`MOSAIC_HTML_FILE`, `MOSAIC_MAIL_FROM`, …) to avoid injection.
+11. **E-mail transport** — `Send-Newsletter` → `lib/Mosaic.Mail.ps1` (direct SMTP when `SMTP_HOST` is set, else msmtp with `MSMTP_ACCOUNT` or the default account). Data passes through environment variables (`MOSAIC_HTML_FILE`, `MOSAIC_MAIL_FROM`, …) to avoid injection.
 12. **Scoring report** — `Save-ScoringReport` in `users/<n>/reports/` (non-blocking).
 
 ## Critical invariants (do NOT break)
@@ -153,7 +153,7 @@ A subscriber name from a URL, a form, a trigger file or `-User` never goes into 
 
 ### 9. JSON files are written atomically, a damaged one is never written over
 
-Every JSON file shared by the interface and the worker is replaced in one move: Python `storage.write_text_atomic` / `write_json_atomic` (`ui/storage.py`), PowerShell `Write-TextAtomic` (`Mosaic-Storage.ps1`). Never `write_text`, `Out-File` or `Set-Content` on these files. A damaged file is never read as empty and overwritten: the interface reports configuration files (`feeds.json`, `profile.json`) with `storage.DamagedFileError` and leaves them as they are; the worker sets damaged state files (`seen_articles.json`, `delivery.json`, `weekly_digest_cache.json`) aside as `<name>.corrupt-<time>` with `Read-JsonState`, logs an ERROR and starts a new one. Writes of the interface go one at a time (middleware `one_write_at_a_time`, apart from the checks that only call a server), and "clear today's memory" waits for the subscriber's generation (409).
+Every JSON file shared by the interface and the worker is replaced in one move: Python `storage.write_text_atomic` / `write_json_atomic` (`ui/storage.py`), PowerShell `Write-TextAtomic` (`lib/Mosaic.Storage.ps1`). Never `write_text`, `Out-File` or `Set-Content` on these files. A damaged file is never read as empty and overwritten: the interface reports configuration files (`feeds.json`, `profile.json`) with `storage.DamagedFileError` and leaves them as they are; the worker sets damaged state files (`seen_articles.json`, `delivery.json`, `weekly_digest_cache.json`) aside as `<name>.corrupt-<time>` with `Read-JsonState`, logs an ERROR and starts a new one. Writes of the interface go one at a time (middleware `one_write_at_a_time`, apart from the checks that only call a server), and "clear today's memory" waits for the subscriber's generation (409).
 
 **Why**: a file rewritten in place is empty or cut if the container stops during the write, and two writes that read-modify-write the same file erase each other (issue #15). State data may move to SQLite later (#22).
 
@@ -167,7 +167,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 - **Setup wizard**: `/setup/1..6` (language, AI engine, e-mails, feeds, subscriber, summary; the account is created before, on `/welcome`), shown while `setup_pending()` (no account, or `SETUP_COMPLETED` not true and no subscriber). Its forms are the macros of `templates/_settings_forms.html`, also used by the Settings tabs General / AI settings / E-mails / Security (classic `nav-tabs`); they post to `/settings/general|security|ai-engine|mail` with a `next` field. Test buttons send the typed values (nothing saved): `POST /settings/test-server` (address/key → models of the server), `/settings/test-llm` (one model), `/settings/test-mail`; `GET /settings/ollama-pull/size` (download size from the Ollama registry manifest, `OLLAMA_REGISTRY_URL` for the tests) then `POST /settings/ollama-pull` + `GET /settings/ollama-pull/status` install a model (Ollama `/api/pull` in a thread, progress polled). The ★ marks only the exact recommended names (`MODEL_RECO`): QAT variants measured worse in fast mode, the form warns when one is chosen with it. Tests: `tests/integration/Setup.Tests.ps1`.
 - **Subscriber page** (`/users/<dir>`): one form posted to `POST /users/<dir>` (description included as `profile_description`; `then=generate` saves then drops the trigger file). Cards: description (`forms.description_help`: tips + examples, also on `/users/new` and wizard step 5), delivery, categories, content, folded advanced (`#userAdvanced`: other models `or_*` with an "active" badge, article memory), follow-up. `POST /users/<dir>/description` is kept for scripts. The description is limited to `config.PROFILE_DESCRIPTION_MAX`, checked by the page and the server.
 - **Settings page**: AI settings = server (`ai_form`), model and fast mode of each pass (`/settings/models`, `fast_fields`), thresholds, and a folded « Advanced settings » block: context sizes (`/settings/context`, warns when `0` is set on a model whose Modelfile has no `num_ctx`, via Ollama `/api/show`) and prompts per language. Anchors `#models`, `#thresholds`, `#context`, `#scoring`… open the right tab and section. `/settings?plang=<lang>` edits `prompts/<lang>/*.txt`; `POST /settings/prompt/{scoring|summaries|highlights}` only accepts known kinds and existing language folders.
-- **Delivery status**: the generator writes `archives/<folder>/delivery.json` (`sent` / `archived` / `failed` per day, `-digest` for the digest). Without e-mail settings (`Test-MailConfigured` in `Mail-Transport.ps1`: no `SMTP_HOST`, no msmtp account) the newsletter is archived only, the run does not fail. The dashboard and the subscriber page link the latest archive (📖, shown inline by `/users/<dir>/archives/<date>.html`) with a "not sent" badge.
+- **Delivery status**: the generator writes `archives/<folder>/delivery.json` (`sent` / `archived` / `failed` per day, `-digest` for the digest). Without e-mail settings (`Test-MailConfigured` in `lib/Mosaic.Mail.ps1`: no `SMTP_HOST`, no msmtp account) the newsletter is archived only, the run does not fail. The dashboard and the subscriber page link the latest archive (📖, shown inline by `/users/<dir>/archives/<date>.html`) with a "not sent" badge.
 - **Subscriber folder**: `user_dirname()` (lower case, accents removed, `_` for spaces). Every route resolves it with `_resolve_user_dir()` (invariant 8). `POST /users/<dir>/rename` moves `users/` and `archives/` (refused while a job of that subscriber is queued or running); the generator archives under the folder name too.
 - **Language**: `mosaic_lang` cookie set by `/lang/<code>` (no sign-in, so it works on `/welcome`), else `UI_LANGUAGE`, else (while it is empty) the browser `Accept-Language`, else English.
 
@@ -181,7 +181,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 ## YouTube feeds (cache)
 
 - YouTube answers `404` on its RSS feeds at some hours (mostly ~03:00-06:45 UTC): without protection, night newsletters have no videos.
-- `Youtube-Feeds.ps1` (functions, dot-sourced) caches each feed in `cache/youtube/<channel_id>.xml`; `Update-YoutubeCache.ps1` refreshes the whole cache (several passes on failures) and must run **during the day**: the worker runs it at `YT_CACHE_REFRESH_UTC`.
+- `lib/Mosaic.YouTube.ps1` (functions, dot-sourced) caches each feed in `cache/youtube/<channel_id>.xml`; `Update-YoutubeCache.ps1` refreshes the whole cache (several passes on failures) and must run **during the day**: the worker runs it at `YT_CACHE_REFRESH_UTC`.
 - At generation time: a cache newer than `YT_CACHE_PREFER_HOURS` is used without a request; otherwise a direct request with retries (circuit breaker after 5 failed feeds in a row), then a fallback cache younger than `YT_CACHE_MAX_HOURS`. The log shows `[YouTube] feeds: N from cache, N live, N from the fallback cache, N failed`.
 
 ## Scheduler
@@ -229,11 +229,11 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.Render.ps1` | HTML of the newsletter (`Build-NewsletterHtml`), Markdown archive (`Save-MarkdownArchive`, invariant 3), tracking pixel, text helpers (`ConvertTo-HtmlEncoded`, `Remove-HtmlTag`, `Format-Elapsed`) |
 | `lib/Mosaic.DailyInfo.ps1` | Optional block at the top of the newsletter (`Build-DailyInfoBlock`): weather (Open-Meteo), moon phase, name day (`Get-NameDay`), tides (`Get-TideData`, invariant 6) |
 | `lib/Mosaic.Delivery.ps1` | Sending and delivery status (`Complete-Delivery`, `Send-Newsletter`, issue #16), digest cache (`Save-DigestCache`) |
-| `Mosaic-Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSettings` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariants`, `Get-EffectiveThink` |
-| `Mosaic-I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
-| `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
-| `Mosaic-Storage.ps1` | `Write-TextAtomic`, `Read-JsonState`: atomic writes and damaged state files of the worker (invariant 9) |
-| `Youtube-Feeds.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
+| `lib/Mosaic.Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSetting` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariant`, `Get-EffectiveThink` |
+| `lib/Mosaic.I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
+| `lib/Mosaic.Mail.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
+| `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`, `Read-JsonState`: atomic writes and damaged state files of the worker (invariant 9) |
+| `lib/Mosaic.YouTube.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
 | `i18n/newsletter.<lang>.json` | Newsletter texts |
 | `prompts/<lang>/scoring.txt` | Scoring prompt |
 | `prompts/<lang>/summaries.txt` | Summaries prompt (NEVER put selection back in it) |
@@ -251,7 +251,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
 | `tools/Invoke-MosaicScheduler.ps1` | Scheduler |
 | `tools/Invoke-Demo.ps1` | Demo newsletter without LLM or e-mail |
-| `tools/ast_check.ps1` | PowerShell syntax check |
+| `tools/Test-PowerShellSyntax.ps1` | PowerShell syntax check |
 | `tests/Invoke-Tests.ps1` | Runs the Pester tests: JUnit report, GitHub summary |
 | `tests/unit/`, `tests/integration/` | Pester tests (`*.Tests.ps1`): script functions / the real interface |
 | `tests/helpers/` | Test helpers (`TestHelpers.ps1`, `MockLlmServer.ps1`, `ReferenceNewsletter.ps1`) |

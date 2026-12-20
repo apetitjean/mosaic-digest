@@ -1,10 +1,10 @@
 #Requires -Version 7.4
-# LLM providers (Invoke-LLMCall) and the per-subscriber model choice (Get-ModelVariants),
+# LLM providers (Invoke-LLMCall) and the per-subscriber model choice (Get-ModelVariant),
 # against a local fake server: no real LLM, no Internet.
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
-    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
 }
 
 Describe 'Invoke-LLMCall' {
@@ -103,11 +103,11 @@ Describe 'Invoke-LLMCall' {
     }
 }
 
-Describe 'Get-ModelVariants' {
+Describe 'Get-ModelVariant' {
     BeforeAll {
         $script:OllamaModelScoring = 'g-score'; $script:OllamaModelResumes = 'g-sum'
         $script:DefaultScoringProvider = 'ollama'; $script:DefaultResumesProvider = 'ollama'
-        function Get-Variant([hashtable]$Profile) { @(Get-ModelVariants -Profile ([pscustomobject]$Profile)) }
+        function Get-Variant([hashtable]$Profile) { @(Get-ModelVariant -Profile ([pscustomobject]$Profile)) }
     }
 
     It 'without override: one variant with the global models' {

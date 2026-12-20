@@ -1,5 +1,5 @@
 # Mosaic worker: PowerShell 7 runtime of the generator and the scheduler.
-# Python 3 is only used by Mail-Transport.ps1 for direct SMTP sending.
+# Python 3 is only used by lib/Mosaic.Mail.ps1 for direct SMTP sending.
 # The code and the data are NOT in the image: the Mosaic folder is mounted on /opt/mosaic.
 # Stages: base (everything the worker needs), test (base + Pester), runtime (the default image, without Pester).
 FROM mcr.microsoft.com/powershell:7.5-ubuntu-24.04 AS base

@@ -6,10 +6,10 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $repo = Get-RepoRoot
-    . (Join-Path $repo 'Mosaic-I18n.ps1')
+    . (Join-Path $repo 'lib/Mosaic.I18n.ps1')
     $script:Logs = [System.Collections.Generic.List[string]]::new()
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
-    . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Scoring.ps1"
@@ -22,7 +22,7 @@ BeforeAll {
     $script:OllamaNumCtxScoring = 0
     $script:ScoreOffset = 0
     $script:DefaultScoreThreshold = 7
-    Import-MosaicStrings -BaseDir $repo -Lang 'en'
+    Import-MosaicString -BaseDir $repo -Lang 'en'
 
     function New-Item2([int]$N, [string]$Language = '', [switch]$Video) {
         [pscustomobject]@{ Feed = "Feed $N"; FeedUrl = "https://feed/$N"; Title = "Title $N"; Link = "https://test/$N"; Date = [datetime]'2026-12-19'

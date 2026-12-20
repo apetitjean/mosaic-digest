@@ -2,7 +2,7 @@
 param([string]$FilePath)
 
 if (-not $FilePath) {
-    Write-Host "Usage: ast_check.ps1 -FilePath <path>"
+    Write-Host "Usage: Test-PowerShellSyntax.ps1 -FilePath <path>"
     exit 2
 }
 

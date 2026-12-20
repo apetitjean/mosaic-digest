@@ -5,10 +5,10 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
-    . "$script:repo/Mosaic-I18n.ps1"
+    . "$script:repo/lib/Mosaic.I18n.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Render.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.DailyInfo.ps1"
-    Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
+    Import-MosaicString -BaseDir $script:repo -Lang 'en'
     function New-Weather([double]$Min = 12.3, [double]$Max = 18.1, [double]$Wind = 25.2, [double]$Precip = 3.1, [int]$Code = 1, [double]$Uv = 3) {
         [pscustomobject]@{ TempMin = $Min; TempMax = $Max; WindMax = $Wind; PrecipSum = $Precip; WeatherCode = $Code; UvIndex = $Uv
             WeatherEmoji = '🌤️'; WeatherLabel = 'Mainly clear'; Sunrise = '2026-12-19T08:40'; Sunset = '2026-12-19T16:58' }

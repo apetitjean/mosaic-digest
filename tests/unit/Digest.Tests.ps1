@@ -6,14 +6,14 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
-    . "$script:repo/Mosaic-I18n.ps1"
-    . "$script:repo/Mosaic-Llm.ps1"
+    . "$script:repo/lib/Mosaic.I18n.ps1"
+    . "$script:repo/lib/Mosaic.Llm.ps1"
     . (Get-ScriptFunction 'Invoke-DigestGeneration.ps1' 'Select-DigestContent', 'Get-YoutubeVideoId', 'Get-DigestEditorialPrompt',
         'ConvertTo-DigestEditorialText', 'Invoke-DigestEditorial', 'Build-DigestHtml', 'Get-DigestHtml')
-    . "$(Get-RepoRoot)/Mosaic-Storage.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.Storage.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
     Add-Type -AssemblyName System.Web
-    Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
+    Import-MosaicString -BaseDir $script:repo -Lang 'en'
     Import-CategoryMeta -FeedsFile "$script:repo/feeds.example.json"
     $script:ScriptVersion = 'test'
     $script:logged = [System.Collections.Generic.List[string]]::new()

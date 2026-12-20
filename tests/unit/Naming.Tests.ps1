@@ -31,14 +31,7 @@ Describe 'PowerShell function names' {
         }
 
         # Still to rename (plan of issue #19): one line per name, removed by the change that renames it
-        $script:Pending = @(
-            'Archive-DigestCache',
-            'Get-ModelVariants',
-            'Import-LlmSettings',
-            'Import-MosaicStrings',
-            'Read-StringsFile',
-            'Tr'
-        )
+        $script:Pending = @()
     }
 
     It 'gives every new function an approved verb, a singular noun and English words' {

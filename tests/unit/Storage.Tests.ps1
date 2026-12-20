@@ -5,8 +5,8 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $script:repo = Get-RepoRoot
-    . "$script:repo/Mosaic-Storage.ps1"
-    . "$script:repo/Mail-Transport.ps1"
+    . "$script:repo/lib/Mosaic.Storage.ps1"
+    . "$script:repo/lib/Mosaic.Mail.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
 
