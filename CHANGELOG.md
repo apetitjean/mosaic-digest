@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-20
 
 ### Changed
 - English names for the settings that were in French (#19): in `.env`, `OLLAMA_MODEL_SUMMARIES`, `OLLAMA_NUM_CTX_SUMMARIES`, `OLLAMA_THINK_SUMMARIES`, `DEFAULT_SUMMARIES_PROVIDER`, `SUMMARY_BATCH_SIZE` (were `…RESUMES…`, `RESUME_BATCH_SIZE`); in `profile.json`, `highlights_max` (was `a_retenir_max`), `think_summaries`, `or_summaries_model`, and `summaries_provider` / `summaries_model` in `compare_variants`; in the prompts, the JSON keys `summaries` and `highlights` (were `resumes` and `faits`). **Nothing to do when updating**: the worker migrates `.env`, `ui/.env` and every profile when it starts, with a copy of each file changed (`<file>.pre-migration-<date>`) and a `[MIGRATION]` line per change in the log (`tools/Update-MosaicConfig.ps1`, `-WhatIf` to preview). Until then, and until 2.0, the old names are still read and the configuration check lists them; the old JSON keys stay accepted for customised prompts.
