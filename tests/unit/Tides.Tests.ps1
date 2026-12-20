@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Tides (Get-TidesData and related functions of Invoke-NewsletterGeneration.ps1), without network access.
+# Tides (Get-TideData and related functions of lib/Mosaic.DailyInfo.ps1), without network access.
 
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
@@ -12,7 +12,7 @@ BeforeAll {
 
     . (Join-Path $repo 'Mosaic-I18n.ps1')
     Import-MosaicStrings -BaseDir $repo -Lang 'fr'
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-Haversine', 'Get-LocalExtrema', 'Import-TidesLocalPorts', 'Get-TidesLocalPort', 'Add-TideMinutes', 'ConvertFrom-TideExtrema', 'Get-TidesData', 'Get-TideCoeffLevel', 'Build-TideCurveHtml', 'Build-DailyInfoHtml', 'Format-WeatherValue')
+    . "$(Get-RepoRoot)/lib/Mosaic.DailyInfo.ps1"
 
     # Fictional local port "Village-sur-Mer": reference port Arcachon-Eyrac, +10 min
     $script:portsFile = Join-Path $TestDrive 'tides-local-ports.json'
@@ -22,7 +22,7 @@ BeforeAll {
   "village-sur-mer": { "label": "Village-sur-Mer", "ref": "arcachon-jetee-d-eyrac", "offset_min": 10 }
 }
 '@ | Set-Content -Path $script:portsFile -Encoding UTF8
-    $script:TidesLocalPorts = Import-TidesLocalPorts -Path $script:portsFile
+    $script:TidesLocalPorts = Import-TideLocalPort -Path $script:portsFile
 
     # One day of extrema as /tide-extrema returns it
     $script:days = @([pscustomobject]@{ date = '2026-10-05'; extrema = @(
@@ -35,29 +35,29 @@ BeforeAll {
     function Get-TestTime($Extremes) { @($Extremes | ForEach-Object Time) }
 }
 
-Describe 'Import-TidesLocalPorts' {
+Describe 'Import-TideLocalPort' {
     It 'loads the JSON file (2 entries)' {
         $script:TidesLocalPorts.Count | Should-Be 2
     }
 
     It 'returns an empty table, without error, for a missing file' {
-        (Import-TidesLocalPorts -Path '/nonexistent/tides.json').Count | Should-Be 0
+        (Import-TideLocalPort -Path '/nonexistent/tides.json').Count | Should-Be 0
     }
 
     It 'returns an empty table and warns for an unreadable file' {
         $bad = Join-Path $TestDrive 'tides-bad.json'
         '{ not json' | Set-Content -Path $bad
-        (Import-TidesLocalPorts -Path $bad).Count | Should-Be 0
+        (Import-TideLocalPort -Path $bad).Count | Should-Be 0
         @($script:Logs -match 'WARN Tides').Count | Should-BeGreaterThanOrEqual 1
     }
 }
 
-Describe 'Add-TideMinutes' {
+Describe 'Add-TideMinute' {
     It '<Time> + <Minutes> = <Expected>' -ForEach @(
         @{ Time = '01:07'; Minutes = 10; Expected = '01:17' }
         @{ Time = '07:55'; Minutes = 10; Expected = '08:05' }   # next hour
     ) {
-        Add-TideMinutes $Time $Minutes | Should-BeString $Expected
+        Add-TideMinute $Time $Minutes | Should-BeString $Expected
     }
 
     It '<Time> + <Minutes>: <Why> -> $null' -ForEach @(
@@ -65,33 +65,33 @@ Describe 'Add-TideMinutes' {
         @{ Time = '23:55'; Minutes = 10; Why = 'outside the day' }
         @{ Time = 'abc'; Minutes = 5; Why = 'invalid format' }
     ) {
-        Add-TideMinutes $Time $Minutes | Should-BeNull
+        Add-TideMinute $Time $Minutes | Should-BeNull
     }
 }
 
-Describe 'Get-TidesLocalPort' {
+Describe 'Get-TideLocalPort' {
     It 'recognises Village-sur-Mer (+10, ref. Eyrac)' {
-        $p = Get-TidesLocalPort 'Village-sur-Mer'
+        $p = Get-TideLocalPort 'Village-sur-Mer'
         $p.OffsetMin | Should-Be 10
         $p.Ref | Should-BeString 'arcachon-jetee-d-eyrac'
     }
 
     It 'ignores case, spaces and accents' {
-        Get-TidesLocalPort '  VILLAGE sur mer ' | Should-NotBeNull
+        Get-TideLocalPort '  VILLAGE sur mer ' | Should-NotBeNull
     }
 
     It 'returns $null for <Why>' -ForEach @(
         @{ City = 'Lyon'; Why = 'an unknown town (Lyon)' }
         @{ City = ''; Why = 'an empty town' }
     ) {
-        Get-TidesLocalPort $City | Should-BeNull
+        Get-TideLocalPort $City | Should-BeNull
     }
 }
 
-Describe 'ConvertFrom-TideExtrema' {
+Describe 'ConvertFrom-TideExtremum' {
     Context 'without offset' {
         BeforeAll {
-            $script:c = ConvertFrom-TideExtrema -Days $script:days -DateStr '2026-10-05'
+            $script:c = ConvertFrom-TideExtremum -Days $script:days -DateStr '2026-10-05'
         }
 
         It 'returns 4 extrema in order: HM/BM/HM/BM' {
@@ -112,23 +112,23 @@ Describe 'ConvertFrom-TideExtrema' {
     }
 
     It 'applies a +10 min offset to all' {
-        $c = ConvertFrom-TideExtrema -Days $script:days -DateStr '2026-10-05' -OffsetMin 10
+        $c = ConvertFrom-TideExtremum -Days $script:days -DateStr '2026-10-05' -OffsetMin 10
         Get-TestTime $c.Extremes | Should-BeCollection @('01:17', '07:17', '13:47', '20:06')
     }
 
     It 'recognises a date already converted to [datetime] by ConvertFrom-Json' {
         $days2 = @([pscustomobject]@{ date = [datetime]'2026-10-05'; extrema = $script:days[0].extrema })
-        (ConvertFrom-TideExtrema -Days $days2 -DateStr '2026-10-05').Extremes.Count | Should-Be 4
+        (ConvertFrom-TideExtremum -Days $days2 -DateStr '2026-10-05').Extremes.Count | Should-Be 4
     }
 
     It 'returns no extremum and a $null coefficient for a missing day' {
-        $c = ConvertFrom-TideExtrema -Days $script:days -DateStr '2026-10-09'
+        $c = ConvertFrom-TideExtremum -Days $script:days -DateStr '2026-10-09'
         $c.Extremes.Count | Should-Be 0
         $c.Coefficient | Should-BeNull
     }
 }
 
-Describe 'Get-TidesData (simulated API)' {
+Describe 'Get-TideData (simulated API)' {
     BeforeAll {
         $script:TidesApiKey = 'k'
         $script:Mode = 'ok'; $script:Calls = [System.Collections.Generic.List[string]]::new()
@@ -154,7 +154,7 @@ Describe 'Get-TidesData (simulated API)' {
     Context 'Village-sur-Mer (local port)' {
         BeforeAll {
             $script:Calls.Clear()
-            $script:r = Get-TidesData -Lat 44.75 -Lon -1.10 -City 'Village-sur-Mer'
+            $script:r = Get-TideData -Lat 44.75 -Lon -1.10 -City 'Village-sur-Mer'
         }
 
         It 'shows the port Village-sur-Mer, reference Eyrac' {
@@ -187,20 +187,20 @@ Describe 'Get-TidesData (simulated API)' {
     }
 
     It 'without local town: nearest port, name set (never empty), no offset' {
-        $r = Get-TidesData -Lat 44.69 -Lon -1.05 -City ''
+        $r = Get-TideData -Lat 44.69 -Lon -1.05 -City ''
         $r.PortName | Should-BeString "Arcachon (Jetée d'Eyrac)"
         $r.RefNote | Should-BeEmptyString
         Get-TestTime $r.Extremes | Should-BeCollection @('01:07', '07:07', '13:37', '19:56')
     }
 
     It 'applies a custom profile offset (+5) on the nearest port' {
-        $r = Get-TidesData -Lat 44.69 -Lon -1.05 -City 'Lanton' -OffsetMin 5
+        $r = Get-TideData -Lat 44.69 -Lon -1.05 -City 'Lanton' -OffsetMin 5
         Get-TestTime $r.Extremes | Should-BeCollection @('01:12', '07:12', '13:42', '20:01')
         $r.RefNote | Should-BeString 'Arcachon +5 min'
     }
 
     It 'lets a profile offset 0 override the built-in value' {
-        $r = Get-TidesData -Lat 44.75 -Lon -1.10 -City 'Village' -OffsetMin 0
+        $r = Get-TideData -Lat 44.75 -Lon -1.10 -City 'Village' -OffsetMin 0
         $r.PortName | Should-BeString 'Village-sur-Mer'
         $r.RefNote | Should-BeEmptyString
         $r.Extremes[0].Time | Should-BeString '01:07'
@@ -209,7 +209,7 @@ Describe 'Get-TidesData (simulated API)' {
     Context '/tide-extrema failing' {
         BeforeAll {
             $script:Mode = 'noextrema'; $script:Calls.Clear(); $script:Logs.Clear()
-            $script:r = Get-TidesData -Lat 44.75 -Lon -1.10 -City 'Village-sur-Mer'
+            $script:r = Get-TideData -Lat 44.75 -Lon -1.10 -City 'Village-sur-Mer'
         }
         AfterAll {
             $script:Mode = 'ok'
@@ -229,7 +229,7 @@ Describe 'Get-TidesData (simulated API)' {
 
     It 'returns $null without API key' {
         $script:TidesApiKey = ''
-        Get-TidesData -Lat 44 -Lon -1 | Should-BeNull
+        Get-TideData -Lat 44 -Lon -1 | Should-BeNull
         $script:TidesApiKey = 'k'
     }
 }
@@ -402,7 +402,7 @@ Describe 'Tide rendering in the header' {
     }
 }
 
-Describe 'Get-TidesData: unknown port and /water-levels failing' {
+Describe 'Get-TideData: unknown port and /water-levels failing' {
     BeforeAll {
         $script:TidesApiKey = 'k'
         function Invoke-RestMethod {
@@ -411,7 +411,7 @@ Describe 'Get-TidesData: unknown port and /water-levels failing' {
             if ($Uri -match '/tide-extrema') { return [pscustomobject]@{ data = @([pscustomobject]@{ date = (Get-Date).ToString('yyyy-MM-dd'); extrema = $script:days[0].extrema }) } }
             if ($Uri -match '/water-levels') { throw '500 Server Error' }
         }
-        $script:r = Get-TidesData -Lat 44.7 -Lon -1.1
+        $script:r = Get-TideData -Lat 44.7 -Lon -1.1
     }
 
     It 'leaves ShomUrl empty for a port without known SHOM link' {

@@ -7,7 +7,7 @@ BeforeAll {
     $script:repo = Get-RepoRoot
     . "$script:repo/Mosaic-I18n.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Render.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Get-WeatherUnits', 'Format-WeatherValue', 'Get-WeatherRisks', 'Build-DailyInfoHtml')
+    . "$(Get-RepoRoot)/lib/Mosaic.DailyInfo.ps1"
     Import-MosaicStrings -BaseDir $script:repo -Lang 'en'
     function New-Weather([double]$Min = 12.3, [double]$Max = 18.1, [double]$Wind = 25.2, [double]$Precip = 3.1, [int]$Code = 1, [double]$Uv = 3) {
         [pscustomobject]@{ TempMin = $Min; TempMax = $Max; WindMax = $Wind; PrecipSum = $Precip; WeatherCode = $Code; UvIndex = $Uv
@@ -15,7 +15,7 @@ BeforeAll {
     }
 }
 
-Describe 'Get-WeatherUnits (issue #4)' {
+Describe 'Get-WeatherUnit (issue #4)' {
     It '<Case>' -ForEach @(
         @{ Case = 'imperial by default in the United States'; Profile = @{ weather_country_code = 'US' }; Expected = 'imperial' }
         @{ Case = 'imperial by default in Liberia and Myanmar (LR)'; Profile = @{ weather_country_code = 'lr' }; Expected = 'imperial' }
@@ -27,7 +27,7 @@ Describe 'Get-WeatherUnits (issue #4)' {
         @{ Case = 'auto follows the country'; Profile = @{ weather_country_code = 'US'; weather_units = 'auto' }; Expected = 'imperial' }
         @{ Case = 'an unknown value follows the country'; Profile = @{ weather_country_code = 'FR'; weather_units = 'kelvin' }; Expected = 'metric' }
     ) {
-        Get-WeatherUnits ([pscustomobject]$Profile) | Should-BeString $Expected -CaseSensitive
+        Get-WeatherUnit ([pscustomobject]$Profile) | Should-BeString $Expected -CaseSensitive
     }
 }
 
@@ -50,21 +50,21 @@ Describe 'Format-WeatherValue (issue #4)' {
     }
 }
 
-Describe 'Get-WeatherRisks with units (issue #4)' {
+Describe 'Get-WeatherRisk with units (issue #4)' {
     It 'keeps the metric thresholds and shows the reader units' {
-        $risks = Get-WeatherRisks -Weather (New-Weather -Max 37.8 -Wind 85 -Precip 30) -Units 'imperial'
+        $risks = Get-WeatherRisk -Weather (New-Weather -Max 37.8 -Wind 85 -Precip 30) -Units 'imperial'
         $risks | Should-ContainCollection '🌡️ Heatwave (max 100°F)'
         $risks | Should-ContainCollection '💨 Violent wind (53 mph)'
         $risks | Should-ContainCollection '🌧️ Heavy precipitation (1.18 in)'
     }
 
     It 'is unchanged in metric' {
-        $risks = Get-WeatherRisks -Weather (New-Weather -Min -6 -Wind 55) -Units 'metric'
+        $risks = Get-WeatherRisk -Weather (New-Weather -Min -6 -Wind 55) -Units 'metric'
         $risks | Should-BeCollection @('🥶 Severe cold (min -6°C)', '💨 Strong wind (55 km/h)')
     }
 
     It 'gives no alert below the thresholds, whatever the units' {
-        Get-WeatherRisks -Weather (New-Weather) -Units 'imperial' | Should-BeCollection @()
+        Get-WeatherRisk -Weather (New-Weather) -Units 'imperial' | Should-BeCollection @()
     }
 }
 
