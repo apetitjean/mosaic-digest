@@ -11,7 +11,8 @@ BeforeAll {
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = ''); $script:Logs.Add("$Level $Message") }
     . "$(Get-RepoRoot)/Mosaic-Llm.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Resolve-DetectedLanguages', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Get-EffectiveScoreOffset', 'Resolve-ChosenCategories', 'Save-ScoringReport')
+    . "$(Get-RepoRoot)/lib/Mosaic.Selection.ps1"
+    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Remove-HtmlTags', 'Build-ArticleIndex', 'Invoke-OllamaScoring', 'Save-ScoringReport')
     $script:BaseDir = $repo
     $script:DescMaxLen = 500
     $script:MockAI = [System.Management.Automation.SwitchParameter]::new($false)
@@ -179,18 +180,18 @@ Describe 'Select-ItemByLanguage' {
     }
 }
 
-Describe 'Resolve-DetectedLanguages' {
+Describe 'Resolve-DetectedLanguage' {
     It 'maps the short keys to the items, normalises the codes and ignores the rest' {
         $km = [ordered]@{ C01 = 'https://test/1'; C02 = 'https://test/2'; C03 = 'https://test/3' }
         $answer = [pscustomobject]@{ C01 = 'ru'; C02 = 'EN-GB'; C03 = 'English'; C99 = 'fr' }
-        $r = Resolve-DetectedLanguages -Answer $answer -KeyMap $km
+        $r = Resolve-DetectedLanguage -Answer $answer -KeyMap $km
         $r.Count | Should-Be 2
         $r['https://test/1'] | Should-BeString 'ru'
         $r['https://test/2'] | Should-BeString 'en'
     }
 
     It 'no answer: nothing' {
-        (Resolve-DetectedLanguages -Answer $null -KeyMap ([ordered]@{})).Count | Should-Be 0
+        (Resolve-DetectedLanguage -Answer $null -KeyMap ([ordered]@{})).Count | Should-Be 0
     }
 }
 
