@@ -10,6 +10,7 @@ BeforeAll {
     . "$script:repo/Mosaic-Llm.ps1"
     . (Get-ScriptFunction 'Invoke-DigestGeneration.ps1' 'Select-DigestContent', 'Get-YoutubeVideoId', 'Get-DigestEditorialPrompt',
         'ConvertTo-DigestEditorialText', 'Invoke-DigestEditorial', 'Build-DigestHtml', 'Get-DigestHtml')
+    . "$(Get-RepoRoot)/Mosaic-Storage.ps1"
     . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-DigestCache')
     Add-Type -AssemblyName System.Web
     Import-MosaicStrings -BaseDir $script:repo -Lang 'en'

@@ -24,6 +24,8 @@ function Set-MailTransportEnv {
     $env:MOSAIC_MSMTP_ACCOUNT  = [string]$Config['MSMTP_ACCOUNT']
 }
 
+. (Join-Path $PSScriptRoot 'Mosaic-Storage.ps1')   # atomic writes, damaged state files (issue #15)
+
 function Test-MailConfigured {
     # True when a transport is set up: SMTP_HOST, or msmtp with an account (MSMTP_ACCOUNT or a msmtprc file).
     # Without one, the newsletter is only archived (readable in the interface) instead of failing.
@@ -42,12 +44,12 @@ function Save-DeliveryStatus {
         if (-not (Test-Path $ArchiveDir)) { New-Item -ItemType Directory -Path $ArchiveDir -Force | Out-Null }
         $file = Join-Path $ArchiveDir 'delivery.json'
         $data = [ordered]@{}
-        if (Test-Path $file) {
-            $old = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $old = Read-JsonState -Path $file -AsHashtable
+        if ($old -is [System.Collections.IDictionary]) {
             foreach ($k in ($old.Keys | Sort-Object | Select-Object -Last 400)) { $data[$k] = $old[$k] }
         }
         $data[$Key] = $Status
-        ($data | ConvertTo-Json) | Set-Content -Path $file -Encoding utf8
+        Write-TextAtomic -Path $file -Text ($data | ConvertTo-Json)
     } catch {
         Write-Warning "delivery.json not updated: $_"
     }

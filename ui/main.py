@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import datetime
 import io
@@ -14,16 +15,18 @@ from xml.etree import ElementTree as ET
 
 import feedparser
 import httpx
+from html import escape as html_escape
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse, quote
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
 import config
 import cron_utils
 import git_utils
+import storage
 import feedback
 import i18n
 import settings_store
@@ -50,6 +53,38 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Mosaic", version=config.APP_VERSION, lifespan=lifespan)
+
+
+@app.exception_handler(storage.DamagedFileError)
+async def damaged_file(request: Request, exc: storage.DamagedFileError):
+    """A damaged JSON file is reported, never written over (issue #15)."""
+    try:
+        shown = exc.path.relative_to(config.DATA_DIR)
+    except ValueError:
+        shown = exc.path.name
+    msg = t(request, "The file {file} is damaged ({reason}). Mosaic left it as it is and changes nothing until it is fixed by hand or restored from a backup.", file=str(shown), reason=exc.reason)
+    if request.url.path.startswith("/api/") or "application/json" in request.headers.get("accept", ""):
+        return JSONResponse({"detail": msg}, status_code=500)
+    body = f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mosaic</title></head><body style="font-family:sans-serif;max-width:720px;margin:3em auto"><h1>⚠️ Mosaic</h1><p>{html_escape(msg)}</p><p><a href="/">← {html_escape(t(request, "Dashboard"))}</a></p></body></html>'
+    return HTMLResponse(body, status_code=500)
+
+
+# Writes of the interface are made one at a time: two pages saving at once (two tabs, two clicks) would each
+# read a file, change it and write it back, the second one erasing the first (issue #15). Checks that only
+# call a server (connection tests, feed checks, model installs) are left out, so a slow server never blocks
+# saving. The worker writes other files (seen articles, delivery status, digest cache), or waits (clear-today).
+_WRITE_LOCK = asyncio.Lock()
+_UNLOCKED_POSTS = ("/feeds/youtube-info", "/feeds/test", "/feeds/detect", "/feeds/import-youtube",
+                   "/settings/test-llm", "/settings/test-server", "/settings/test-mail",
+                   "/settings/ollama-pull", "/feedback")
+
+
+@app.middleware("http")
+async def one_write_at_a_time(request: Request, call_next):
+    if request.method in ("GET", "HEAD", "OPTIONS") or request.url.path in _UNLOCKED_POSTS:
+        return await call_next(request)
+    async with _WRITE_LOCK:
+        return await call_next(request)
 
 
 @app.middleware("http")
@@ -104,14 +139,12 @@ def load_feeds() -> dict:
     # First run: feeds.json (not versioned) is created from the feeds.example.json template
     example = config.DATA_DIR / "feeds.example.json"
     if not config.FEEDS_FILE.exists() and example.exists():
-        config.FEEDS_FILE.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-    return json.loads(config.FEEDS_FILE.read_text(encoding="utf-8"))
+        storage.write_text_atomic(config.FEEDS_FILE, example.read_text(encoding="utf-8"))
+    return storage.read_json(config.FEEDS_FILE)
 
 
 def save_feeds(data: dict):
-    config.FEEDS_FILE.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    storage.write_json_atomic(config.FEEDS_FILE, data)
 
 
 # A subscriber folder name, as it may appear in a URL or a form: no ".", "/", "\" or other
@@ -185,7 +218,7 @@ def load_user(username: str) -> dict:
     profile_file = config.USERS_DIR / dirname / "profile.json"
     if not profile_file.exists():
         raise HTTPException(status_code=404, detail=f"User '{username}' not found")
-    p = json.loads(profile_file.read_text(encoding="utf-8"))
+    p = storage.read_json(profile_file)
     p.setdefault("enabled", True)
     p.setdefault("max_per_cat", 6)
     p["a_retenir_max"] = _clamp_a_retenir(p.get("a_retenir_max"))
@@ -212,9 +245,7 @@ def load_user(username: str) -> dict:
 def save_user(username: str, data: dict):
     dirname = _resolve_user_dir(username)
     profile_file = config.USERS_DIR / dirname / "profile.json"
-    profile_file.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    storage.write_json_atomic(profile_file, data)
 
 
 def read_env_value(key: str, default: str = "") -> str:
@@ -251,7 +282,7 @@ def load_prompt(kind: str, lang: str) -> str:
 def save_prompt(kind: str, lang: str, content: str):
     p = prompt_path(kind, lang)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(content.replace("\r\n", "\n"), encoding="utf-8")
+    storage.write_text_atomic(p, content.replace("\r\n", "\n"))
 
 
 def load_env_models() -> dict:
@@ -553,7 +584,7 @@ def load_profile_description(username: str) -> str:
     profile_file = config.USERS_DIR / _resolve_user_dir(username) / "profile.json"
     if not profile_file.exists():
         return ""
-    profile = json.loads(profile_file.read_text(encoding="utf-8"))
+    profile = storage.read_json(profile_file)
     return profile.get("description", "")
 
 
@@ -562,9 +593,9 @@ def save_profile_description(username: str, content: str):
     profile_file = config.USERS_DIR / dirname / "profile.json"
     if not profile_file.exists():
         return
-    profile = json.loads(profile_file.read_text(encoding="utf-8"))
+    profile = storage.read_json(profile_file)
     profile["description"] = content
-    profile_file.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
+    storage.write_json_atomic(profile_file, profile)
 
 
 def list_users() -> list[dict]:
@@ -573,7 +604,10 @@ def list_users() -> list[dict]:
         return users
     for d in sorted(config.USERS_DIR.iterdir()):
         if _is_user_dir(d):
-            p = load_user(d.name)
+            try:
+                p = load_user(d.name)
+            except storage.DamagedFileError:
+                continue   # logged by storage.read_json; its own page explains it (issue #15)
             p["_dirname"] = d.name  # real folder name, used in URLs
             p["_latest"] = latest_newsletter(d.name)
             users.append(p)
@@ -627,9 +661,9 @@ def remove_category_from_profiles(cat_name: str) -> list[str]:
             continue
         profile_file = user_dir / "profile.json"
         try:
-            p = json.loads(profile_file.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
-            continue
+            p = storage.read_json(profile_file)
+        except (OSError, storage.DamagedFileError):
+            continue   # a damaged profile is logged and left as it is
         modified = False
         for key in ("categories", "category_order"):
             if isinstance(p.get(key), list) and cat_name in p[key]:
@@ -639,7 +673,7 @@ def remove_category_from_profiles(cat_name: str) -> list[str]:
             del p["feed_overrides"][cat_name]
             modified = True
         if modified:
-            profile_file.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            storage.write_json_atomic(profile_file, p)
             changed.append(f"users/{user_dir.name}/profile.json")
     return changed
 
@@ -965,9 +999,9 @@ async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
         if not user_dir.is_dir() or not profile_file.exists():
             continue
         try:
-            p = json.loads(profile_file.read_text(encoding="utf-8"))
-        except Exception:
-            continue
+            p = storage.read_json(profile_file)
+        except (OSError, storage.DamagedFileError):
+            continue   # a damaged profile is logged and left as it is
         modified = False
         # Update categories[]
         if p.get("categories"):
@@ -984,7 +1018,7 @@ async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
             p["feed_overrides"][new_name] = p["feed_overrides"].pop(cat_name)
             modified = True
         if modified:
-            profile_file.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+            storage.write_json_atomic(profile_file, p)
             files_changed.append(f"users/{user_dir.name}/profile.json")
 
     git_utils.commit(
@@ -1718,10 +1752,8 @@ def create_user(
         "delivery_time": valid_time,
         "description": description,
     }
-    (user_dir / "profile.json").write_text(
-        json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    (user_dir / "seen_articles.json").write_text("{}", encoding="utf-8")
+    storage.write_json_atomic(user_dir / "profile.json", profile)
+    storage.write_text_atomic(user_dir / "seen_articles.json", "[]")
 
     git_utils.commit(
         f"feat(users): create user {name}",
@@ -2070,20 +2102,20 @@ def generate_now(
 
 
 @app.post("/users/{username}/seen/clear-today")
-def clear_today_seen(username: str, _=Depends(verify)):
+def clear_today_seen(request: Request, username: str, _=Depends(verify)):
     dirname = _resolve_user_dir(username)
+    # The worker rewrites this file at the end of a generation: waiting avoids one write erasing the other (issue #15)
+    if user_job_pending(dirname):
+        raise HTTPException(status_code=409, detail=t(request, "A generation of this subscriber is queued or running: clear the memory once it is finished."))
     seen_file = config.USERS_DIR / dirname / "seen_articles.json"
     if not seen_file.exists():
         return {"cleared": 0, "remaining": 0}
-    try:
-        today_str = datetime.date.today().isoformat()
-        data = json.loads(seen_file.read_text(encoding="utf-8-sig"))
-        kept = [e for e in data if e.get("date") != today_str]
-        cleared = len(data) - len(kept)
-        seen_file.write_text(json.dumps(kept, ensure_ascii=False, indent=2), encoding="utf-8")
-        return {"cleared": cleared, "remaining": len(kept)}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    today_str = datetime.date.today().isoformat()
+    data = storage.read_json(seen_file)
+    data = data if isinstance(data, list) else []
+    kept = [e for e in data if isinstance(e, dict) and e.get("date") != today_str]
+    storage.write_json_atomic(seen_file, kept)
+    return {"cleared": len(data) - len(kept), "remaining": len(kept)}
 
 
 @app.get("/api/status")

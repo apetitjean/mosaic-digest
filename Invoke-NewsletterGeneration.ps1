@@ -969,33 +969,30 @@ function Get-UserSeenUrls([string]$UserPath) {
     $seen = [System.Collections.Generic.HashSet[string]]::new()
     $seenFile = "$UserPath/seen_articles.json"
     if (-not (Test-Path $seenFile)) { return $seen }
-    try {
-        $data = Get-Content $seenFile -Raw | ConvertFrom-Json
-        $cutoff = (Get-Date).AddDays(-7)
-        foreach ($e in $data) {
-            if (-not [string]::IsNullOrWhiteSpace($e.date) -and [datetime]::Parse($e.date) -gt $cutoff) { [void]$seen.Add($e.url) }
-        }
-    } catch { Write-Log "Cannot read seen_articles: $_" -Level "WARN" }
+    # A damaged memory is set aside with an ERROR (issue #15): the run goes on without it
+    $data = Read-JsonState -Path $seenFile
+    $cutoff = (Get-Date).AddDays(-7)
+    foreach ($e in @($data)) {
+        try {
+            if ($e -and -not [string]::IsNullOrWhiteSpace($e.date) -and [datetime]::Parse($e.date) -gt $cutoff) { [void]$seen.Add($e.url) }
+        } catch { }
+    }
     return $seen
 }
 
 function Save-UserSeenUrls([string]$UserPath, [System.Collections.Specialized.OrderedDictionary]$Articles) {
     $seenFile = "$UserPath/seen_articles.json"
     $today    = Get-Date -Format 'yyyy-MM-dd'
-    $existing = @()
-    if (Test-Path $seenFile) {
-        try {
-            $cutoff  = (Get-Date).AddDays(-7)
-            $existing = @(Get-Content $seenFile -Raw | ConvertFrom-Json |
-                Where-Object { [datetime]::Parse($_.date) -gt $cutoff })
-        } catch { }
-    }
+    $cutoff   = (Get-Date).AddDays(-7)
+    $existing = @(@(Read-JsonState -Path $seenFile) | Where-Object {
+        $d = [datetime]::MinValue
+        $_ -and [datetime]::TryParse([string]$_.date, [ref]$d) -and $d -gt $cutoff })
     $newEntries = foreach ($cat in $Articles.Keys) {
         foreach ($a in $Articles[$cat]) {
             if ($a.Link) { [PSCustomObject]@{ url = $a.Link; date = $today } }
         }
     }
-    @($existing) + @($newEntries) | ConvertTo-Json | Out-File $seenFile -Encoding UTF8
+    Write-TextAtomic -Path $seenFile -Text (ConvertTo-Json -InputObject @(@($existing) + @($newEntries)))
 }
 
 # ─── Fetch RSS/Atom ───────────────────────────────────────────────────────────
@@ -2157,14 +2154,10 @@ function Save-DigestCache {
 
     # Load the existing cache when it is the same week
     $cache = [PSCustomObject]@{ week = $weekNum; year = $year; articles = @() }
-    if (Test-Path $cacheFile) {
-        try {
-            $existing = Get-Content $cacheFile -Raw | ConvertFrom-Json
-            if ($existing.week -eq $weekNum -and $existing.year -eq $year) {
-                $cache = $existing
-                $cache.articles = @($cache.articles)
-            }
-        } catch {}
+    $existing = Read-JsonState -Path $cacheFile   # damaged: set aside with an ERROR (issue #15)
+    if ($existing -and $existing.week -eq $weekNum -and $existing.year -eq $year) {
+        $cache = $existing
+        $cache.articles = @($cache.articles)
     }
 
     $existingUrls = [System.Collections.Generic.HashSet[string]]::new()
@@ -2196,7 +2189,7 @@ function Save-DigestCache {
 
     if ($newArticles.Count -eq 0) { return }
     $cache.articles = @($cache.articles) + @($newArticles)
-    $cache | ConvertTo-Json -Depth 5 | Out-File $cacheFile -Encoding UTF8
+    Write-TextAtomic -Path $cacheFile -Text ($cache | ConvertTo-Json -Depth 5)
     Write-Log "DigestCache: $($newArticles.Count) article(s) added (week total: $($cache.articles.Count))" -UserName (Split-Path $UserPath -Leaf)
 }
 

@@ -52,8 +52,8 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/ast_check.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -c "import ast; ast.parse(open('ui/main.py').read())"`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
-  - `tests/unit/`: functions of the scripts, one file per area (`Resumes`, `Selection`, `ARetenir`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`).
-  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update). Without the requirements they are skipped, with the reason in the report.
+  - `tests/unit/`: functions of the scripts, one file per area (`Resumes`, `Selection`, `ARetenir`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`).
+  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time). Without the requirements they are skipped, with the reason in the report.
   - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
   - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
@@ -149,6 +149,12 @@ A subscriber name from a URL, a form, a trigger file or `-User` never goes into 
 
 **Why**: a name used unchecked in a path could reach files outside `users/`. Tests: `tests/integration/PathSafety.Tests.ps1`.
 
+### 9. JSON files are written atomically, a damaged one is never written over
+
+Every JSON file shared by the interface and the worker is replaced in one move: Python `storage.write_text_atomic` / `write_json_atomic` (`ui/storage.py`), PowerShell `Write-TextAtomic` (`Mosaic-Storage.ps1`). Never `write_text`, `Out-File` or `Set-Content` on these files. A damaged file is never read as empty and overwritten: the interface reports configuration files (`feeds.json`, `profile.json`) with `storage.DamagedFileError` and leaves them as they are; the worker sets damaged state files (`seen_articles.json`, `delivery.json`, `weekly_digest_cache.json`) aside as `<name>.corrupt-<time>` with `Read-JsonState`, logs an ERROR and starts a new one. Writes of the interface go one at a time (middleware `one_write_at_a_time`, apart from the checks that only call a server), and "clear today's memory" waits for the subscriber's generation (409).
+
+**Why**: a file rewritten in place is empty or cut if the container stops during the write, and two writes that read-modify-write the same file erase each other (issue #15). State data may move to SQLite later (#22).
+
 ## UI (FastAPI + Jinja2, Docker)
 
 The pages as the administrator sees them: README, *Admin interface*. Implementation:
@@ -217,7 +223,8 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `Invoke-DigestGeneration.ps1` | Sunday weekly digest (issue #7): `Select-DigestContent` (top stories, rest by category, videos), editorial (`Invoke-DigestEditorial`, optional), `Get-DigestHtml` (size guard) |
 | `Mosaic-Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSettings` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariants`, `Get-EffectiveThink` |
 | `Mosaic-I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
-| `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp) |
+| `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
+| `Mosaic-Storage.ps1` | `Write-TextAtomic`, `Read-JsonState`: atomic writes and damaged state files of the worker (invariant 9) |
 | `Youtube-Feeds.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
 | `i18n/newsletter.<lang>.json` | Newsletter texts |
 | `prompts/<lang>/scoring.txt` | Scoring prompt |
@@ -229,6 +236,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
 | `ui/feedback.py` | *Give feedback*: details added to the pre-filled GitHub issue (Ollama `/api/ps` for CPU or GPU), issue address, dashboard invitation (`archives/*/delivery.json`) |
 | `ui/manage.py` | Password commands (`set-password`, `hash-password`) |
+| `ui/storage.py` | Atomic writes and damaged JSON files of the interface (invariant 9) |
 | `ui/git_utils.py` | `GIT_AUTOCOMMIT`: commits only the files git versions (`git check-ignore`), logs a failure and keeps it for the banner of `base.html` until the next commit that works (issue #17) |
 | `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama; `worker-test`: worker image + Pester, profile `test`) |
 | `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
