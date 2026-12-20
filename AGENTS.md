@@ -107,8 +107,8 @@ For each user, in this order:
 7. **Summaries** — `Invoke-LLMCall` in batches of `RESUME_BATCH_SIZE`. The LLM gets the ALREADY filtered list and must summarise EACH article.
 8. **HTML** — `Build-NewsletterHtml`, iterating over `$filteredArticles`.
 9. **Markdown archive** — `Save-MarkdownArchive`. Regexes with inline `(?si)` (invariant 3).
-10. **Mark as seen** — `Save-UserSeenUrls` runs **BEFORE** `Send-Newsletter`: if sending fails, the articles are still marked as seen.
-11. **E-mail** — `Send-Newsletter` → `Mail-Transport.ps1` (direct SMTP when `SMTP_HOST` is set, else msmtp with `MSMTP_ACCOUNT` or the default account). Data passes through environment variables (`MOSAIC_HTML_FILE`, `MOSAIC_MAIL_FROM`, …) to avoid injection.
+10. **Delivery, then mark as seen** — `Complete-Delivery` sends the newsletter (`Send-Newsletter`, or archives it when no e-mail is configured), records `sent` / `archived` / `failed` in `delivery.json`, and only then calls `Save-UserSeenUrls` (issue #16). A failed sending remembers nothing: the articles stay eligible for "Generate now" or the next run. In compare mode they are remembered once, by the first variant delivered. Accepted windows: an e-mail accepted by the server but reported as failed (timeout), or a crash between sending and remembering, can send the same articles again — a duplicate, never a silent loss.
+11. **E-mail transport** — `Send-Newsletter` → `Mail-Transport.ps1` (direct SMTP when `SMTP_HOST` is set, else msmtp with `MSMTP_ACCOUNT` or the default account). Data passes through environment variables (`MOSAIC_HTML_FILE`, `MOSAIC_MAIL_FROM`, …) to avoid injection.
 12. **Scoring report** — `Save-ScoringReport` in `users/<n>/reports/` (non-blocking).
 
 ## Critical invariants (do NOT break)

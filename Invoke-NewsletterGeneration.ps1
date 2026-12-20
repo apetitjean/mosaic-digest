@@ -2201,6 +2201,42 @@ function Save-DigestCache {
 }
 
 # ─── Newsletter e-mail sending ───────────────────────────────────────────────────
+function Complete-Delivery {
+    <#
+    .SYNOPSIS
+        Delivers one newsletter, records its status (delivery.json), and only then remembers its articles in
+        seen_articles.json (issue #16). Without e-mail settings it is archived only, which counts as delivered
+        (readable in the interface). Returns $true once the articles are remembered. When sending fails, the
+        status is "failed", nothing is remembered (the articles stay eligible for "Generate now" or the next
+        run) and the error is thrown again.
+        Accepted windows, documented in AGENTS.md: an e-mail accepted by the server but reported as failed, or a
+        crash between sending and remembering, can send the same articles again (a duplicate, never a loss).
+        -AlreadyRemembered: a previous variant of the same run (compare mode) already remembered them.
+    #>
+    param(
+        [string]$HtmlContent, [PSCustomObject]$Profile, [string]$SubjectSuffix = '', [string]$SubjectOverride = '',
+        [string]$DeliveryDir, [string]$DeliveryKey, [string]$UserPath,
+        [System.Collections.Specialized.OrderedDictionary]$Articles,
+        [bool]$AlreadyRemembered = $false, [string]$UserName = '', [string]$VariantName = 'default'
+    )
+    if (-not (Test-MailConfigured -Config $script:cfg)) {
+        Write-Log "No e-mail settings (SMTP_HOST or msmtp): newsletter archived only, readable in the interface" -Level "WARN" -UserName $UserName
+        Save-DeliveryStatus -ArchiveDir $DeliveryDir -Key $DeliveryKey -Status 'archived'
+    } else {
+        try {
+            Send-Newsletter -HtmlContent $HtmlContent -Profile $Profile -SubjectSuffix $SubjectSuffix -SubjectOverride $SubjectOverride
+        } catch {
+            Save-DeliveryStatus -ArchiveDir $DeliveryDir -Key $DeliveryKey -Status 'failed'
+            $kept = if ($AlreadyRemembered) { "" } else { " — articles not remembered: they stay eligible for the next run" }
+            Write-Log "E-mail sending failed for variant '$VariantName': $_$kept" -Level "ERROR" -UserName $UserName
+            throw
+        }
+        Save-DeliveryStatus -ArchiveDir $DeliveryDir -Key $DeliveryKey -Status 'sent'
+    }
+    if (-not $AlreadyRemembered) { Save-UserSeenUrls -UserPath $UserPath -Articles $Articles }
+    return $true
+}
+
 function Send-Newsletter {
     param([string]$HtmlContent, [PSCustomObject]$Profile, [string]$SubjectSuffix = "", [string]$SubjectOverride = "")
 
@@ -2546,11 +2582,6 @@ foreach ($userDir in $userDirs) {
             $html | Out-File $outFile -Encoding UTF8
             Write-Log "Test mode — HTML: $outFile" -UserName $userName
         } else {
-            # Mark the articles as seen before the FIRST sending only
-            if (-not $seenSaved) {
-                Save-UserSeenUrls -UserPath $userDir.FullName -Articles $userArticles
-                $seenSaved = $true
-            }
             $subjectSuffix = if ($variant.Name -ne 'default') { " [$($variant.Name)]" } else { "" }
             # Weekly subject
             $subjectOverride = ""
@@ -2567,19 +2598,11 @@ foreach ($userDir in $userDirs) {
             # Delivery status per archive, shown by the interface (sent / archived only / failed)
             $deliveryKey = (Get-Date -Format 'yyyy-MM-dd') + $(if ($archiveSuffix) { "-$archiveSuffix" } else { "" })
             $deliveryDir = "$script:ArchiveBase/$script:CurrentUserFolder"
-            if (-not (Test-MailConfigured -Config $script:cfg)) {
-                Write-Log "No e-mail settings (SMTP_HOST or msmtp): newsletter archived only, readable in the interface" -Level "WARN" -UserName $userName
-                Save-DeliveryStatus -ArchiveDir $deliveryDir -Key $deliveryKey -Status 'archived'
-            } else {
-                try {
-                    Send-Newsletter -HtmlContent $html -Profile $profile -SubjectSuffix $subjectSuffix -SubjectOverride $subjectOverride
-                    Save-DeliveryStatus -ArchiveDir $deliveryDir -Key $deliveryKey -Status 'sent'
-                } catch {
-                    Save-DeliveryStatus -ArchiveDir $deliveryDir -Key $deliveryKey -Status 'failed'
-                    Write-Log "E-mail sending failed for variant '$($variant.Name)': $_" -Level "ERROR" -UserName $userName
-                    throw
-                }
-            }
+            # Sent (or archived), then the articles are remembered: never before (issue #16)
+            $seenSaved = Complete-Delivery -HtmlContent $html -Profile $profile -SubjectSuffix $subjectSuffix `
+                                           -SubjectOverride $subjectOverride -DeliveryDir $deliveryDir -DeliveryKey $deliveryKey `
+                                           -UserPath $userDir.FullName -Articles $userArticles -AlreadyRemembered $seenSaved `
+                                           -UserName $userName -VariantName $variant.Name
             # Feed the digest cache (every daily user, automatic)
             if (-not $TestMode -and ($profile.frequency -ne "weekly") -and $variant.Name -eq 'default') {
                 try {

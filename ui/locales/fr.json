@@ -71,7 +71,7 @@
   "Download the ZIP received by e-mail": "Télécharger le ZIP reçu par e-mail",
   "Downloads": "Téléchargements",
   "E-mail": "Email",
-  "Each article sent is remembered for 7 days to avoid duplicates. If a newsletter failed, clear today's memory to generate it again with the same articles.": "Chaque article envoyé est mémorisé 7 jours pour éviter les doublons. Si une newsletter a échoué, efface la mémoire du jour pour permettre de régénérer avec les mêmes articles.",
+  "The articles of each delivered newsletter are remembered for 7 days to avoid duplicates. A newsletter that failed remembers nothing: “Generate now” builds it again. Clear today's memory to generate a newsletter already delivered again with the same articles.": "Les articles de chaque newsletter livrée sont mémorisés 7 jours pour éviter les doublons. Une newsletter en échec ne mémorise rien : « Générer maintenant » la refait. Vide la mémoire du jour pour régénérer une newsletter déjà livrée avec les mêmes articles.",
   "Edit": "Modifier",
   "Empty = the port closest to your weather city is found automatically.": "Laisser vide = détection automatique du port le plus proche de ta ville météo.",
   "Enable the weather block": "Activer le bloc météo",
