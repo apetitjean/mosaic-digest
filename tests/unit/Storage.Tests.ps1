@@ -32,12 +32,23 @@ Describe 'Write-TextAtomic' {
         Set-Content "$script:dir/a.json" '{"old":true}' -NoNewline
         # A read-only folder: the temporary file cannot be created, the old file must stay as it was
         if ($IsWindows) { Set-ItResult -Skipped -Because 'Unix file modes only' }
+        if ((& id -u) -eq '0') { Set-ItResult -Skipped -Because 'root writes in a read-only folder (Docker test image); the next test covers the failure' }
         (Get-Item $script:dir).UnixFileMode = [IO.UnixFileMode]'UserRead, UserExecute'
         try {
             { Write-TextAtomic -Path "$script:dir/a.json" -Text '{"new":true}' } | Should-Throw
         } finally { (Get-Item $script:dir).UnixFileMode = [IO.UnixFileMode]'UserRead, UserWrite, UserExecute' }
         Get-Content "$script:dir/a.json" -Raw | Should-BeString '{"old":true}'
         @(Get-ChildItem $script:dir -Force).Count | Should-Be 1
+    }
+}
+
+Describe 'Write-TextAtomic when the final move fails' {
+    It 'throws and removes its temporary file (any user, root included)' {
+        $dir = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory "$dir/a.json/inside" -Force | Out-Null   # a folder where the file should go
+        { Write-TextAtomic -Path "$dir/a.json" -Text '{}' } | Should-Throw
+        @(Get-ChildItem $dir -Force -Filter '*.tmp').Count | Should-Be 0
+        Test-Path "$dir/a.json/inside" | Should-BeTrue
     }
 }
 
