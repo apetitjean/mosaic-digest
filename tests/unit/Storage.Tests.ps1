@@ -8,7 +8,7 @@ BeforeAll {
     . "$script:repo/Mosaic-Storage.ps1"
     . "$script:repo/Mail-Transport.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Save-DigestCache')
+    . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
 
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
     function New-TestArticle([string[]]$Urls) {

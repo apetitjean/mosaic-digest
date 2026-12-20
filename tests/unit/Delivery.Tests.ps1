@@ -8,7 +8,7 @@ BeforeAll {
     $script:repo = Get-RepoRoot
     . "$script:repo/Mail-Transport.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
-    . (Get-ScriptFunction 'Invoke-NewsletterGeneration.ps1' 'Complete-Delivery')
+    . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
 
     function Write-Log { param($Message, $Level = 'INFO', $UserName = '') $script:logLines.Add("[$Level] $Message") }
     $script:cfg = @{ SMTP_HOST = 'smtp.example.invalid' }
