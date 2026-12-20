@@ -4,11 +4,13 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-20
+
 ### Added
 - Configuration check (#21). When the interface starts, it checks `feeds.json` and every subscriber's `profile.json` and writes a summary and one line per problem in the log (`[CHECK]`, ERROR when the subscriber would receive nothing: damaged file, missing or invalid e-mail address, invalid delivery time, no category or none left in `feeds.json`, OpenRouter models without a key; WARN when a value is ignored). The dashboard lists the problems with a link to each subscriber, and the subscriber page shows its own; both are checked again at each display, so a fixed profile leaves the list at once. With `LOG_LEVEL=DEBUG`, the log also names each subscriber found valid. The Logs page can show only the warnings and errors, with their count (`/logs?level=problems`).
 
 ### Security
-- Toast notifications are built with DOM nodes and their message is assigned with `textContent`, so text containing HTML metacharacters is displayed literally instead of being parsed as markup. The URL parameter reader also avoids decoding the value a second time. A Playwright browser regression test covers literal markup, normal notifications, accessibility attributes and percent signs.
+- Toast notifications are built with DOM nodes and their message is assigned with `textContent`, so text containing HTML metacharacters is displayed literally instead of being parsed as markup. The URL parameter reader also avoids decoding the value a second time. A Playwright browser regression test covers literal markup, normal notifications, accessibility attributes and percent signs (#23).
 - `.env` (SMTP password, API keys) is made readable by its owner only (`0600`) each time the interface writes it, also when an existing file was readable by others; it was only enforced on creation. The new file is written to a private temporary file, then swapped in (#17).
 
 ### Fixed
