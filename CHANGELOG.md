@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.5.1] - 2026-12-20
 
 ### Security
 - Dynamic feed and tracking results and health details are rendered as text rather than HTML. Feed selection and test buttons use event listeners and data attributes, preserving names and URLs containing quotes. Browser regression tests cover RSS, YouTube, errors, tooltips, tracking details and ordinary controls.
