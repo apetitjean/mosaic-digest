@@ -32,20 +32,10 @@ Describe 'PowerShell function names' {
 
         # Still to rename (plan of issue #19): one line per name, removed by the change that renames it
         $script:Pending = @(
-            'Add-TideMinutes',
             'Archive-DigestCache',
-            'ConvertFrom-TideExtrema',
-            'Get-GeoCoordinates',
-            'Get-LocalExtrema',
             'Get-ModelVariants',
-            'Get-NameDuJour',
-            'Get-TidesData',
-            'Get-TidesLocalPort',
-            'Get-WeatherRisks',
-            'Get-WeatherUnits',
             'Import-LlmSettings',
             'Import-MosaicStrings',
-            'Import-TidesLocalPorts',
             'Read-StringsFile',
             'Tr'
         )

@@ -139,7 +139,7 @@ A category is active ONLY when listed in `profile.categories`. `null` = no activ
 
 ### 6. Tides — time computed from the index
 
-`ConvertFrom-Json` turns ISO `+02:00` timestamps into UTC `[DateTime]`: the time zone is lost. In `Get-LocalExtrema`, times come from the index: `data[i]` = local midnight + `i×10 min` (the API is called with `from=T00:00&step=10&tz=Europe/Paris`). Formula: `'{0:D2}:{1:D2}' -f [int][math]::Floor($i*10/60), ($i*10%60)`. Do not use `[int]()` alone (it rounds) nor `[datetime]$_.time` (it loses the time zone).
+`ConvertFrom-Json` turns ISO `+02:00` timestamps into UTC `[DateTime]`: the time zone is lost. In `Get-LocalExtremum`, times come from the index: `data[i]` = local midnight + `i×10 min` (the API is called with `from=T00:00&step=10&tz=Europe/Paris`). Formula: `'{0:D2}:{1:D2}' -f [int][math]::Floor($i*10/60), ($i*10%60)`. Do not use `[int]()` alone (it rounds) nor `[datetime]$_.time` (it loses the time zone).
 
 ### 7. Prompt JSON keys
 
@@ -227,6 +227,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.Selection.ps1` | What the code decides (invariant 1): articles of the reader (`Get-UserArticle`), category and language chosen at scoring, threshold and padding (`Select-ArticleByScore`), videos (`Select-TopVideo`), top stories (`Select-TopStory`) |
 | `lib/Mosaic.Scoring.ps1` | LLM passes: article index (`Build-ArticleIndex`), scoring (`Invoke-LlmScoring`), summaries of the selected list (`Invoke-LlmSummary`, invariants 1 and 2), highlights (`Invoke-LlmHighlight`), scoring report, model names of the footer (`Get-ModelLabel`, `Get-ModelFooterText`) |
 | `lib/Mosaic.Render.ps1` | HTML of the newsletter (`Build-NewsletterHtml`), Markdown archive (`Save-MarkdownArchive`, invariant 3), tracking pixel, text helpers (`ConvertTo-HtmlEncoded`, `Remove-HtmlTag`, `Format-Elapsed`) |
+| `lib/Mosaic.DailyInfo.ps1` | Optional block at the top of the newsletter (`Build-DailyInfoBlock`): weather (Open-Meteo), moon phase, name day (`Get-NameDay`), tides (`Get-TideData`, invariant 6) |
 | `Mosaic-Llm.ps1` | LLM access shared by the newsletter and the digest: `Import-LlmSettings` (model settings of `.env`), `Invoke-LLMCall`, `Get-ModelVariants`, `Get-EffectiveThink` |
 | `Mosaic-I18n.ps1` | Newsletter strings, language names, prompt lookup, category meta |
 | `Mail-Transport.ps1` | E-mail sending (direct SMTP or msmtp), delivery status (`delivery.json`) |
