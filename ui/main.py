@@ -24,6 +24,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
 import config
+import config_check
 import cron_utils
 import git_utils
 import storage
@@ -48,6 +49,7 @@ def announce_first_run():
 @asynccontextmanager
 async def lifespan(_app):
     announce_first_run()
+    config_check.log_startup()      # summary and problems in the log (issue #21)
     update_check.refresh_if_due()   # new release check, in the background (issue #9)
     yield
 
@@ -786,6 +788,7 @@ def dashboard(request: Request, _=Depends(verify)):
         "version": config.APP_VERSION,
         "languages": config.LANGUAGES,
         "feedback_invite": feedback.invitation(),
+        "config_check": _config_problems(request),
     })
 
 
@@ -1916,6 +1919,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "dirname": dirname,
         "cats_state": cats_state,
         "unknown_categories": unknown_categories(profile, [c["name"] for c in all_cats_data]),
+        "config_problems": _config_problems(request, dirname),
         "source_language_options": source_language_options(load_feeds(), extra=profile.get("source_languages") or []),
         "languages": config.LANGUAGES,
         "version": config.APP_VERSION,
@@ -2220,6 +2224,42 @@ def save_user_description(
     return RedirectResponse(f"/users/{username}?toast={quote(t(request, 'Description saved.'))}#description", status_code=303)
 
 
+def _config_problems(request: Request, dirname: Optional[str] = None) -> list:
+    """Problems of the configuration check (issue #21), in the language of the page."""
+    lang = i18n.lang_of(request)
+    found = config_check.check_all()["problems"]
+    if dirname is not None:
+        found = [p for p in found if p["user"] == dirname]
+    return [dict(p, text=config_check.text(p, lang)) for p in found]
+
+
+@app.get("/api/logs/levels")
+def api_logs_levels(_=Depends(verify)):
+    """Number of WARN and ERROR lines in the current log (Logs page, issue #21)."""
+    counts = {"warn": 0, "error": 0}
+    try:
+        with LOG_FILE.open(encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if "[ERROR]" in line:
+                    counts["error"] += 1
+                elif "[WARN]" in line:
+                    counts["warn"] += 1
+    except OSError:
+        pass
+    return counts
+
+
+def _read_problem_lines(n: int = 200):
+    """The last n WARN and ERROR lines, with their line numbers in the file (Logs page filter, issue #21)."""
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {"lines": [], "indexes": [], "cursor": 0, "total": 0}
+    picked = [(i, l) for i, l in enumerate(lines) if "[ERROR]" in l or "[WARN]" in l][-n:]
+    return {"lines": [l for _, l in picked], "indexes": [i for i, _ in picked],
+            "cursor": picked[0][0] if picked else len(lines), "total": len(lines)}
+
+
 def _read_log_lines(n: int = 200):
     if not LOG_FILE.exists():
         return {"lines": [], "cursor": 0, "total": 0}
@@ -2319,7 +2359,9 @@ def logs_page(request: Request, _=Depends(verify)):
     return templates.TemplateResponse(request, "logs.html", {"request": request, "version": config.APP_VERSION})
 
 @app.get("/api/logs")
-def api_logs(n: int = 200, _=Depends(verify)):
+def api_logs(n: int = 200, level: str = "all", _=Depends(verify)):
+    if level == "problems":
+        return _read_problem_lines(n)
     return _read_log_lines(n)
 
 @app.post("/api/logs/archive")

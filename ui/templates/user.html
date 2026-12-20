@@ -8,6 +8,16 @@
   <button type="button" class="btn btn-sm btn-link text-decoration-none" id="renameBtn"
           onclick="document.getElementById('renameForm').classList.toggle('d-none')">✏️ {{ _("Rename") }}</button>
 </div>
+{% if config_problems %}
+<div class="alert alert-danger" id="userConfigProblems">
+  <strong>⚠️ {{ _("This profile has problems") }}</strong>
+  <ul class="mb-0 mt-2 small">
+    {% for p in config_problems %}
+    <li>{% if p.level == "ERROR" %}<span class="badge bg-danger">{{ _("Error") }}</span>{% else %}<span class="badge bg-warning text-dark">{{ _("Warning") }}</span>{% endif %} {{ p.text }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
 <form method="post" action="/users/{{ dirname }}/rename" id="renameForm" class="d-none card p-3 mb-3">
   <div class="d-flex flex-wrap align-items-end gap-2">
     <div>

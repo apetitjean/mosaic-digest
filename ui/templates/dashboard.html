@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %} — {{ _("Dashboard") }}{% endblock %}
 {% block content %}
+{% if config_check %}
+<div class="alert alert-danger mb-4" id="configProblems">
+  <strong>⚠️ {{ _("Configuration check: {n} problem(s) found", n=config_check|length) }}</strong>
+  <ul class="mb-1 mt-2 small">
+    {% for p in config_check %}
+    <li>{% if p.level == "ERROR" %}<span class="badge bg-danger">{{ _("Error") }}</span>{% else %}<span class="badge bg-warning text-dark">{{ _("Warning") }}</span>{% endif %}
+      {% if p.user %}<a href="/users/{{ p.user }}">{{ p.user }}</a>{% else %}<a href="/feeds">feeds.json</a>{% endif %} : {{ p.text }}</li>
+    {% endfor %}
+  </ul>
+  <div class="small"><a href="/logs?level=problems">{{ _("Show the warnings and errors of the log") }}</a></div>
+</div>
+{% endif %}
 {% set upd = update_info() %}
 {% if upd and not upd.dismissed %}
 <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-4">

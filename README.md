@@ -232,7 +232,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `OPENAI_TIMEOUT_SEC` | Timeout of one OpenAI-compatible call | `1800` |
 | `MAIL_FROM` / `MAIL_FROM_NAME` | Sender of the e-mails | — |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_SECURITY` | Direct SMTP (`starttls`, `ssl` or `none`); when `SMTP_HOST` is empty, msmtp is used (`MSMTP_ACCOUNT`, else the default account). With neither, newsletters are only archived (status in `archives/<subscriber>/delivery.json`, 📖 button of the dashboard) | — |
-| `LOG_LEVEL` | `DEBUG` adds the raw LLM answers and the scoring details to the log (troubleshooting) | `INFO` |
+| `LOG_LEVEL` | `DEBUG` adds the raw LLM answers, the scoring details and the subscribers found valid by the configuration check to the log (troubleshooting) | `INFO` |
 | `HOURS_BACK` | Collection window, in hours | `48` |
 | `MAX_PER_FEED` | Max articles per feed | `3` |
 | `RESUME_BATCH_SIZE` | Articles per summaries call | `15` |
@@ -358,7 +358,9 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 
 ## Logs
 
-`docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page.
+`docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page. Its **Warnings and errors** button (`/logs?level=problems`) shows only the `[WARN]` and `[ERROR]` lines, with their count.
+
+**Configuration check.** Each time the interface starts, it checks `feeds.json` and every `profile.json` and writes the result in the log: `[INFO] [CHECK] Configuration check: N subscriber(s), N problem(s)`, then one `[ERROR]` or `[WARN]` line per problem (with `LOG_LEVEL=DEBUG`, one line per valid subscriber too). An ERROR means the subscriber receives nothing (damaged file, missing or invalid e-mail address, invalid delivery time, no category left in `feeds.json`, OpenRouter models without `OPENROUTER_API_KEY`); a WARN means a value is ignored or replaced by its default. The dashboard lists the same problems with a link to each subscriber, and the subscriber page shows its own. A paused subscriber is not checked.
 
 ---
 
