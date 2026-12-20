@@ -4,6 +4,12 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+### Security
+- `.env` (SMTP password, API keys) is made readable by its owner only (`0600`) each time the interface writes it, also when an existing file was readable by others; it was only enforced on creation. The new file is written to a private temporary file, then swapped in (#17).
+
+### Fixed
+- `GIT_AUTOCOMMIT` no longer fails silently (#17). It commits only the files git versions (the prompts by default) and never forces in `feeds.json` or `users/`, ignored as personal data; an unchanged file is not an error. A real git failure is written to the log (`[WARN] [GIT]`, git's own error line) and shown at the top of every page of the interface until a commit works again.
+
 ## [1.3.0] - 2026-12-20
 
 ### Changed

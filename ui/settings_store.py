@@ -14,7 +14,7 @@ import hashlib
 import os
 import re
 import secrets
-import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -80,11 +80,7 @@ def set_values(updates: dict) -> None:
         f = env_file()
         if not f.exists():
             example = f.parent / ".env.example"
-            if example.exists():
-                shutil.copyfile(example, f)
-            else:
-                f.write_text("", encoding="utf-8")
-            os.chmod(f, 0o600)
+            _write_private(f, example.read_text(encoding="utf-8") if example.exists() else "")
         lines = f.read_text(encoding="utf-8").splitlines()
         pending = dict(updates)
         out = []
@@ -107,11 +103,27 @@ def set_values(updates: dict) -> None:
         for k, v in pending.items():
             if v is not None:
                 out.append(f"{k}={v}")
-        mode = f.stat().st_mode & 0o777
-        tmp = f.with_name(f.name + ".tmp")
-        tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
-        os.chmod(tmp, mode)
+        _write_private(f, "\n".join(out) + "\n")
+
+
+def _write_private(f: Path, text: str) -> None:
+    """Replaces f atomically with a file readable by its owner only (0600), whatever the mode of the old one
+    (issue #17: .env holds passwords and API keys). The temporary file is created 0600 from the start, in the
+    same folder, and removed if anything fails; a symbolic link at f is replaced, never followed."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{f.name}.", suffix=".tmp", dir=f.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, 0o600)
         os.replace(tmp, f)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 # ── Admin password ────────────────────────────────────────────────────────────
