@@ -35,7 +35,6 @@ Describe 'PowerShell function names' {
             'Add-TideMinutes',
             'Archive-DigestCache',
             'ConvertFrom-TideExtrema',
-            'Escape-Html',
             'Get-GeoCoordinates',
             'Get-LocalExtrema',
             'Get-ModelVariants',
@@ -48,7 +47,6 @@ Describe 'PowerShell function names' {
             'Import-MosaicStrings',
             'Import-TidesLocalPorts',
             'Read-StringsFile',
-            'Remove-HtmlTags',
             'Tr'
         )
     }

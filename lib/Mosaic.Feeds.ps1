@@ -76,7 +76,7 @@ function Get-FeedItem {
             if ($pubDate -lt $cutoff) { continue }
 
             $titleNode = $entry.SelectSingleNode("*[local-name()='title']")
-            $title = if ($titleNode) { (Remove-HtmlTags $titleNode.InnerText).Trim() } else { "Sans titre" }
+            $title = if ($titleNode) { (Remove-HtmlTag $titleNode.InnerText).Trim() } else { "Sans titre" }
 
             $link = ""
             $linkNodes = $entry.SelectNodes("*[local-name()='link']")
@@ -88,7 +88,7 @@ function Get-FeedItem {
 
             $descNode = $entry.SelectSingleNode(
                 "*[local-name()='description' or local-name()='summary' or local-name()='content']")
-            $desc = if ($descNode) { Remove-HtmlTags $descNode.InnerText } else { "" }
+            $desc = if ($descNode) { Remove-HtmlTag $descNode.InnerText } else { "" }
             if ($desc.Length -gt $script:DescMaxLen) { $desc = $desc.Substring(0, $script:DescMaxLen) + "…" }
 
             $items.Add([PSCustomObject]@{

@@ -89,6 +89,7 @@ $YtCachePreferHours = if ($cfg['YT_CACHE_PREFER_HOURS']) { [double]$cfg['YT_CACH
 $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACHE_MAX_HOURS'] }    else { 72 }
 . (Join-Path $PSScriptRoot 'Youtube-Feeds.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Feeds.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Render.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Scoring.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Selection.ps1')
 $DescMaxLen  = if ($cfg['DESC_MAX_LEN']) { [int]$cfg['DESC_MAX_LEN'] } else { 200 }
@@ -130,26 +131,7 @@ function Write-Log {
     Add-Content -Path $script:LogFile -Value $entry -Encoding UTF8
 }
 
-function Format-Elapsed([System.TimeSpan]$ts) {
-    if ($ts.TotalSeconds -lt 60) { return "$([math]::Round($ts.TotalSeconds))s" }
-    return "$([math]::Floor($ts.TotalMinutes))min $($ts.Seconds)s"
-}
-
 # ─── HTML helpers ─────────────────────────────────────────────────────────
-function Escape-Html([string]$Text) {
-    if (-not $Text) { return "" }
-    return $Text -replace '&','&amp;' -replace '<','&lt;' -replace '>','&gt;' -replace '"','&quot;'
-}
-
-function Remove-HtmlTags {
-    param([string]$Text)
-    if (-not $Text) { return "" }
-    $Text = [regex]::Replace($Text, '<[^>]+>', ' ')
-    $Text = $Text -replace '&amp;','&' -replace '&lt;','<' -replace '&gt;','>' `
-                  -replace '&quot;','"' -replace '&#39;',"'" -replace '&nbsp;',' '
-    return ([regex]::Replace($Text, '\s+', ' ')).Trim()
-}
-
 # ─── User profile ───────────────────────────────────────────────────────
 function Get-UserProfile([string]$UserPath) {
     $profileFile = "$UserPath/profile.json"
@@ -701,14 +683,14 @@ function Build-DailyInfoHtml {
     )
     if (-not $Weather) { return [PSCustomObject]@{ IconCellHtml = ''; BodyHtml = '' } }
 
-    $cd = Escape-Html $CityDisplay
+    $cd = ConvertTo-HtmlEncoded $CityDisplay
     $sunriseDisp = try { ([datetime]::Parse($Weather.Sunrise)).ToString('HH:mm') } catch { '' }
     $sunsetDisp  = try { ([datetime]::Parse($Weather.Sunset)).ToString('HH:mm')  } catch { '' }
 
     # ── Icon cell (right-hand column of the title) ───────────────────────────
     $iconCell = [System.Text.StringBuilder]::new()
     [void]$iconCell.AppendLine("        <div style=`"font-size:80px;line-height:1;`">$($Weather.WeatherEmoji)</div>")
-    [void]$iconCell.AppendLine("        <div style=`"font-size:11px;color:#b2ebf2;font-weight:bold;margin-top:4px;`">$(Escape-Html $Weather.WeatherLabel)</div>")
+    [void]$iconCell.AppendLine("        <div style=`"font-size:11px;color:#b2ebf2;font-weight:bold;margin-top:4px;`">$(ConvertTo-HtmlEncoded $Weather.WeatherLabel)</div>")
 
     # ── Data strip (4 columns) ───────────────────────────────────────────────
     $body = [System.Text.StringBuilder]::new()
@@ -739,7 +721,7 @@ function Build-DailyInfoHtml {
 
     # ── Risks ────────────────────────────────────────────────────────────────
     if ($Risks -and $Risks.Count -gt 0) {
-        $risksStr = Escape-Html ($Risks -join ' · ')
+        $risksStr = ConvertTo-HtmlEncoded ($Risks -join ' · ')
         [void]$body.AppendLine('    <div style="background:rgba(100,30,0,0.7);padding:4px 20px;border-top:1px solid rgba(255,150,0,0.3);">')
         [void]$body.AppendLine("      <span style=`"font-size:11px;color:#ffcc80;font-weight:bold;`">⚠️ $risksStr</span>")
         [void]$body.AppendLine('    </div>')
@@ -752,11 +734,11 @@ function Build-DailyInfoHtml {
         [void]$ephemCells.Add("          <td class=`"ephem-cell`" style=`"text-align:center;padding:5px 8px;font-size:11px;color:#80cbc4;border-right:1px solid rgba(255,255,255,0.1);`">$(Tr 'ephem.sunset')<br><strong style=`"color:#b2ebf2;`">$sunsetDisp</strong></td>")
     }
     if ($ShowEphemeris -and $MoonPhase) {
-        $moonEsc = Escape-Html $MoonPhase.Label
+        $moonEsc = ConvertTo-HtmlEncoded $MoonPhase.Label
         [void]$ephemCells.Add("          <td class=`"ephem-cell`" style=`"text-align:center;padding:5px 8px;font-size:11px;color:#80cbc4;border-right:1px solid rgba(255,255,255,0.1);`">$($MoonPhase.Emoji) $(Tr 'ephem.moon')<br><strong style=`"color:#b2ebf2;`">$moonEsc</strong> ($(Tr 'ephem.moon_age' $MoonPhase.AgeDays))</td>")
     }
     if ($ShowNameday -and $NameDay) {
-        $ndEsc = Escape-Html $NameDay
+        $ndEsc = ConvertTo-HtmlEncoded $NameDay
         [void]$ephemCells.Add("          <td class=`"fete-cell`" style=`"text-align:center;padding:5px 8px;font-size:11px;color:#80cbc4;`">$(Tr 'ephem.nameday')<br><strong style=`"color:#b2ebf2;`">$ndEsc</strong></td>")
     }
     if ($ephemCells.Count -gt 0) {
@@ -769,8 +751,8 @@ function Build-DailyInfoHtml {
 
     # ── Tides (cells + source strip + curve link) ────────────────────────────
     if ($TidesData -and $TidesData.Extremes -and $TidesData.Extremes.Count -gt 0) {
-        $portDisp   = Escape-Html $TidesData.PortName
-        if ($TidesData.PSObject.Properties['RefNote'] -and $TidesData.RefNote) { $portDisp += " <span style='font-weight:normal;color:#80cbc4;'>($(Escape-Html $TidesData.RefNote))</span>" }
+        $portDisp   = ConvertTo-HtmlEncoded $TidesData.PortName
+        if ($TidesData.PSObject.Properties['RefNote'] -and $TidesData.RefNote) { $portDisp += " <span style='font-weight:normal;color:#80cbc4;'>($(ConvertTo-HtmlEncoded $TidesData.RefNote))</span>" }
         $curveLink  = if ($TidesData.ShomUrl) { "<a href='$($TidesData.ShomUrl)' style='color:#4dd0e1;font-size:10px;text-decoration:none;float:right;padding-right:8px;' target='_blank'>$(Tr 'tide.shom_link')</a>" } else { '' }
         $hasCoeff   = [bool]$TidesData.Coefficient
         [void]$body.AppendLine('    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid rgba(255,255,255,0.1);">')
@@ -889,192 +871,8 @@ function Build-DailyInfoBlock {
 # ─── Filters the articles by score ───────────────────────────────────────────
 # ─── Best YouTube videos per category ───────────────────
 # ─── Construction HTML newsletter ────────────────────────────────────────────
-function Build-NewsletterHtml {
-    param(
-        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
-        [PSCustomObject]$AiResult,
-        [PSCustomObject]$Profile,
-        [string]$TimingStr,
-        [System.Collections.Specialized.OrderedDictionary]$VideosByCategory = $null,
-        [string]$DailyInfoIconHtml = "",
-        [string]$DailyInfoBodyHtml = "",
-        [string]$ModelInfo         = ""
-    )
-
-    $dateStr    = (Get-Date).ToString((Tr 'date.long'), $script:Culture)
-    $resumesMap = $AiResult.ResumesMap
-    $aRetenir   = $AiResult.ARetenir
-
-    $html = [System.Text.StringBuilder]::new()
-
-    [void]$html.AppendLine('<!DOCTYPE html>')
-    [void]$html.AppendLine("<html lang=`"$(Tr 'html_lang')`">")
-    [void]$html.AppendLine('<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><style>@media (max-width:600px){.d6-title-left{display:block!important;width:100%!important}.d6-title-right{display:block!important;width:100%!important;text-align:center!important;border-left:none!important;border-top:1px solid rgba(255,255,255,0.15)!important;padding:12px!important}.d6-data{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.ephem-cell{width:50%!important;display:inline-block!important;box-sizing:border-box!important;vertical-align:top!important}.fete-cell{width:100%!important;display:block!important}}@media (prefers-color-scheme:dark){body{background:#0f0f1a!important}.nl-header{background-color:#1a1a2e!important;background:linear-gradient(160deg,#1a1a2e 45%,#005f73 100%)!important}.nl-header h1{color:#ffffff!important}.nl-header p{color:#b0bec5!important}.nl-header-city{color:#80cbc4!important}.nl-content{background:#1e1e2e!important}.nl-retenir{background:#162033!important;border-left-color:#4a9eff!important}.nl-retenir-title{color:#7ab3f5!important}.nl-retenir-list{color:#c8d0e0!important}.nl-article{border-bottom-color:#2d2d3d!important}.nl-link{color:#7ab3f5!important}.nl-yt-link{color:#e0e0e0!important}.nl-text{color:#c8c8c8!important}.nl-meta{color:#999!important}.nl-footer{background:#141422!important;border-top-color:#2d2d3d!important}.nl-footer-text{color:#777!important}}</style></head>')
-    [void]$html.AppendLine('<body style="margin:0;padding:20px;background:#f0f2f5;font-family:Arial,sans-serif;">')
-    [void]$html.AppendLine('<div style="max-width:700px;margin:0 auto;">')
-
-    # ── Header: dark→teal gradient, title on the left + icon on the right ─────────
-    $hasWeather = -not [string]::IsNullOrWhiteSpace($DailyInfoIconHtml)
-    $gradient = 'linear-gradient(160deg,#1a1a2e 45%,#005f73 100%)'
-    [void]$html.AppendLine("  <div class=`"nl-header`" data-ogsc=`"#1a1a2e`" style=`"background-color:#1a1a2e;background:$gradient;border-radius:8px 8px 0 0;overflow:hidden;`">")
-    [void]$html.AppendLine('    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">')
-    [void]$html.AppendLine('      <tr>')
-    # Title cell (left)
-    [void]$html.AppendLine('        <td class="d6-title-left" style="padding:20px 24px 14px;vertical-align:top;">')
-    [void]$html.AppendLine("          <h1 style=`"color:#ffffff;margin:0 0 6px;font-size:22px;`">$(Escape-Html (Tr 'header.title' $dateStr))</h1>")
-    [void]$html.AppendLine("          <p style=`"color:#b0bec5;margin:0;font-size:12px;`">$(Escape-Html (Tr 'header.subtitle' $Profile.name))</p>")
-    if ($hasWeather -and $Profile.PSObject.Properties['weather_city'] -and $Profile.weather_city) {
-        $cityEsc = [System.Web.HttpUtility]::HtmlEncode($Profile.weather_city)
-        [void]$html.AppendLine("          <p class=`"nl-header-city`" style=`"color:#80cbc4;margin:4px 0 0;font-size:11px;`">📍 $cityEsc</p>")
-    }
-    [void]$html.AppendLine('        </td>')
-    # Icon cell (right) — absent without weather
-    if ($hasWeather) {
-        [void]$html.AppendLine('        <td class="d6-title-right" style="padding:16px 20px;text-align:center;vertical-align:middle;border-left:1px solid rgba(255,255,255,0.1);white-space:nowrap;width:1%;">')
-        [void]$html.Append($DailyInfoIconHtml)
-        [void]$html.AppendLine('        </td>')
-    }
-    [void]$html.AppendLine('      </tr>')
-    [void]$html.AppendLine('    </table>')
-    # Weather body (data + risks + ephemeris + tides)
-    if ($hasWeather) {
-        [void]$html.Append($DailyInfoBodyHtml)
-    }
-    [void]$html.AppendLine('  </div>')
-
-    if ($aRetenir -and $aRetenir.Count -gt 0) {
-        [void]$html.AppendLine('  <div class="nl-retenir" style="background:#e8f4fd;border-left:4px solid #1a73e8;padding:15px 20px;margin:0;">')
-        [void]$html.AppendLine("    <p class=`"nl-retenir-title`" style=`"margin:0 0 8px;font-weight:bold;color:#1a73e8;font-size:14px;`">$(Escape-Html (Tr 'highlights.title'))</p>")
-        [void]$html.AppendLine('    <ul class="nl-retenir-list" style="margin:0;padding-left:18px;color:#333;font-size:14px;line-height:1.8;">')
-        foreach ($point in $aRetenir) {
-            [void]$html.AppendLine("      <li>$(Escape-Html $point)</li>")
-        }
-        [void]$html.AppendLine('    </ul>')
-        [void]$html.AppendLine('  </div>')
-    }
-
-    [void]$html.AppendLine('  <div class="nl-content" style="background:#ffffff;padding:10px 30px 20px;">')
-
-    # Categories with articles or videos, in the order set by category_order
-    $allCatNames = [System.Collections.Generic.List[string]]::new()
-    $profileCatOrder = if ($Profile.category_order) { @($Profile.category_order) } else { @() }
-    foreach ($c in $profileCatOrder) {
-        $hasContent = $ArticlesByCategory.Contains($c) -or ($VideosByCategory -and $VideosByCategory.Contains($c))
-        if ($hasContent -and -not $allCatNames.Contains($c)) { $allCatNames.Add($c) }
-    }
-    foreach ($c in $ArticlesByCategory.Keys) { if (-not $allCatNames.Contains($c)) { $allCatNames.Add($c) } }
-    if ($VideosByCategory) { foreach ($c in $VideosByCategory.Keys) { if (-not $allCatNames.Contains($c)) { $allCatNames.Add($c) } } }
-
-    foreach ($catName in $allCatNames) {
-        $articles = if ($ArticlesByCategory.Contains($catName)) { $ArticlesByCategory[$catName] } else { @() }
-        $vids     = if ($VideosByCategory -and $VideosByCategory.Contains($catName)) { @($VideosByCategory[$catName]) } else { @() }
-
-        $selected = @($articles | Where-Object { $_.Link -notmatch 'youtube\.com|youtu\.be' })
-
-        if ($selected.Count -eq 0 -and $vids.Count -eq 0) { continue }
-
-        $meta = Get-CategoryMeta $catName
-
-        [void]$html.AppendLine("")
-        [void]$html.AppendLine("    <h2 style=`"color:$($meta.Color);border-bottom:2px solid $($meta.Color);padding-bottom:6px;font-size:16px;margin-top:25px;`">$($meta.Emoji) $(Escape-Html $meta.Label)</h2>")
-
-        foreach ($article in $selected) {
-            $key       = if ($article.Link) { $article.Link } else { $article.Title }
-            $resume    = $resumesMap[$key]
-            $titleEsc  = Escape-Html $article.Title
-            $resumeEsc = Escape-Html $resume
-            $sourceEsc = Escape-Html $article.Feed
-            $dateDisp  = $article.Date.ToString((Tr 'date.short'), $script:Culture)
-            $hrefAttr  = if ($article.Link) { " href=`"$(Escape-Html $article.Link)`"" } else { "" }
-
-            [void]$html.AppendLine('    <div class="nl-article" style="padding:12px 0;border-bottom:1px solid #f5f5f5;">')
-            [void]$html.AppendLine("      <a class=`"nl-link`"$hrefAttr style=`"color:#1a73e8;font-weight:bold;font-size:14px;text-decoration:none;`">$titleEsc</a>")
-            [void]$html.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$sourceEsc · $dateDisp</span>")
-            if ($resumeEsc) {
-                [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$resumeEsc</p>")
-            }
-            [void]$html.AppendLine('    </div>')
-        }
-
-        # YouTube videos inline after the articles of the category
-        if ($vids.Count -gt 0) {
-            [void]$html.AppendLine('    <div style="margin-top:8px;">')
-            foreach ($vid in $vids) {
-                $key       = if ($vid.Link) { $vid.Link } else { $vid.Title }
-                $resume    = $resumesMap[$key]
-                $titleEsc  = Escape-Html $vid.Title
-                $resumeEsc = Escape-Html $resume
-                $sourceEsc = Escape-Html $vid.Feed
-                $dateDisp  = $vid.Date.ToString((Tr 'date.short'), $script:Culture)
-                $hrefAttr  = if ($vid.Link) { " href=`"$(Escape-Html $vid.Link)`"" } else { "" }
-
-                [void]$html.AppendLine('    <div class="nl-article" style="padding:10px 0;border-bottom:1px solid #f5f5f5;">')
-                [void]$html.AppendLine("      $script:YtIcon<a class=`"nl-yt-link`"$hrefAttr style=`"color:#1a1a1a;font-weight:bold;font-size:13px;text-decoration:none;`">$titleEsc</a>")
-                [void]$html.AppendLine("      <span class=`"nl-meta`" style=`"color:#888;font-size:12px;margin-left:8px;`">$sourceEsc · $dateDisp</span>")
-                if ($resumeEsc) {
-                    [void]$html.AppendLine("      <p class=`"nl-text`" style=`"margin:6px 0 0;color:#444;font-size:13px;line-height:1.6;`">$resumeEsc</p>")
-                }
-                [void]$html.AppendLine('    </div>')
-            }
-            [void]$html.AppendLine('    </div>')
-        }
-    }
-
-    [void]$html.AppendLine('  </div>')
-
-    [void]$html.AppendLine('  <div class="nl-footer" style="background:#f8f9fa;border-radius:0 0 8px 8px;padding:12px 20px;border-top:1px solid #e0e0e0;">')
-    [void]$html.AppendLine("    <p class=`"nl-footer-text`" style=`"color:#888;font-size:11px;margin:0;text-align:center;`">$(Escape-Html $TimingStr)</p>")
-    if ($ModelInfo) {
-        [void]$html.AppendLine("    <p style=`"color:#aaa;font-size:10px;margin:4px 0 0;text-align:center;`">$(Escape-Html $ModelInfo)</p>")
-    }
-    [void]$html.AppendLine("    <p style=`"color:#ddd;font-size:9px;margin:3px 0 0;text-align:center;`">v$($script:ScriptVersion)</p>")
-    [void]$html.AppendLine('  </div>')
-    [void]$html.AppendLine('</div>')
-    [void]$html.AppendLine('</body>')
-    [void]$html.AppendLine('</html>')
-
-    return $html.ToString()
-}
-
 # ─── Markdown archive ─────────────────────────────────────────────────────────
-function Save-MarkdownArchive {
-    param([string]$HtmlContent, [string]$TimingStr, [PSCustomObject]$Profile, [string]$Suffix = "")
-
-    # Archives follow the subscriber's folder name (users/<folder>), as the UI does: renaming moves both
-    $archiveName = if ($script:CurrentUserFolder) { $script:CurrentUserFolder } else { $Profile.name.ToLower() }
-    $archiveDir = "$script:ArchiveBase/$archiveName"
-    if (-not (Test-Path $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir | Out-Null }
-    $date    = Get-Date -Format 'yyyy-MM-dd'
-    $fileSuffix = if ($Suffix) { "-$Suffix" } else { "" }
-    $dateStr = (Get-Date).ToString((Tr 'date.long'), $script:Culture)
-
-    $md = $HtmlContent
-    $md = [regex]::Replace($md, '(?si)<head>.*?</head>', '')
-    $md = [regex]::Replace($md, '(?si)<h1[^>]*>(.*?)</h1>',  '# $1')
-    $md = [regex]::Replace($md, '(?si)<h2[^>]*>(.*?)</h2>',  '## $1')
-    $md = [regex]::Replace($md, '(?si)<a\s+href="([^"]*)"[^>]*>(.*?)</a>', '[$2]($1)')
-    $md = [regex]::Replace($md, '(?si)<strong>(.*?)</strong>', '**$1**')
-    $md = [regex]::Replace($md, '(?si)<li[^>]*>(.*?)</li>',  '- $1')
-    $md = [regex]::Replace($md, '(?si)<p[^>]*>(.*?)</p>',    "$1`n")
-    $md = [regex]::Replace($md, '<[^>]+>', '')
-    $md = $md -replace '&amp;','&' -replace '&lt;','<' -replace '&gt;','>' -replace '&quot;','"'
-    $md = [regex]::Replace($md, '\n{3,}', "`n`n")
-    $md = $md.Trim()
-
-    $header = "$(Tr 'archive.title' $dateStr $Profile.name)`n`n$(Tr 'archive.meta' $date $TimingStr $script:ScriptVersion)`n`n---`n`n"
-    ($header + $md) | Out-File "$archiveDir/$date$fileSuffix.md" -Encoding UTF8
-    [System.IO.File]::WriteAllText("$archiveDir/$date$fileSuffix.html", $HtmlContent, [System.Text.Encoding]::UTF8)
-    Write-Log "Archive → $archiveDir/$date$fileSuffix.md + $date$fileSuffix.html" -UserName $Profile.name
-}
-
 # ─── E-mail open tracking pixel ──────────────────────────────────────────
-function Get-TrackingPixel([string]$UserName, [string]$Date) {
-    if (-not $script:TrackingUrl) { return '' }
-    $raw   = [System.Text.Encoding]::UTF8.GetBytes("${UserName}:${Date}")
-    $token = [Convert]::ToBase64String($raw) -replace '\+','-' -replace '/','_' -replace '=',''
-    return "<img src='$($script:TrackingUrl)/t/$token' width='1' height='1' style='display:none;' alt='' />"
-}
-
 # ─── Weekly digest cache ──────────────────────────────────
 # Weekly cache of the Sunday digest (issue #7): every article sent today at or above the reader's threshold
 # (articles added only to reach min_articles_kept are left out), and the videos sent, marked "kind": "video".
