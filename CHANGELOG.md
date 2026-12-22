@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.6.0] - 2026-12-22
 
 ### Added
 - Statistics of the newsletters and a report for the administrator (#29). Each newsletter leaves one record in the state database (counts only, no article or feed name): the time of each phase, sources, articles and videos analysed and kept, size, delay against the delivery time, result, and for each LLM pass the model and its details (base model, size, quantization, context, threads, temperature, mode), calls, failures, tokens and tokens per second. A new *Statistics* page (`/stats`) filters them by period and subscriber, averages them per model and per version, and exports them as CSV. In Settings › E-mails, an opt-in report sends them to `ADMIN_EMAIL` on the chosen days at the chosen time, with the problems first. New settings `RUN_REPORT`, `RUN_REPORT_DAYS`, `RUN_REPORT_TIME`, `RUN_REPORT_DELAY_MINUTES`, `UI_URL`, `RUN_HISTORY_DAYS`.
