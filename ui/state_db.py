@@ -89,14 +89,40 @@ def connect(root) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path), timeout=30, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA synchronous = NORMAL")
+    try:
+        # Switching to WAL (once, when the file is new) and creating the schema need the lock of the whole
+        # file, and SQLite may answer "locked" at once instead of waiting while another process opens it
+        _retry_locked(lambda: _set_wal(conn))
+        conn.execute("PRAGMA synchronous = NORMAL")
+        _retry_locked(lambda: _migrate(conn))
+    except Exception:
+        conn.close()
+        raise
     try:
         os.chmod(str(path), 0o600)
     except OSError:
         pass
-    _migrate(conn)
     return conn
+
+
+def _set_wal(conn) -> None:
+    if conn.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
+        conn.execute("PRAGMA journal_mode = WAL")
+
+
+def _retry_locked(action, seconds: float = 30.0):
+    """Runs action again while SQLite answers "database is locked" / "busy", for `seconds` at most."""
+    deadline = time.monotonic() + seconds
+    delay = 0.02
+    while True:
+        try:
+            return action()
+        except sqlite3.OperationalError as exc:
+            text = str(exc).lower()
+            if ("locked" not in text and "busy" not in text) or time.monotonic() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
 
 
 class _Tx:
@@ -106,7 +132,7 @@ class _Tx:
         self.conn = conn
 
     def __enter__(self):
-        self.conn.execute("BEGIN IMMEDIATE")
+        _retry_locked(lambda: self.conn.execute("BEGIN IMMEDIATE"))
         return self.conn
 
     def __exit__(self, kind, value, tb):
@@ -115,8 +141,8 @@ class _Tx:
 
 
 def _migrate(conn) -> None:
-    conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
     with _Tx(conn):
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
         row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
         current = row["v"] or 0
         if current > SCHEMA_VERSION:

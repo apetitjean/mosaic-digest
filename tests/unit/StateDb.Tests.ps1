@@ -128,12 +128,16 @@ Describe 'Article memory (seen)' {
     It 'loses nothing when 8 processes write at the same time' {
         $root = New-Root
         $repo = $script:repo
-        1..8 | ForEach-Object -ThrottleLimit 8 -Parallel {
-            $n = $_
-            $json = @{ user = 'busy'; urls = @(1..5 | ForEach-Object { "https://p$n/$_" }) } | ConvertTo-Json -Compress
-            $null = $json | & python3 "$using:repo/ui/state_db.py" --root $using:root 'seen-add'
+        # Each round starts from a new database: creating it is the moment most likely to collide
+        foreach ($round in 1..3) {
+            $answers = 1..8 | ForEach-Object -ThrottleLimit 8 -Parallel {
+                $n = $_
+                $json = @{ user = 'busy'; urls = @(1..5 | ForEach-Object { "https://p$n/$_" }) } | ConvertTo-Json -Compress
+                ($json | & python3 "$using:repo/ui/state_db.py" --root "$using:root/$using:round" 'seen-add' 2>&1) -join "`n"
+            }
+            @($answers | Where-Object { $_ -notmatch '"ok": true' }) | Should-BeCollection @()
+            @(Get-TestSeenUrl "$root/$round/users/busy").Count | Should-Be 40
         }
-        @(Get-TestSeenUrl "$root/users/busy").Count | Should-Be 40
     }
 
     It 'keeps non-ASCII addresses as they are' {
