@@ -80,6 +80,24 @@ function Resolve-PassModel {
     [PSCustomObject]@{ Provider = $provider; Model = $model; Think = $think; NumCtx = $numCtx }
 }
 
+# Statistics of the LLM calls of the run (issue #29). $script:LlmPass names the pass the calls belong to
+# (scoring, summaries, highlights), set by the generator before each pass.
+$script:LlmCallLog = [System.Collections.Generic.List[object]]::new()
+$script:LlmPass = ''
+
+function Add-LlmCallStat {
+    param([string]$Provider, [string]$Model, [double]$Temperature, [double]$Seconds, [bool]$Ok,
+          $TokensIn = $null, $TokensOut = $null, [double]$GenSeconds = 0)
+    if ($null -eq $script:LlmCallLog) { $script:LlmCallLog = [System.Collections.Generic.List[object]]::new() }
+    $script:LlmCallLog.Add([pscustomobject]@{
+        Pass = [string]$script:LlmPass; Provider = $Provider; Model = $Model; Temperature = $Temperature
+        Seconds = $Seconds; Ok = $Ok
+        TokensIn = $(if ($null -ne $TokensIn) { [int]$TokensIn } else { $null })
+        TokensOut = $(if ($null -ne $TokensOut) { [int]$TokensOut } else { $null })
+        GenSeconds = $GenSeconds
+    })
+}
+
 # One LLM call, whatever the provider
 function Invoke-LLMCall {
     param(
@@ -92,72 +110,83 @@ function Invoke-LLMCall {
         [int]$TimeoutSec = 0,    # 0 = no limit for Ollama, the provider's own limit otherwise
         $JsonSchema = $null      # JSON schema the answer must follow (issue #28): Ollama "format", response_format elsewhere
     )
-    if ($Provider -eq 'ollama') {
-        $payload = [ordered]@{
-            model   = $Model
-            prompt  = $Prompt
-            stream  = $false
-            options = [ordered]@{ temperature = $Temperature; num_predict = -1 }
-        }
-        if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
-        if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
-        if ($Think -is [bool]) { $payload['think'] = $Think }
-        if ($JsonSchema) { $payload['format'] = $JsonSchema }
-        $body = $payload | ConvertTo-Json -Depth 20
-        $resp = Invoke-RestMethod -Uri $script:OllamaUrl `
-            -Method POST `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
-            -ContentType 'application/json; charset=utf-8' `
-            -TimeoutSec $TimeoutSec
-        return $resp.response
-    }
-    elseif ($Provider -in 'openrouter', 'openai') {
-        $headers = @{}
-        if ($Provider -eq 'openrouter') {
-            if (-not $script:OpenRouterApiKey) { throw "OPENROUTER_API_KEY missing from .env" }
-            $baseUrl = $script:OpenRouterUrl
-            $timeout = 300
-            $headers['Authorization'] = "Bearer $script:OpenRouterApiKey"
-            $headers['X-Title']       = 'Mosaic'
-        } else {
-            $baseUrl = $script:OpenAIBaseUrl
-            $timeout = $script:OpenAITimeoutSec
-            if ($script:OpenAIApiKey) { $headers['Authorization'] = "Bearer $script:OpenAIApiKey" }
-        }
-        if ($TimeoutSec -gt 0) { $timeout = $TimeoutSec }
-        $payload = [ordered]@{
-            model       = $Model
-            messages    = @(@{ role = 'user'; content = $Prompt })
-            temperature = $Temperature
-        }
-        $withSchema = $JsonSchema -and -not $script:StructuredOutputRefused[$baseUrl]
-        if ($withSchema) {
-            # Not strict: optional objects (categories, languages) are allowed; the prompt still describes the answer
-            $payload['response_format'] = [ordered]@{ type = 'json_schema'; json_schema = [ordered]@{ name = 'answer'; strict = $false; schema = $JsonSchema } }
-        }
-        $send = {
-            param($p)
-            Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
+    # Statistics of every call (issue #29): counts and times only, for the run history
+    $swCall = [System.Diagnostics.Stopwatch]::StartNew()
+    try {
+        if ($Provider -eq 'ollama') {
+            $payload = [ordered]@{
+                model   = $Model
+                prompt  = $Prompt
+                stream  = $false
+                options = [ordered]@{ temperature = $Temperature; num_predict = -1 }
+            }
+            if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
+            if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
+            if ($Think -is [bool]) { $payload['think'] = $Think }
+            if ($JsonSchema) { $payload['format'] = $JsonSchema }
+            $body = $payload | ConvertTo-Json -Depth 20
+            $resp = Invoke-RestMethod -Uri $script:OllamaUrl `
                 -Method POST `
-                -Headers $headers `
-                -Body ([System.Text.Encoding]::UTF8.GetBytes(($p | ConvertTo-Json -Depth 20))) `
+                -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
                 -ContentType 'application/json; charset=utf-8' `
-                -TimeoutSec $timeout
+                -TimeoutSec $TimeoutSec
+            Add-LlmCallStat -Provider $Provider -Model $Model -Temperature $Temperature -Seconds $swCall.Elapsed.TotalSeconds -Ok $true `
+                -TokensIn $resp.prompt_eval_count -TokensOut $resp.eval_count -GenSeconds $(if ($resp.eval_duration) { [double]$resp.eval_duration / 1e9 } else { 0 })
+            return $resp.response
         }
-        try { $resp = & $send $payload }
-        catch {
-            # Some OpenAI-compatible servers refuse response_format (400/422): ask again without it, once per server
-            $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
-            if (-not $withSchema -or $code -notin 400, 422) { throw }
-            $script:StructuredOutputRefused[$baseUrl] = $true
-            Write-Log "Structured output refused by $baseUrl (HTTP $code): asked again without it, prompt only for this run" -Level "WARN"
-            $payload.Remove('response_format')
-            $resp = & $send $payload
+        elseif ($Provider -in 'openrouter', 'openai') {
+            $headers = @{}
+            if ($Provider -eq 'openrouter') {
+                if (-not $script:OpenRouterApiKey) { throw "OPENROUTER_API_KEY missing from .env" }
+                $baseUrl = $script:OpenRouterUrl
+                $timeout = 300
+                $headers['Authorization'] = "Bearer $script:OpenRouterApiKey"
+                $headers['X-Title']       = 'Mosaic'
+            } else {
+                $baseUrl = $script:OpenAIBaseUrl
+                $timeout = $script:OpenAITimeoutSec
+                if ($script:OpenAIApiKey) { $headers['Authorization'] = "Bearer $script:OpenAIApiKey" }
+            }
+            if ($TimeoutSec -gt 0) { $timeout = $TimeoutSec }
+            $payload = [ordered]@{
+                model       = $Model
+                messages    = @(@{ role = 'user'; content = $Prompt })
+                temperature = $Temperature
+            }
+            $withSchema = $JsonSchema -and -not $script:StructuredOutputRefused[$baseUrl]
+            if ($withSchema) {
+                # Not strict: optional objects (categories, languages) are allowed; the prompt still describes the answer
+                $payload['response_format'] = [ordered]@{ type = 'json_schema'; json_schema = [ordered]@{ name = 'answer'; strict = $false; schema = $JsonSchema } }
+            }
+            $send = {
+                param($p)
+                Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
+                    -Method POST `
+                    -Headers $headers `
+                    -Body ([System.Text.Encoding]::UTF8.GetBytes(($p | ConvertTo-Json -Depth 20))) `
+                    -ContentType 'application/json; charset=utf-8' `
+                    -TimeoutSec $timeout
+            }
+            try { $resp = & $send $payload }
+            catch {
+                # Some OpenAI-compatible servers refuse response_format (400/422): ask again without it, once per server
+                $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
+                if (-not $withSchema -or $code -notin 400, 422) { throw }
+                $script:StructuredOutputRefused[$baseUrl] = $true
+                Write-Log "Structured output refused by $baseUrl (HTTP $code): asked again without it, prompt only for this run" -Level "WARN"
+                $payload.Remove('response_format')
+                $resp = & $send $payload
+            }
+            Add-LlmCallStat -Provider $Provider -Model $Model -Temperature $Temperature -Seconds $swCall.Elapsed.TotalSeconds -Ok $true `
+                -TokensIn $resp.usage.prompt_tokens -TokensOut $resp.usage.completion_tokens
+            return $resp.choices[0].message.content
         }
-        return $resp.choices[0].message.content
-    }
-    else {
-        throw "Unknown LLM provider: '$Provider' (expected 'ollama', 'openai' or 'openrouter')"
+        else {
+            throw "Unknown LLM provider: '$Provider' (expected 'ollama', 'openai' or 'openrouter')"
+        }
+    } catch {
+        Add-LlmCallStat -Provider $Provider -Model $Model -Temperature $Temperature -Seconds $swCall.Elapsed.TotalSeconds -Ok $false
+        throw
     }
 }
 

@@ -28,6 +28,36 @@ Describe 'Reference newsletter (issue #19)' {
         $script:out.Log | Should-MatchString 'feeds: 1 from cache, 0 live'
     }
 
+    It 'records the run for the administrator: counts, times and models, no name (issue #29)' {
+        . "$PSScriptRoot/../helpers/TestHelpers.ps1"
+        $runs = @(Invoke-TestStateDb -Root $script:out.Root -Command 'runs-between' -Data @{ start = '2000-01-01'; end = '2100-01-01' } | ForEach-Object { $_ })
+        $runs.Count | Should-Be 1
+        $r = $runs[0]
+        $r.user | Should-BeString 'reference'
+        $r.result | Should-BeString 'dry-run'
+        $r.sources.rss | Should-Be 4
+        $r.sources.youtube | Should-Be 1
+        $r.items.articles_analysed | Should-Be 9
+        $r.items.articles_kept | Should-Be 6
+        $r.items.videos_analysed | Should-Be 3
+        $r.items.videos_kept | Should-Be 2
+        $r.quality.scoring_status | Should-BeString 'Complete'
+        $r.size.html_kb | Should-BeGreaterThan 1
+        $r.times.total | Should-BeGreaterThanOrEqual $r.times.scoring
+        @($r.llm.pass) | Should-BeCollection @('scoring', 'summaries', 'highlights')
+        foreach ($l in $r.llm) {
+            $l.provider | Should-BeString 'ollama'
+            $l.model | Should-BeString 'reference-model'
+            $l.calls | Should-BeGreaterThanOrEqual 1
+        }
+        # Counts, not names: no feed, channel, article or video name, title or link
+        $json = $r | ConvertTo-Json -Depth 10
+        $items = Get-Content "$script:fixtures/items.json" -Raw | ConvertFrom-Json -AsHashtable
+        $names = @('AI Daily', 'Model Lab', 'Agent Talks', 'Tech Wire', 'Lab Notes', '/feeds/', 'http') +
+                 @($items.Values | ForEach-Object { $_ } | ForEach-Object { $_.title } | Where-Object { $_ })
+        foreach ($n in $names) { $json.Contains($n) | Should-BeFalse -Because "the record must not contain '$n'" }
+    }
+
     It 'shows the same source counts in the generation report' {
         $script:out.Report | Should-MatchString '\*\*Sources read\*\* \| 4 RSS feeds, 1 YouTube channel'
         $script:out.Report | Should-MatchString '\*\*Articles analysed / kept\*\* \| 9 / 6'

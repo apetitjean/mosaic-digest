@@ -23,6 +23,7 @@
       <a class="nav-link {% if 'settings' in request.url.path %}active{% endif %}" href="/settings">{{ _("Settings") }}</a>
       <a class="nav-link {% if request.url.path == '/logs' %}active{% endif %}" href="/logs">📋 {{ _("Logs") }}</a>
       <a class="nav-link {% if 'tracking' in request.url.path %}active{% endif %}" href="/tracking">📬 {{ _("Delivery tracking") }}</a>
+      <a class="nav-link {% if request.url.path == '/stats' %}active{% endif %}" href="/stats">📊 {{ _("Statistics") }}</a>
       {% endif %}
       <span class="navbar-text ms-3 small">
         {% for code, label in ui_languages.items() %}<a href="/lang/{{ code }}" class="text-decoration-none {% if ui_lang() == code %}fw-bold text-white{% else %}text-secondary{% endif %}" title="{{ label }}">{{ code|upper }}</a>{% if not loop.last %} · {% endif %}{% endfor %}

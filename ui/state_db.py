@@ -393,6 +393,24 @@ def queue_set(conn, state: dict, legacy=None) -> None:
                      (json.dumps(value, ensure_ascii=False), _now()))
 
 
+# ─── Small values (kv) ───────────────────────────────────────────────────────
+
+def kv_get(conn, key: str):
+    row = conn.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()
+    if row is None:
+        return None
+    try:
+        return json.loads(row["value"])
+    except ValueError:
+        return None
+
+
+def kv_set(conn, key: str, value) -> None:
+    with _Tx(conn):
+        conn.execute("INSERT OR REPLACE INTO kv (key, value, updated) VALUES (?, ?, ?)",
+                     (key, json.dumps(value, ensure_ascii=False), _now()))
+
+
 # ─── Scoring ─────────────────────────────────────────────────────────────────
 
 def scoring_outcome_set(conn, user: str, date: str, results) -> None:
@@ -505,6 +523,10 @@ def _run(command: str, root: str, args: dict):
             return queue_get(conn, a.get("legacy"))
         if command == "queue-set":
             return queue_set(conn, a.get("state") or {}, a.get("legacy"))
+        if command == "kv-get":
+            return kv_get(conn, a["key"])
+        if command == "kv-set":
+            return kv_set(conn, a["key"], a.get("value"))
         if command == "scoring-outcome-set":
             return scoring_outcome_set(conn, a["user"], a["date"], a.get("results") or [])
         if command == "scoring-outcomes":

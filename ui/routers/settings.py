@@ -10,6 +10,7 @@ import git_utils
 import storage
 import i18n
 import settings_store
+import settings_forms
 from i18n import t
 from web import templates, verify
 from core import list_users, load_user, read_env_value, save_user
@@ -399,6 +400,11 @@ def save_settings_mail(
     mail_from_name: str = Form(""),
     admin_email: str = Form(""),
     admin_email_field: str = Form(""),   # sent by the form: an empty admin_email then empties ADMIN_EMAIL
+    run_report_field: str = Form(""),    # the report block is in the form (Settings only, not the wizard)
+    run_report: str = Form(""),
+    run_report_days: list[str] = Form([]),
+    run_report_time: str = Form(""),
+    ui_url: str = Form(""),
     next: str = Form(""),
     _=Depends(verify),
 ):
@@ -418,6 +424,22 @@ def save_settings_mail(
     }
     if with_admin:
         updates["ADMIN_EMAIL"] = admin_email.strip()
+    # Report of the newsletters for the administrator (issue #29)
+    if run_report_field:
+        days = [d for d in settings_forms.REPORT_DAYS if d in run_report_days]
+        on = run_report in ("true", "on", "1")
+        if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", run_report_time.strip() or "07:30"):
+            return _back_with_error(request, next, "mail", t(request, "Invalid report time."), "/setup/3")
+        if on and not days:
+            return _back_with_error(request, next, "mail", t(request, "Choose at least one day for the report."), "/setup/3")
+        if on and not (admin_email.strip() if with_admin else settings_store.get("ADMIN_EMAIL")):
+            return _back_with_error(request, next, "mail", t(request, "The report goes to the administrator address: fill it in first."), "/setup/3")
+        if ui_url.strip() and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", ui_url.strip()):
+            return _back_with_error(request, next, "mail", t(request, "Invalid address of the interface."), "/setup/3")
+        updates["RUN_REPORT"] = "true" if on else "false"
+        updates["RUN_REPORT_DAYS"] = "" if len(days) in (0, 7) else ",".join(days)
+        updates["RUN_REPORT_TIME"] = run_report_time.strip() or "07:30"
+        updates["UI_URL"] = ui_url.strip()
     if clear_smtp_password:
         updates["SMTP_PASSWORD"] = ""
     elif smtp_password:

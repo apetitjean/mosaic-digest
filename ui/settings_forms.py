@@ -10,6 +10,10 @@ from i18n import t
 from core import category_names, default_newsletter_language, list_users, load_feeds, ollama_url
 from llm_admin import INSTALL_SUGGESTIONS, LLM_PROVIDERS, MODEL_RECO, load_env_models, server_model_options
 
+
+# Days of the administrator report (RUN_REPORT_DAYS), Monday first, with their label (translated in the page)
+REPORT_DAYS = {"mon": "Mon", "tue": "Tue", "wed": "Wed", "thu": "Thu", "fri": "Fri", "sat": "Sat", "sun": "Sun"}
+
 def _example_feeds() -> dict:
     f = config.DATA_DIR / "feeds.example.json"
     try:
@@ -93,6 +97,12 @@ def current_settings(request: Request) -> dict:
         "mail_from": get("MAIL_FROM"),
         "mail_from_name": get("MAIL_FROM_NAME", "Mosaic"),
         "admin_email": get("ADMIN_EMAIL"),
+        # Report of the newsletters for the administrator (issue #29)
+        "run_report": get("RUN_REPORT").strip().lower() in ("true", "1", "yes", "on"),
+        "run_report_days": [d for d in get("RUN_REPORT_DAYS").lower().replace(";", ",").split(",") if d.strip()] or list(REPORT_DAYS),
+        "run_report_time": get("RUN_REPORT_TIME") or "07:30",
+        "report_days": REPORT_DAYS,
+        "ui_url": get("UI_URL"),
         "msmtp_account": get("MSMTP_ACCOUNT"),
         "mail_ready": bool(get("SMTP_HOST") or get("MSMTP_ACCOUNT")),
         "example_categories": [

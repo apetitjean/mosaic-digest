@@ -94,6 +94,7 @@ $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACH
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Feeds.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Delivery.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Alert.ps1')      # scoring problems told to the administrator only (issue #28)
+. (Join-Path $PSScriptRoot 'lib/Mosaic.RunHistory.ps1') # run history for the administrator (issue #29)
 . (Join-Path $PSScriptRoot 'lib/Mosaic.DailyInfo.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Render.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Scoring.ps1')
@@ -106,6 +107,8 @@ $LogDebug    = ($cfg['LOG_LEVEL'] -as [string]) -match '^\s*debug\s*$'
 $FeedsFile   = "$BaseDir/feeds.json"
 $UsersDir    = "$BaseDir/users"
 $ArchiveBase = "$BaseDir/archives"
+# Run history (issue #29): days kept, empty or 0 = everything
+$RunHistoryDays = if ($cfg['RUN_HISTORY_DAYS'] -match '^\d+$') { [int]$cfg['RUN_HISTORY_DAYS'] } else { 0 }
 
 # Localisation: e-mail text and prompts follow the language of each subscriber (profile.json "language").
 # DEFAULT_LANGUAGE applies to profiles without a language.
@@ -297,6 +300,11 @@ foreach ($userDir in $userDirs) {
 
         if ($total -eq 0) {
             Write-Log "No content — newsletter skipped" -Level "WARN" -UserName $userName
+            if (-not $MockAI.IsPresent) {
+                Save-RunRecord -Root $BaseDir -KeepDays $RunHistoryDays -Record (New-RunRecord -User $userName -Date (Get-Date -Format 'yyyy-MM-dd') `
+                    -Version $ScriptVersion -Started (Get-Date) -Finished (Get-Date) -DueTime ([string]$profile.delivery_time) -Result 'skipped' `
+                    -Times @{ collection = $timeCollecte.TotalSeconds; total = $timeCollecte.TotalSeconds })
+            }
             continue
         }
 
@@ -324,6 +332,9 @@ foreach ($userDir in $userDirs) {
         if ($variantList.Count -gt 1) { Write-Log "── Variant [$($variant.Name)]: scoring=$($variant.ScoringProvider)/$($variant.ScoringModel) · summaries=$($variant.SummaryProvider)/$($variant.SummaryModel)" -UserName $userName }
 
         # ── Pass 1: scoring (articles and videos together) ───────────────────────
+        $variantStarted = Get-Date
+        $callStart = $script:LlmCallLog.Count   # LLM calls of this variant, for the run history (issue #29)
+        $script:LlmPass = 'scoring'
         $sw.Restart()
         $scoringResult = $null
         try {
@@ -444,6 +455,7 @@ foreach ($userDir in $userDirs) {
             }
         }
 
+        $script:LlmPass = 'summaries'
         $sw.Restart()
         $aiResult = $null
         if ($articlesOnly.Count -gt 0) {
@@ -464,6 +476,8 @@ foreach ($userDir in $userDirs) {
         $timeOllama = $sw.Elapsed
 
         # ── Pass 3: algorithmic pick + key takeaways ───────────────────────────
+        $script:LlmPass = 'highlights'
+        $sw.Restart()
         if (-not $MockAI.IsPresent) {
             $maxHighlights = if ($profile.PSObject.Properties['highlights_max'] -and $profile.highlights_max) { [int]$profile.highlights_max } else { 3 }
             $topStoryArticles = Select-TopStory -FilteredArticles $filteredArticles `
@@ -478,6 +492,9 @@ foreach ($userDir in $userDirs) {
             }
         }
 
+        $timeHighlights = $sw.Elapsed
+        $script:LlmPass = ''
+        $sw.Restart()   # rendering: daily info, HTML, Markdown archive
         $summaryCount = $aiResult.SummaryMap.Count
         $sourceStat = New-NewsletterSourceStat -SourceResults $sourceResults `
             -AnalysedArticles $userArticles -KeptArticles $filteredArticles -KeptVideos $topVideos -Profile $profile
@@ -517,8 +534,43 @@ foreach ($userDir in $userDirs) {
 
         $archiveSuffix = if ($MockAI.IsPresent) { "dryrun" } elseif ($variant.Name -ne 'default') { $variant.Name } else { "" }
         Save-MarkdownArchive -HtmlContent $html -TimingStr $timingStr -Profile $profile -Suffix $archiveSuffix
+        $timeRender = $sw.Elapsed
+
+        # Record of this newsletter for the administrator (issue #29): counts, times, sizes, models; never in -MockAI
+        $saveRun = {
+            param([string]$Result, $SentAt)
+            if ($MockAI.IsPresent) { return }
+            try {
+                $calls = @($script:LlmCallLog | Select-Object -Skip $callStart)
+                $passes = @{ scoring = (Resolve-PassModel -Profile $profile -Pass Scoring -Variant $variant)
+                             summaries = (Resolve-PassModel -Profile $profile -Pass Summary -Variant $variant) }
+                $passes['highlights'] = $passes['summaries']
+                $llm = foreach ($pass in 'scoring', 'summaries', 'highlights') {
+                    $pm = $passes[$pass]
+                    $server = if ($pm.Provider -eq 'ollama') { Get-OllamaVersion } else { '' }
+                    Get-LlmPassSummary -Calls $calls -Pass $pass -PassModel $pm -Detail (Get-LlmModelDetail -Provider $pm.Provider -Model $pm.Model) `
+                        -ServerVersion $server -NumThread $(if ($pm.Provider -eq 'ollama') { [int]$script:OllamaNumThread } else { 0 })
+                }
+                $times = @{ collection = $timeCollecte.TotalSeconds; scoring = $timeScoring.TotalSeconds; summaries = $timeOllama.TotalSeconds
+                            highlights = $timeHighlights.TotalSeconds; render = $timeRender.TotalSeconds; sending = $sw.Elapsed.TotalSeconds }
+                $times['total'] = ($times.Values | Measure-Object -Sum).Sum
+                $status = if ($null -eq $scoringResult) { 'Missing' } elseif ($scoringResult.PSObject.Properties['Status']) { $scoringResult.Status } else { 'Complete' }
+                $record = New-RunRecord -User $userName -Date (Get-Date -Format 'yyyy-MM-dd') -Variant $variant.Name -Version $ScriptVersion `
+                    -Started $variantStarted.AddSeconds(-$timeCollecte.TotalSeconds) -Finished (Get-Date) -SentAt $SentAt `
+                    -DueTime ([string]$profile.delivery_time) -Result $Result -SourceStat $sourceStat -Times $times `
+                    -ScoringStatus $status `
+                    -Scored $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { [int]$scoringResult.ScoredCount } else { 0 }) `
+                    -Expected $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { [int]$scoringResult.ExpectedCount } else { $total }) `
+                    -Summaries $summaryCount -Highlights @($aiResult.Highlights | Where-Object { $_ }).Count `
+                    -HtmlBytes ([System.Text.Encoding]::UTF8.GetByteCount($html)) -TextChars (Get-TextLength $html) -Llm @($llm)
+                Save-RunRecord -Root $BaseDir -Record $record -KeepDays $RunHistoryDays
+            } catch {
+                Write-Log "Run history not recorded: $_" -Level "WARN" -UserName $userName
+            }
+        }
 
         $sw.Restart()
+        $runResult = 'dry-run'; $runSentAt = $null
         if ($TestMode) {
             $testDir = if ($env:MOSAIC_TEST_OUTPUT_DIR) { $env:MOSAIC_TEST_OUTPUT_DIR.TrimEnd('/') } else { '/tmp' }
             if (-not (Test-Path $testDir)) { New-Item -ItemType Directory -Path $testDir -Force | Out-Null }
@@ -543,10 +595,17 @@ foreach ($userDir in $userDirs) {
             $deliveryKey = (Get-Date -Format 'yyyy-MM-dd') + $(if ($archiveSuffix) { "-$archiveSuffix" } else { "" })
             $deliveryDir = "$script:ArchiveBase/$script:CurrentUserFolder"
             # Sent (or archived), then the articles are remembered: never before (issue #16)
-            $seenSaved = Complete-Delivery -HtmlContent $html -Profile $profile -SubjectSuffix $subjectSuffix `
-                                           -SubjectOverride $subjectOverride -DeliveryDir $deliveryDir -DeliveryKey $deliveryKey `
-                                           -UserPath $userDir.FullName -Articles $userArticles -AlreadyRemembered $seenSaved `
-                                           -UserName $userName -VariantName $variant.Name
+            $runResult = if (Test-MailConfigured -Config $script:cfg) { 'sent' } else { 'archived' }
+            try {
+                $seenSaved = Complete-Delivery -HtmlContent $html -Profile $profile -SubjectSuffix $subjectSuffix `
+                                               -SubjectOverride $subjectOverride -DeliveryDir $deliveryDir -DeliveryKey $deliveryKey `
+                                               -UserPath $userDir.FullName -Articles $userArticles -AlreadyRemembered $seenSaved `
+                                               -UserName $userName -VariantName $variant.Name
+            } catch {
+                & $saveRun 'failed' $null
+                throw
+            }
+            $runSentAt = Get-Date
             # Feed the digest cache (every daily user, automatic)
             if (-not $TestMode -and ($profile.frequency -ne "weekly") -and $variant.Name -eq 'default') {
                 try {
@@ -596,6 +655,7 @@ foreach ($userDir in $userDirs) {
             Reason   = $(if ($null -eq $scoringResult) { [string]$script:LastScoringFailure } else { '' })
         })
         $timeEnvoi = $sw.Elapsed
+        & $saveRun $runResult $runSentAt
 
         $retenuLog = " · kept: $summaryCount/$total"
         Write-Log "Done [$($variant.Name)] — Scoring: $(Format-Elapsed $timeScoring) · Summaries: $(Format-Elapsed $timeOllama) · Sending: $(Format-Elapsed $timeEnvoi)$retenuLog" -UserName $userName

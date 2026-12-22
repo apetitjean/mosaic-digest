@@ -10,7 +10,7 @@ import storage
 import settings_store
 import update_check
 from i18n import t
-from routers import dashboard, feeds, logs, settings, setup, users
+from routers import dashboard, feeds, logs, settings, setup, stats, users
 
 def announce_first_run():
     """No account yet: say in the log how to create it (browser within the window, or set it in advance)."""
@@ -84,5 +84,5 @@ async def same_origin_writes(request: Request, call_next):
     return await call_next(request)
 
 
-for _router in (dashboard, feeds, users, settings, setup, logs):
+for _router in (dashboard, feeds, users, settings, setup, logs, stats):
     app.include_router(_router.router)
