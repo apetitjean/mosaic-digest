@@ -242,6 +242,9 @@ One file for the generator and the web interface, written by the setup wizard an
 | `RUN_REPORT_DELAY_MINUTES` | A newsletter sent later than this after its delivery time is listed among the problems of the report | `30` |
 | `UI_URL` | Address of the interface (`http://mosaic.local:8080`), for the link of the report to the Statistics page | empty (no link) |
 | `RUN_HISTORY_DAYS` | Days of newsletter history kept (Statistics page, report) | `0` (everything) |
+| `LOG_MAX_MB` | The worker renames the shared log `newsletter.log.1` once it reaches this size (`0`: never), see *Logs* | `20` |
+| `LOG_KEEP` | Old logs kept (`newsletter.log.1` … `.N`, at least 1) | `5` |
+| `ARCHIVE_RETENTION_DAYS` | Archives (`archives/<name>/`) and scoring reports (`users/<name>/reports/`) older than this many days are removed once a day (at least 7) | empty (everything kept) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_SECURITY` | Direct SMTP (`starttls`, `ssl` or `none`); when `SMTP_HOST` is empty, msmtp is used (`MSMTP_ACCOUNT`, else the default account). With neither, newsletters are only archived (status in `archives/<subscriber>/delivery.json`, 📖 button of the dashboard) | — |
 | `LOG_LEVEL` | `DEBUG` adds the raw LLM answers, the scoring details and the subscribers found valid by the configuration check to the log (troubleshooting) | `INFO` |
 | `HOURS_BACK` | Collection window, in hours | `48` |
@@ -400,6 +403,12 @@ A plain copy of `state/mosaic.db` is consistent only with the containers stopped
 ## Logs
 
 `docker compose logs -f worker` / `ui`; the generation log is in the `logs` volume (`/var/log/mosaic/newsletter.log`) and on the Logs page. Its **Warnings and errors** button (`/logs?level=problems`) shows only the `[WARN]` and `[ERROR]` lines, with their count.
+
+**Rotation and retention.** The worker renames the log `newsletter.log.1` (then `.2` … up to `LOG_KEEP`, the oldest removed) once it reaches `LOG_MAX_MB`, and a new log starts; the Logs page shows the current one, and the feed health of the Feeds page reads the rotated ones too. With `ARCHIVE_RETENTION_DAYS` set, it also removes once a day the dated archives (`archives/<name>/2026-03-01*.html`, `.md`) and scoring reports (`users/<name>/reports/scoring-*.md`) older than that, never less than 7 days and never another file (delivery statuses and the digest are in the state database). Each operation is a `[ROTATION]` line in the log. To see what would go, without changing anything:
+
+```bash
+docker compose exec worker pwsh tools/Invoke-MosaicRotation.ps1 -WhatIf
+```
 
 **Configuration check.** Each time the interface starts, it checks `feeds.json` and every `profile.json` and writes the result in the log: `[INFO] [CHECK] Configuration check: N subscriber(s), N problem(s)`, then one `[ERROR]` or `[WARN]` line per problem (with `LOG_LEVEL=DEBUG`, one line per valid subscriber too). An ERROR means the subscriber receives nothing (damaged file, missing or invalid e-mail address, invalid delivery time, no category left in `feeds.json`, OpenRouter models without `OPENROUTER_API_KEY`); a WARN means a value is ignored or replaced by its default. The dashboard lists the same problems with a link to each subscriber, and the subscriber page shows its own. A paused subscriber is not checked.
 

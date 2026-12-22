@@ -53,9 +53,6 @@ A transient Ollama error fails the whole generation. Wrap the calls with 3 attem
 ### Docker healthcheck ⭐⭐ — low
 `/api/status` exists; add a Docker `HEALTHCHECK` and an Ollama reachability indicator on the dashboard.
 
-### Archive rotation ⭐ — very low
-Delete archives and scoring reports older than N days (`ARCHIVE_RETENTION_DAYS`).
-
 ### Structured logs ⭐ — medium
 Optional JSON log lines, for log collectors.
 

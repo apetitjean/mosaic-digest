@@ -5,7 +5,8 @@
 .DESCRIPTION
     Every minute, runs one pass of the scheduler (tools/Invoke-MosaicScheduler.ps1, loaded once:
     scheduled generations, "generate now" button, queue). At the UTC times of YT_CACHE_REFRESH_UTC (default "11:00,20:30"), refreshes
-    the YouTube feed cache in the background (Update-YoutubeCache.ps1).
+    the YouTube feed cache in the background (Update-YoutubeCache.ps1). After each pass, rotates the shared log when it
+    passes LOG_MAX_MB, and once a day removes the archives and reports older than ARCHIVE_RETENTION_DAYS (issue #25).
     Started by docker-compose.yml (service "worker").
 #>
 $ErrorActionPreference = 'Continue'
@@ -42,6 +43,7 @@ if (-not (Test-Path "$Root/.env")) {
 Write-WorkerLog "Started (root $Root, time zone $(Get-SchedTimeZone), YouTube cache refresh at $($YtTimes -join ', ') UTC)"
 
 $lastMinute = ''
+$lastRetentionDay = ''
 while ($true) {
     $now    = Get-Date
     $minute = $now.ToString('yyyy-MM-dd HH:mm')
@@ -58,6 +60,23 @@ while ($true) {
             $null = Start-Job -ScriptBlock { param($s) pwsh -NoProfile -File $s *> $null } -ArgumentList "$Root/Update-YoutubeCache.ps1"
         }
         Get-Job -State Completed, Failed -ErrorAction SilentlyContinue | Remove-Job -Force -ErrorAction SilentlyContinue
+
+        # Log rotation and archive retention (issue #25), with the settings of .env read again each time
+        try {
+            $rotation = Get-RotationSetting -Config (Read-MosaicEnv -Root $Root)
+            $rotated  = Invoke-LogRotation -Path $LogFile -MaxMB $rotation.LogMaxMB -Keep $rotation.LogKeep
+            if ($rotated) { Write-WorkerLog $rotated }
+            $today = $now.ToString('yyyy-MM-dd')
+            if ($rotation.ArchiveDays -gt 0 -and $today -ne $lastRetentionDay) {
+                $lastRetentionDay = $today
+                $removed = @(Remove-OldArchive -Root $Root -Days $rotation.ArchiveDays -Now $now)
+                if ($removed.Count) {
+                    Write-WorkerLog "[ROTATION] $($removed.Count) archive(s) and report(s) older than $([Math]::Max(7, $rotation.ArchiveDays)) days removed"
+                }
+            }
+        } catch {
+            Write-WorkerLog "Rotation failed: $($_.Exception.Message)" 'WARN'
+        }
     }
     Start-Sleep -Seconds ([Math]::Max(1, 60 - (Get-Date).Second))
 }
