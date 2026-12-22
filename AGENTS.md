@@ -55,8 +55,8 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
 - **PowerShell**: `pwsh tools/Test-PowerShellSyntax.ps1 -FilePath <file>` for every changed `.ps1`.
 - **Python**: `python3 -m py_compile ui/*.py ui/routers/*.py`.
 - **Tests** (Pester, no network, no LLM): `pwsh tests/Invoke-Tests.ps1` (`-Suite Unit|Integration`, `-RequireUi` to fail instead of skipping the interface tests). With Docker: `docker compose run --rm worker-test pwsh tests/Invoke-Tests.ps1 -Suite Unit` (service of the `test` profile, never started by `up`).
-  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Highlights`, `ScoringRecovery`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `StateDb`, `RunHistory`, `Naming`, `ConfigMigration`, `MarkdownArchive`, `Feeds`).
-  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `SettingNames` (old setting names still read, new ones written), `ReferenceNewsletter` (see below), `Stats` (statistics page, CSV, report settings). Without the requirements they are skipped, with the reason in the report.
+  - `tests/unit/`: functions of the scripts, one file per area (`Summaries`, `Highlights`, `ScoringRecovery`, `Selection`, `TopStories`, `Tides`, `Youtube`, `LlmProviders`, `Scheduler`, `LabelsAndDelivery`, `TestHelpers`, `Digest`, `Delivery`, `Storage`, `StateDb`, `RunHistory`, `Rotation`, `Naming`, `ConfigMigration`, `MarkdownArchive`, `Feeds`).
+  - `tests/integration/`: the real interface (uvicorn), which needs `pip install -r ui/requirements.txt`: `UiSmoke` (every page, English and French), `Setup` (account, wizard, settings, renaming), `PathSafety` (subscriber names that try to leave `users/`, see invariant 8), `MosaicUi`, `Digest` (the digest script in preview mode, with a mock Ollama), `EnvAndGit` (`.env` mode, `GIT_AUTOCOMMIT` in a disposable repository), `ProfileValidation` (delivery time and description on creation and update), `Storage` (atomic writes, damaged files, writes at the same time), `ConfigCheck` (configuration check at startup, banners, Logs filter), `SettingNames` (old setting names still read, new ones written), `ReferenceNewsletter` (see below), `Stats` (statistics page, CSV, report settings), `LogRotation` (feeds in error read from the rotated logs). Without the requirements they are skipped, with the reason in the report.
   - Exactly **Pester 6.3.0** (`Install-PSResource -Name Pester -Version 6.3.0 -Scope CurrentUser -TrustRepository`; in the `test` stage of `docker/worker.Dockerfile` only: the production worker image has no test tool, and the CI checks it), the same version in `tests/Invoke-Tests.ps1`, `docker/worker.Dockerfile` and the CI. Rules for a `*.Tests.ps1` file:
   - **`Should-*` assertions only** (`Should-Be`, `Should-BeString`, `Should-Throw`…): the old `Should -Be` syntax is disabled (`Should.DisableV5`) and fails.
   - Load the helpers in `BeforeAll { . "$PSScriptRoot/../helpers/TestHelpers.ps1" }`, and in `BeforeDiscovery` too when a `-Skip` condition needs them. Code outside `BeforeAll`/`It` runs at discovery only.
@@ -181,7 +181,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 
 ## Docker install (`docker-compose.yml`)
 
-- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`, PowerShell 7.5; Python 3 for direct SMTP and the state database): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`); `ollama` only with `--profile ollama`; `worker-test` (stage `test` of the same Dockerfile: the worker image plus Pester) only with `--profile test` or `docker compose run`, for the tests. The default `worker` image is the last stage, `runtime`, without Pester.
+- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`, PowerShell 7.5; Python 3 for direct SMTP and the state database): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`, log rotation after each pass and archive retention once a day, issue #25); `ollama` only with `--profile ollama`; `worker-test` (stage `test` of the same Dockerfile: the worker image plus Pester) only with `--profile test` or `docker compose run`, for the tests. The default `worker` image is the last stage, `runtime`, without Pester.
 - Shared log in the `logs` volume (`MOSAIC_LOG_FILE=/var/log/mosaic/newsletter.log`); every script and the interface honour `MOSAIC_LOG_FILE`.
 - The scheduler starts `pwsh` itself (`PWSH`), so "Generate now" works through the worker: the interface only writes the trigger file.
 - Demo: `tools/Invoke-Demo.ps1` (temporary `demo-<lang>` reader, `-MockAI`, HTML in `demo/` via `MOSAIC_TEST_OUTPUT_DIR`).
@@ -225,6 +225,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 - **`[int](x/60)` rounds**: for an integer division in PowerShell, use `[int][math]::Floor(x/60)`.
 - **`"$var:"` in a PowerShell string** is read as a scope qualifier: write `"${var}:"`.
 - **Stale lock**: if a manual generation crashed, check `<root>/.locks/`.
+- **The shared log is renamed, never copied and emptied** (issue #25): every writer opens it for each line, so a line written during a rotation lands in `newsletter.log.1`. A process that kept the log open (`>>` of a whole generation) goes on writing into the renamed file until it ends. Code that looks for something in the log over a period (feed health) reads `newsletter.log.N` too.
 
 ## File map
 
@@ -244,7 +245,8 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.State.ps1`, `ui/state_db.py` | State database (issue #22): schema, migrations, import of the old JSON files, every read and write of state data; the worker calls the Python module as a command (`Invoke-StateDb`) |
 | `lib/Mosaic.Alert.ps1` | What the administrator only is told (issue #28): last scoring outcome for the dashboard (`Save-ScoringOutcome`), alert e-mail to `ADMIN_EMAIL` (`Send-ScoringAlert`) |
 | `lib/Mosaic.RunHistory.ps1` | Run history and administrator report (issue #29): LLM pass summaries (`Get-LlmPassSummary`, model details from Ollama), `New-RunRecord` / `Save-RunRecord`, report window, message and sending (`Invoke-RunReportTick`) |
-| `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`: atomic writes of the configuration files (invariant 9) |
+| `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`: atomic writes of the configuration files (invariant 9); log rotation and archive retention (issue #25: `Get-RotationSetting`, `Invoke-LogRotation`, `Remove-OldArchive`) |
+| `tools/Invoke-MosaicRotation.ps1` | The same rotation and retention by hand, `-WhatIf` to list what would go |
 | `lib/Mosaic.YouTube.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
 | `lib/Mosaic.Config.ps1`, `tools/Update-MosaicConfig.ps1` | Renamed settings (issue #19): tables old → new name (same as `ui/config.py`, a test checks it), old names read in memory (`Rename-SettingKey`, `Rename-ProfileKey`), migration of `.env`, `ui/.env` and the profiles (`Invoke-ConfigMigration`, run by the worker at startup, `-WhatIf`) |
 | `i18n/newsletter.<lang>.json` | Newsletter texts |
@@ -266,7 +268,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/config_check.py` | Configuration check (issue #21): `check_all()` (feeds.json, every profile; ERROR = the subscriber receives nothing, WARN = a value ignored), run at startup (`log_startup`, `[CHECK]` lines) and at each display of the dashboard and the subscriber page. A new profile field with a rule in the forms or the generator gets its rule here too |
 | `ui/git_utils.py` | `GIT_AUTOCOMMIT`: commits only the files git versions (`git check-ignore`), logs a failure and keeps it for the banner of `base.html` until the next commit that works (issue #17) |
 | `docker-compose.yml`, `ui/Dockerfile`, `docker/worker.Dockerfile` | Docker install (interface, worker, optional Ollama; `worker-test`: worker image + Pester, profile `test`) |
-| `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache) |
+| `tools/Start-MosaicWorker.ps1` | Worker loop (scheduler every minute, YouTube cache, log rotation and archive retention) |
 | `tools/Invoke-MosaicScheduler.ps1` | Scheduler |
 | `tools/Invoke-Demo.ps1` | Demo newsletter without LLM or e-mail |
 | `tools/Test-PowerShellSyntax.ps1` | PowerShell syntax check |

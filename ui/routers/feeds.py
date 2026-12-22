@@ -64,6 +64,15 @@ def _parse_feed_errors(days: int = 7) -> dict:
     log_files: list[Path] = []
     if LOG_FILE.exists():
         log_files.append(LOG_FILE)
+    # Logs rotated by the worker (issue #25): newsletter.log.1, .2… written to within the period
+    for f in LOG_FILE.parent.glob(LOG_FILE.name + ".*"):
+        if not f.name[len(LOG_FILE.name) + 1:].isdigit():
+            continue
+        try:
+            if datetime.datetime.fromtimestamp(f.stat().st_mtime) > cutoff:
+                log_files.append(f)
+        except OSError:
+            continue
     archive_dir = config.GIT_DIR / "log-archives"
     if archive_dir.exists():
         for f in sorted(archive_dir.glob("newsletter-*.log")):

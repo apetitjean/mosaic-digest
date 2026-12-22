@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Added
+- The shared log is rotated and old archives can be removed (#25). The worker renames `newsletter.log` as `newsletter.log.1` (older ones shifted, `LOG_KEEP` kept, default 5) once it reaches `LOG_MAX_MB` (default 20; `0` turns it off), so it no longer grows forever; the Feeds page still finds the feeds in error in the rotated logs. With `ARCHIVE_RETENTION_DAYS` (empty by default: nothing is removed), it also removes once a day the dated archives and scoring reports older than that, never less than 7 days and never another file. Each operation is logged (`[ROTATION]`); `tools/Invoke-MosaicRotation.ps1 -WhatIf` shows what would go.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added
