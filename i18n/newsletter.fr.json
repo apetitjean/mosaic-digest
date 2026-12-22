@@ -95,6 +95,7 @@
   "llm.language_name": "français",
   "llm.score_rule": "RÈGLE ABSOLUE DE SÉLECTION : Tout article dont le SCORE est ≥ 7 DOIT obligatoirement figurer dans les résumés, sans exception et quelle que soit sa catégorie. Les priorités éditoriales ci-dessus ne s'appliquent qu'aux articles avec SCORE < 7, pour choisir lesquels inclure si tu dois compléter jusqu'au minimum requis. Si aucun article n'atteint 7, sélectionne les mieux notés.",
   "llm.retry_missing": "IMPÉRATIF : la réponse précédente avait des résumés manquants pour les clés suivantes : {0}. Génère MAINTENANT un résumé pour CHACUNE de ces clés ainsi que pour toutes les autres. Total attendu : {1} résumés exactement, ni plus ni moins.",
+  "llm.scoring.retry": "La réponse de notation précédente était incomplète pour les clés suivantes : {0}. Réponds avec un JSON valide contenant une note de 1 à 10 pour chaque élément listé. Total attendu : exactement {1} notes.",
   "llm.retry_json": "IMPORTANT : Réponds UNIQUEMENT avec un objet JSON valide. Dans les valeurs texte, n'utilise jamais de guillemets doubles non échappés — remplace-les par des guillemets simples ou échappe-les avec \\. Aucun caractère de contrôle.",
   "llm.idx.key": "CLE",
   "llm.idx.title": "TITRE",

@@ -78,6 +78,9 @@ function ConvertTo-ReferenceText([string]$Text) {
     $t = $t -replace "\b($months)\.?\s+\d{1,2}\b", '<SHORTDATE>'
     $t = $t -replace "\b\d{1,2}\s+($months)\b", '<SHORTDATE>'
     $t = $t -replace '(?<=· )\d{1,2}/\d{1,2}(/\d{2,4})?\b', '<SHORTDATE>'
+    # Scoring and summary prompts print numeric source dates (dd/MM in French, MM/dd in English).
+    # These fixtures are generated relative to the current day: normalize this field, not article content.
+    $t = $t -replace '(?m)^(\s*SOURCE: .*?\| DATE: )\d{1,2}/\d{1,2}(/\d{2,4})?(?=\r?$)', '$1<SHORTDATE>'
     $t = $t -replace '\bv\d+\.\d+\.\d+\b', 'v<VERSION>'
     $t = $t -replace '\bweek \d{1,2}\b', 'week <N>'
     $t

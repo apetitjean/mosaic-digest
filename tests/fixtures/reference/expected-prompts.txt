@@ -77,44 +77,44 @@ ABSOLUTE SELECTION RULE: every article whose SCORE is ≥ 7 MUST be summarized, 
 - KEY: C01
   TITLE: Open model beats benchmark
   SCORE: 8/10
-  SOURCE: AI Daily | DATE: 12/20
+  SOURCE: AI Daily | DATE: <SHORTDATE>
   CONTEXT: A new open-weight model tops a public benchmark.
 - KEY: C02
   TITLE: Small models on phones
   SCORE: 8/10
-  SOURCE: Model Lab | DATE: 12/20
+  SOURCE: Model Lab | DATE: <SHORTDATE>
   CONTEXT: Running a 2B model on a phone.
 - KEY: C03
   TITLE: Agents learn to plan
   SCORE: 8/10
-  SOURCE: AI Daily | DATE: 12/20
+  SOURCE: AI Daily | DATE: <SHORTDATE>
   CONTEXT: Researchers show agents that plan several steps ahead.
 - KEY: C04
   TITLE: Building an agent in 10 minutes
   SCORE: 9/10
-  SOURCE: Agent Talks | DATE: 12/20
+  SOURCE: Agent Talks | DATE: <SHORTDATE>
 - KEY: C05
   TITLE: Live stream replay
   SCORE: 9/10
-  SOURCE: Agent Talks | DATE: 12/18
+  SOURCE: Agent Talks | DATE: <SHORTDATE>
 
 ### Tech
 - KEY: C06
   TITLE: New laptop review
   SCORE: 9/10
-  SOURCE: Tech Wire | DATE: 12/20
+  SOURCE: Tech Wire | DATE: <SHORTDATE>
   CONTEXT: A light laptop with a long battery life.
 - KEY: C07
   TITLE: Browser adds tabs groups
   SCORE: 7/10
-  SOURCE: Tech Wire | DATE: 12/20
+  SOURCE: Tech Wire | DATE: <SHORTDATE>
   CONTEXT: Tab groups land in a popular browser.
 
 ### Science
 - KEY: C08
   TITLE: Bees and electric fields
   SCORE: 8/10
-  SOURCE: Lab Notes | DATE: 12/19
+  SOURCE: Lab Notes | DATE: <SHORTDATE>
   CONTEXT: Bees sense the electric field of flowers.
 
 
