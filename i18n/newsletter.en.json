@@ -128,5 +128,12 @@
   "digest.videos": "▶️ Videos of the week",
   "digest.rest": "📚 Everything else this week",
   "digest.more": "… and {0} more articles, left out so that this e-mail is not cut.",
-  "digest.footer": "Mosaic Digest · {0} · {1} articles and {2} videos"
+  "digest.footer": "Mosaic Digest · {0} · {1} articles and {2} videos",
+  "alert.scoring.subject": "Mosaic: scoring problem for {0} ({1})",
+  "alert.scoring.intro": "The newsletter of {0} for {1} was sent with a scoring problem:",
+  "alert.scoring.missing": "Scores missing",
+  "alert.scoring.partial": "Scores partial: {0}/{1}",
+  "alert.scoring.missing_done": "No score could be read, even after a second attempt: the newsletter was built from the most recent articles and videos of each category, without highlights.",
+  "alert.scoring.partial_done": "An article without a score counted as 5 (kept only to reach the minimum number of articles) and a video without a score was left out; the others were selected as usual.",
+  "alert.scoring.footer": "Subscribers are not told. Details: the scoring report of the subscriber (users/<subscriber>/reports/) and the Logs page of Mosaic. This e-mail goes to ADMIN_EMAIL (Settings › E-mails)."
 }

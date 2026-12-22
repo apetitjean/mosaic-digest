@@ -92,6 +92,7 @@ def current_settings(request: Request) -> dict:
         "smtp_password_set": settings_store.is_set("SMTP_PASSWORD"),
         "mail_from": get("MAIL_FROM"),
         "mail_from_name": get("MAIL_FROM_NAME", "Mosaic"),
+        "admin_email": get("ADMIN_EMAIL"),
         "msmtp_account": get("MSMTP_ACCOUNT"),
         "mail_ready": bool(get("SMTP_HOST") or get("MSMTP_ACCOUNT")),
         "example_categories": [

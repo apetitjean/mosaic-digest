@@ -3,7 +3,7 @@
 .SYNOPSIS
     Fake LLM server for the tests (dot-source it): answers like Ollama (/api/tags, /api/generate, /api/pull)
     and like an OpenAI-compatible API (/v1/models, /v1/chat/completions), and records each request.
-    $mock.Routes[<path>] = <JSON or XML> adds an answer at run time, also in place of a built-in one (a value starting with "<" is sent as XML); a value "!<code>" answers that HTTP status.
+    $mock.Routes[<path>] = <JSON or XML> adds an answer at run time, also in place of a built-in one (a value starting with "<" is sent as XML); a value "!<code>" answers that HTTP status; $mock.Routes["!response_format"] = "1" makes /v1/chat/completions refuse response_format with a 400.
 .EXAMPLE
     . ./tests/helpers/MockLlmServer.ps1
     $mock = Start-MockLlmServer -Port 18434
@@ -27,7 +27,9 @@ function Start-MockLlmServer([int]$Port = 18434) {
             $status = 200
             $answer = $null
             # A route set at run time wins over the built-in answers (the reference newsletter sets /api/generate)
-            $json = if ($routes.TryGetValue($req.Url.AbsolutePath, [ref]$answer)) {
+            # Routes["!response_format"] set: a server that refuses response_format (HTTP 400), as some OpenAI-compatible ones do
+            $json = if ($routes.ContainsKey('!response_format') -and $body -match '"response_format"') { $status = 400; '{"error":{"message":"response_format is not supported"}}' }
+            elseif ($routes.TryGetValue($req.Url.AbsolutePath, [ref]$answer)) {
                 if ($answer.StartsWith('!')) { $status = [int]$answer.Substring(1); '{"message":"error"}' } else { $answer }
             } else { switch ($req.Url.AbsolutePath) {
                 '/api/tags'            { '{"models":[{"name":"mock-model:latest","size":4600000000},{"name":"other:7b"}]}' }

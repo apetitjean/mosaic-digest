@@ -36,7 +36,12 @@ function Import-LlmSetting {
     $script:OpenAITimeoutSec = if ($cfg["OPENAI_TIMEOUT_SEC"]) { [int]$cfg["OPENAI_TIMEOUT_SEC"] } else { 1800 }
     $script:DefaultScoringProvider = if ($cfg["DEFAULT_SCORING_PROVIDER"]) { $cfg["DEFAULT_SCORING_PROVIDER"] } else { "ollama" }
     $script:DefaultSummaryProvider = if ($cfg["DEFAULT_SUMMARIES_PROVIDER"]) { $cfg["DEFAULT_SUMMARIES_PROVIDER"] } else { "ollama" }
+    # Scoring answers constrained by a JSON schema (issue #28): Ollama "format", response_format elsewhere. "false" turns it off.
+    $script:ScoringStructuredOutput = -not ([string]$cfg['SCORING_STRUCTURED_OUTPUT'] -match '^\s*(false|0|no|off)\s*$')
 }
+
+# Servers that refused response_format during this run (issue #28): not asked again
+$script:StructuredOutputRefused = @{}
 
 # "true" / "false" → $true / $false; anything else → $null (setting left to the model)
 function ConvertTo-OptionalBool([string]$Value) {
@@ -84,7 +89,8 @@ function Invoke-LLMCall {
         [double]$Temperature = 0.3,
         [object]$Think = $null,  # $false/$true: reasoning off/on (Ollama); $null: model default
         [int]$NumCtx = 0,        # Ollama context window; 0 = model setting
-        [int]$TimeoutSec = 0     # 0 = no limit for Ollama, the provider's own limit otherwise
+        [int]$TimeoutSec = 0,    # 0 = no limit for Ollama, the provider's own limit otherwise
+        $JsonSchema = $null      # JSON schema the answer must follow (issue #28): Ollama "format", response_format elsewhere
     )
     if ($Provider -eq 'ollama') {
         $payload = [ordered]@{
@@ -96,7 +102,8 @@ function Invoke-LLMCall {
         if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
         if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
         if ($Think -is [bool]) { $payload['think'] = $Think }
-        $body = $payload | ConvertTo-Json -Depth 4
+        if ($JsonSchema) { $payload['format'] = $JsonSchema }
+        $body = $payload | ConvertTo-Json -Depth 20
         $resp = Invoke-RestMethod -Uri $script:OllamaUrl `
             -Method POST `
             -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
@@ -118,17 +125,35 @@ function Invoke-LLMCall {
             if ($script:OpenAIApiKey) { $headers['Authorization'] = "Bearer $script:OpenAIApiKey" }
         }
         if ($TimeoutSec -gt 0) { $timeout = $TimeoutSec }
-        $body = @{
+        $payload = [ordered]@{
             model       = $Model
             messages    = @(@{ role = 'user'; content = $Prompt })
             temperature = $Temperature
-        } | ConvertTo-Json -Depth 5
-        $resp = Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
-            -Method POST `
-            -Headers $headers `
-            -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
-            -ContentType 'application/json; charset=utf-8' `
-            -TimeoutSec $timeout
+        }
+        $withSchema = $JsonSchema -and -not $script:StructuredOutputRefused[$baseUrl]
+        if ($withSchema) {
+            # Not strict: optional objects (categories, languages) are allowed; the prompt still describes the answer
+            $payload['response_format'] = [ordered]@{ type = 'json_schema'; json_schema = [ordered]@{ name = 'answer'; strict = $false; schema = $JsonSchema } }
+        }
+        $send = {
+            param($p)
+            Invoke-RestMethod -Uri "$baseUrl/chat/completions" `
+                -Method POST `
+                -Headers $headers `
+                -Body ([System.Text.Encoding]::UTF8.GetBytes(($p | ConvertTo-Json -Depth 20))) `
+                -ContentType 'application/json; charset=utf-8' `
+                -TimeoutSec $timeout
+        }
+        try { $resp = & $send $payload }
+        catch {
+            # Some OpenAI-compatible servers refuse response_format (400/422): ask again without it, once per server
+            $code = try { [int]$_.Exception.Response.StatusCode } catch { 0 }
+            if (-not $withSchema -or $code -notin 400, 422) { throw }
+            $script:StructuredOutputRefused[$baseUrl] = $true
+            Write-Log "Structured output refused by $baseUrl (HTTP $code): asked again without it, prompt only for this run" -Level "WARN"
+            $payload.Remove('response_format')
+            $resp = & $send $payload
+        }
         return $resp.choices[0].message.content
     }
     else {

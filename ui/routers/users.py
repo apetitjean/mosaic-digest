@@ -193,6 +193,12 @@ def create_user(
         f"feat(users): create user {name}",
         [f"users/{dirname}/profile.json", f"users/{dirname}/seen_articles.json"]
     )
+    # The first subscriber is usually the administrator: their address gets the alerts (issue #28), unless one is set
+    if not settings_store.is_set("ADMIN_EMAIL") and len(list_users()) == 1 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()):
+        try:
+            settings_store.set_values({"ADMIN_EMAIL": email.strip()})
+        except ValueError:
+            pass
     if profile["delivery_time"]:
         cron_utils.update_newsletter_cron(list_users())
     if send_now:

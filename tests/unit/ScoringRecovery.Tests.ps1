@@ -34,9 +34,9 @@ BeforeAll {
     $script:Calls = [System.Collections.Generic.List[object]]::new()
     function Invoke-LLMCall {
         param([string]$Provider = 'ollama', [string]$Model, [string]$Prompt,
-              [double]$Temperature = 0.3, [object]$Think = $null, [int]$NumCtx = 0)
+              [double]$Temperature = 0.3, [object]$Think = $null, [int]$NumCtx = 0, $JsonSchema = $null)
         $script:Calls.Add([pscustomobject]@{
-            Prompt = $Prompt; Temperature = $Temperature; Provider = $Provider; Model = $Model
+            Prompt = $Prompt; Temperature = $Temperature; Provider = $Provider; Model = $Model; JsonSchema = $JsonSchema
         })
         if ($script:Answers.Count -eq 0) { throw 'No fake answer left' }
         $answer = $script:Answers.Dequeue()
@@ -139,23 +139,39 @@ Describe 'Invoke-LlmScoring malformed answer recovery (issue #28)' {
         @($script:Logs | Where-Object { $_ -match 'still missing' }).Count | Should-BeGreaterThan 0
     }
 
-    It 'keeps the current null fallback when no score is recoverable' {
+    It 'scores everything again once when no score is recoverable, then falls back with the reason' {
         $script:Answers.Enqueue('{"scores":')
+        $script:Answers.Enqueue('not json either')
 
         $r = Invoke-TestScoring
 
         $r | Should-BeNull
-        $script:Calls.Count | Should-Be 1
+        $script:Calls.Count | Should-Be 2
+        $script:Calls[1].Temperature | Should-Be 0.1
         @($script:Logs | Where-Object { $_ -match 'no usable score' }).Count | Should-BeGreaterThan 0
+        $script:LastScoringFailure | Should-MatchString 'no usable score'
     }
 
-    It 'keeps the current null fallback for an empty answer' {
+    It 'scores everything again once after an empty answer, and keeps the second answer (issue #28)' {
+        $script:Answers.Enqueue('')
+        $script:Answers.Enqueue('{"scores":{"C01":8,"C02":9,"C03":7,"C04":6}}')
+
+        $r = Invoke-TestScoring
+
+        $script:Calls.Count | Should-Be 2
+        $r.Scores.Count | Should-Be 4
+        $r.Status | Should-BeString 'Complete after retry'
+        $script:LastScoringFailure | Should-BeString ''
+    }
+
+    It 'never scores everything a third time' {
+        $script:Answers.Enqueue('')
         $script:Answers.Enqueue('')
 
         $r = Invoke-TestScoring
 
         $r | Should-BeNull
-        $script:Calls.Count | Should-Be 1
+        $script:Calls.Count | Should-Be 2
     }
 
     It 'preserves the original strict behavior for an unknown key' {
@@ -219,6 +235,43 @@ Describe 'Invoke-LlmScoring malformed answer recovery (issue #28)' {
     }
 }
 
+Describe 'Invoke-LlmScoring structured output (issue #28)' {
+    BeforeEach { Reset-ScoringMock; $script:ScoringStructuredOutput = $true }
+    AfterAll { $script:ScoringStructuredOutput = $true }
+
+    It 'asks for a JSON schema that requires every article key, as an integer from 1 to 10' {
+        $script:Answers.Enqueue('{"scores":{"C01":8,"C02":9,"C03":7,"C04":6}}')
+        $null = Invoke-TestScoring
+        $schema = $script:Calls[0].JsonSchema
+        @($schema.properties.scores.required) | Should-BeCollection @('C01', 'C02', 'C03', 'C04')
+        $schema.properties.scores.properties.C03.type | Should-BeString 'integer'
+        $schema.properties.scores.properties.C03.minimum | Should-Be 1
+        $schema.properties.scores.properties.C03.maximum | Should-Be 10
+        $schema.properties.Contains('categories') | Should-BeFalse
+    }
+
+    It 'asks the targeted retry for the missing keys only' {
+        $script:Answers.Enqueue('{"scores":{"C01":8,"C02":9}}')
+        $script:Answers.Enqueue('{"scores":{"C03":7,"C04":6}}')
+        $null = Invoke-TestScoring
+        @($script:Calls[1].JsonSchema.properties.scores.required) | Should-BeCollection @('C03', 'C04')
+    }
+
+    It 'sends no schema when SCORING_STRUCTURED_OUTPUT is false' {
+        $script:ScoringStructuredOutput = $false
+        $script:Answers.Enqueue('{"scores":{"C01":8,"C02":9,"C03":7,"C04":6}}')
+        $null = Invoke-TestScoring
+        $script:Calls[0].JsonSchema | Should-BeNull
+    }
+
+    It 'adds optional categories and languages objects when the prompt asks for them' {
+        $s = New-ScoringSchema -Keys @('C01', 'C02') -WithCategories -WithLanguages
+        $s.properties.categories.type | Should-BeString 'object'
+        $s.properties.languages.type | Should-BeString 'object'
+        @($s.required) | Should-BeCollection @('scores')
+    }
+}
+
 Describe 'Save-ScoringReport scoring status (issue #28)' {
     BeforeEach {
         Reset-ScoringMock
@@ -246,6 +299,35 @@ Describe 'Save-ScoringReport scoring status (issue #28)' {
 
         $report = Get-Content "$script:dir/reports/scoring-missing.md" -Raw
         $report | Should-MatchString '\*\*Scoring status\*\* \| Missing'
+    }
+
+    It 'says at the top that the scores are missing, why, and what was done' {
+        Save-ScoringReport -UserPath $script:dir `
+            -Profile ([pscustomobject]@{ name = 'Test'; score_threshold = 7 }) `
+            -UserArticles (New-ScoringArticle) -Scores @{} -SummaryMap @{} -TopVideos $null `
+            -Timestamp 'why' -ScoringStatus 'Missing' -FailureReason 'Scoring failed: no usable score'
+        $report = Get-Content "$script:dir/reports/scoring-why.md" -Raw
+        $top = ($report -split "`n" | Select-Object -First 6) -join "`n"
+        $top | Should-MatchString '⚠️ \*\*Scores missing\*\*'
+        $top | Should-MatchString 'Scoring failed: no usable score'
+        $top | Should-MatchString 'most recent'
+    }
+
+    It 'says at the top that the scores are partial' {
+        Save-ScoringReport -UserPath $script:dir `
+            -Profile ([pscustomobject]@{ name = 'Test'; score_threshold = 7 }) `
+            -UserArticles (New-ScoringArticle) -Scores @{ 'https://test/1' = 8 } -SummaryMap @{} -TopVideos $null `
+            -Timestamp 'part' -ScoringStatus 'Partial' -ScoredCount 1 -ExpectedCount 4
+        $top = ((Get-Content "$script:dir/reports/scoring-part.md" -Raw) -split "`n" | Select-Object -First 6) -join "`n"
+        $top | Should-MatchString '⚠️ \*\*Scores partial\*\* \(1/4\)'
+    }
+
+    It 'adds no warning to a complete scoring' {
+        Save-ScoringReport -UserPath $script:dir `
+            -Profile ([pscustomobject]@{ name = 'Test'; score_threshold = 7 }) `
+            -UserArticles (New-ScoringArticle) -Scores @{ 'https://test/1' = 8 } -SummaryMap @{} -TopVideos $null `
+            -Timestamp 'ok' -ScoringStatus 'Complete'
+        (Get-Content "$script:dir/reports/scoring-ok.md" -Raw) | Should-NotMatchString '⚠️'
     }
 }
 

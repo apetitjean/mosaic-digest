@@ -102,27 +102,15 @@ function Send-Newsletter {
     param([string]$HtmlContent, [PSCustomObject]$Profile, [string]$SubjectSuffix = "", [string]$SubjectOverride = "")
 
     $subject = if ($SubjectOverride) { $SubjectOverride } else { (Tr 'subject.daily' ((Get-Date).ToString((Tr 'date.long'), $script:Culture))) + $SubjectSuffix }
-    $tmpHtml = "/tmp/newsletter-$($Profile.name.ToLower())-$(Get-Date -Format 'yyyyMMddHHmm').html"
     $trackingPixel = Get-TrackingPixel -UserName $Profile.name.ToLower() -Date (Get-Date).ToString('yyyy-MM-dd')
     if ($trackingPixel) {
         $HtmlContent = $HtmlContent -replace '(?i)</body>', "$trackingPixel</body>"
     }
-    [System.IO.File]::WriteAllText($tmpHtml, $HtmlContent, [System.Text.Encoding]::UTF8)
-
-    $toHeader  = $Profile.email
-    $mailFrom  = $script:MailFrom
-
-    $env:MOSAIC_HTML_FILE      = $tmpHtml
-    $env:MOSAIC_MAIL_FROM      = $mailFrom
-    $env:MOSAIC_MAIL_FROM_NAME = $script:MailFromName
-    $env:MOSAIC_MAIL_TO        = $toHeader
-    $env:MOSAIC_SUBJECT        = $subject
-    Set-MailTransportEnv -Config $script:cfg
-    $result = $script:SendMailPy | python3 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log "Sending error: $result" -Level "ERROR" -UserName $Profile.name
+    try {
+        Send-HtmlMail -To $Profile.email -Subject $subject -Html $HtmlContent -Config $script:cfg
+    } catch {
+        Write-Log "Sending error: $_" -Level "ERROR" -UserName $Profile.name
         throw "E-mail sending failed"
     }
     Write-Log "E-mail sent → $($Profile.email)" -UserName $Profile.name
-    Remove-Item $tmpHtml -Force -ErrorAction SilentlyContinue
 }

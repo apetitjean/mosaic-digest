@@ -37,6 +37,30 @@ function Test-MailConfigured {
     return (Test-Path (Join-Path $HOME '.msmtprc')) -or (Test-Path '/etc/msmtprc')
 }
 
+function Send-HtmlMail {
+    <#
+    .SYNOPSIS
+        Sends one HTML e-mail with the transport of .env (direct SMTP or msmtp). Throws when sending fails.
+        Used for the newsletters and for the administrator e-mails (issue #28).
+    #>
+    param([string]$To, [string]$Subject, [string]$Html, [hashtable]$Config)
+    $tmpHtml = Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-mail-$PID-$([guid]::NewGuid().ToString('N')).html"
+    [System.IO.File]::WriteAllText($tmpHtml, $Html, [System.Text.Encoding]::UTF8)
+    try {
+        $env:MOSAIC_HTML_FILE      = $tmpHtml
+        $env:MOSAIC_MAIL_FROM      = $script:MailFrom
+        $env:MOSAIC_MAIL_FROM_NAME = $script:MailFromName
+        $env:MOSAIC_MAIL_TO        = $To
+        $env:MOSAIC_SUBJECT        = $Subject
+        Set-MailTransportEnv -Config $Config
+        $result = $script:SendMailPy | python3 2>&1
+        if ($LASTEXITCODE -ne 0) { throw "E-mail sending failed: $result" }
+    }
+    finally {
+        Remove-Item $tmpHtml -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Save-DeliveryStatus {
     # archives/<folder>/delivery.json, read by the interface: { "2026-12-17": "sent" | "archived" | "failed", ... }
     param([string]$ArchiveDir, [string]$Key, [string]$Status)

@@ -459,6 +459,12 @@ checkQat();
       <label class="form-label small fw-semibold mb-1" for="mail_from_name">{{ _("Sender name") }}</label>
       <input name="mail_from_name" id="mail_from_name" class="form-control form-control-sm" value="{{ s.mail_from_name }}" placeholder="Mosaic">
     </div>
+    <div class="col-md-6">
+      <label class="form-label small fw-semibold mb-1" for="admin_email">{{ _("Administrator address") }}</label>
+      <input type="hidden" name="admin_email_field" value="1">
+      <input type="email" name="admin_email" id="admin_email" class="form-control form-control-sm" value="{{ s.admin_email }}" placeholder="admin@example.com">
+      <div class="form-text">{{ _("Gets an e-mail when a newsletter was sent without scores or with partial scores. Subscribers are never told. Empty: no e-mail. The setup wizard fills in the address of the first subscriber.") }}</div>
+    </div>
   </div>
   {% if s.msmtp_account %}<div class="form-text">{{ _("msmtp account in use when the SMTP server is empty:") }} <code>{{ s.msmtp_account }}</code></div>{% endif %}
 

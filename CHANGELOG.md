@@ -5,7 +5,14 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ## [Unreleased]
 
 ### Added
+- Scoring problems are told to the administrator, and only to them (#28): a new setting `ADMIN_EMAIL` (Settings › E-mails, filled in with the address of the first subscriber by the setup wizard, empty on existing installs) gets one e-mail per newsletter sent without scores or with partial scores, with the error and what was done; the dashboard shows the same problems for today and yesterday, and the scoring report says it at the top. Subscribers are never told.
 - The newsletter footer and generation report show what was read (#27): enabled RSS feeds and YouTube channels attempted during collection, articles and videos analysed after de-duplication and the already-seen filter, and items actually kept in each variant. The labels say *new* articles and videos (those not sent before, analysed by the scoring), and the timing line now holds the durations only: the counts it used to repeat (`44/96 articles kept · 20 video(s)`) are in the source lines. Source failures appear only when non-zero, the YouTube chip is omitted when the subscriber has no YouTube source, and labels are localized in every shipped language. The same `SourceStat` object feeds the HTML, Markdown archive and administrator report.
+
+### Changed
+- The scoring answer follows a JSON schema listing every article key (#28): Ollama's `format` (structured outputs), `response_format` on OpenAI-compatible servers (left out for the run when a server refuses it). A small model can no longer break the JSON or forget a key. `SCORING_STRUCTURED_OUTPUT=false` goes back to the prompt alone.
+
+### Fixed
+- An answer with no usable score at all (empty, not JSON) no longer sends the newsletter without scores at once: the whole scoring is asked again once, at temperature 0.1 (#28).
 
 ## [1.5.2] - 2026-12-22
 
