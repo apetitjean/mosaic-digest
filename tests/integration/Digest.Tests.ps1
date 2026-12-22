@@ -26,10 +26,10 @@ Describe 'Sunday digest preview (issue #7)' {
         @{ week = 51; year = 2026; articles = $articles } | ConvertTo-Json -Depth 5 | Set-Content "$script:data/users/alice/weekly_digest_cache.json"
         $script:mock = Start-MockLlmServer -Port 18640
 
-        function Invoke-DigestPreview([string]$OllamaUrl, [string]$Extra = '') {
+        function Invoke-DigestPreview([string]$OllamaUrl, [string]$Extra = '', [string]$CacheFile = '') {
             Set-Content "$script:data/.env" "OLLAMA_URL=$OllamaUrl`nOLLAMA_MODEL_SUMMARIES=mock-model`n$Extra"
             $out = Join-Path $script:tmp "preview-$(Get-Random).html"
-            $p = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$script:repo/Invoke-DigestGeneration.ps1", '-User', 'alice', '-PreviewFile', $out `
+            $p = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$script:repo/Invoke-DigestGeneration.ps1", '-User', 'alice', '-PreviewFile', $out, $(if ($CacheFile) { '-CacheOverride' }), $(if ($CacheFile) { $CacheFile }) `
                 -Environment @{ MOSAIC_DIR = $script:data; MOSAIC_LOG_FILE = "$script:tmp/digest.log" } -Wait -PassThru -NoNewWindow `
                 -RedirectStandardOutput "$script:tmp/out.txt" -RedirectStandardError "$script:tmp/err.txt"
             [pscustomobject]@{ ExitCode = $p.ExitCode; Html = $(if (Test-Path $out) { Get-Content $out -Raw } else { '' }) }
@@ -83,17 +83,19 @@ Describe 'Sunday digest preview (issue #7)' {
     }
 
     It 'still shows them from a cache written before issue #19 ("resume" instead of "summary")' {
-        $file = "$script:data/users/alice/weekly_digest_cache.json"
-        $saved = Get-Content $file -Raw
-        try {
-            Set-Content $file ($saved -replace '"summary":', '"resume":')
-            $r = Invoke-DigestPreview $script:mock.Url
-            $r.Html | Should-MatchString 'Summary 3\.'
-        } finally { Set-Content $file $saved -NoNewline }
+        $file = Join-Path $script:tmp 'week-before-19.json'
+        Set-Content $file ((Get-Content "$script:data/users/alice/weekly_digest_cache.json.migrated" -Raw) -replace '"summary":', '"resume":')
+        $r = Invoke-DigestPreview $script:mock.Url -CacheFile $file
+        $r.Html | Should-MatchString 'Summary 3\.'
+    }
+
+    It 'imports the old cache file into the state database once (issue #22)' {
+        Test-Path "$script:data/users/alice/weekly_digest_cache.json" | Should-BeFalse
+        Test-Path "$script:data/users/alice/weekly_digest_cache.json.migrated" | Should-BeTrue
     }
 
     It 'keeps the cache in preview mode' {
-        Test-Path "$script:data/users/alice/weekly_digest_cache.json" | Should-BeTrue
+        (Invoke-TestStateDb -Root $script:data -Command 'digest-get' -Data @{ user = 'alice' }).articles.Count | Should-Be 22
     }
 }
 

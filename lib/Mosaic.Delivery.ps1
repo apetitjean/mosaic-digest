@@ -16,21 +16,12 @@ function Save-DigestCache {
     )
     $threshold = if ($Profile -and $null -ne $Profile.score_threshold) { [int]$Profile.score_threshold }
                  elseif ($null -ne $script:DefaultScoreThreshold) { [int]$script:DefaultScoreThreshold } else { 7 }
-    $cacheFile = "$UserPath/weekly_digest_cache.json"
     $today     = Get-Date
     $weekNum   = [int](Get-Date -UFormat "%V")
     $year      = $today.Year
-
-    # Load the existing cache when it is the same week
-    $cache = [PSCustomObject]@{ week = $weekNum; year = $year; articles = @() }
-    $existing = Read-JsonState -Path $cacheFile   # damaged: set aside with an ERROR (issue #15)
-    if ($existing -and $existing.week -eq $weekNum -and $existing.year -eq $year) {
-        $cache = $existing
-        $cache.articles = @($cache.articles)
-    }
-
+    # Table "digest_cache" of the state database (issue #22): an entry already in this week's cache is kept as it
+    # is (same URL); a new week starts a new cache. An old weekly_digest_cache.json is imported the first time.
     $existingUrls = [System.Collections.Generic.HashSet[string]]::new()
-    foreach ($a in @($cache.articles)) { [void]$existingUrls.Add($a.url) }
 
     $newArticles = [System.Collections.Generic.List[object]]::new()
     $add = {
@@ -57,9 +48,10 @@ function Save-DigestCache {
     }
 
     if ($newArticles.Count -eq 0) { return }
-    $cache.articles = @($cache.articles) + @($newArticles)
-    Write-TextAtomic -Path $cacheFile -Text ($cache | ConvertTo-Json -Depth 5)
-    Write-Log "DigestCache: $($newArticles.Count) article(s) added (week total: $($cache.articles.Count))" -UserName (Split-Path $UserPath -Leaf)
+    $r = Invoke-StateDb -Root (Get-StateRoot $UserPath) -Command 'digest-add' -Data @{
+        user = (Split-Path $UserPath -Leaf); year = $year; week = $weekNum; entries = @($newArticles)
+        legacy = (Join-Path $UserPath 'weekly_digest_cache.json') }
+    Write-Log "DigestCache: $($r.added) article(s) added (week total: $($r.total))" -UserName (Split-Path $UserPath -Leaf)
 }
 
 function Complete-Delivery {

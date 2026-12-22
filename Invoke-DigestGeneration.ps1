@@ -6,7 +6,7 @@
     On failure (empty cache, error) it generates a normal newsletter instead.
 .NOTES
     Called by the scheduler on Sundays instead of the daily newsletter.
-    Source cache: users/{user}/weekly_digest_cache.json
+    Source: the articles of the week in the state database (table digest_cache, issue #22)
     E-mail text: i18n/newsletter.<language>.json (keys "digest.*")
 #>
 
@@ -368,20 +368,26 @@ function Invoke-NewsletterFallback {
 }
 
 # ─── Read the digest cache ────────────────────────────────────────────────────
-$cacheFile = if ($CacheOverride) { $CacheOverride } else { "$UsersDir/$userName/weekly_digest_cache.json" }
 $weekNum   = [int](Get-Date -UFormat "%V")
 $year      = (Get-Date).Year
 
-if (-not (Test-Path $cacheFile)) {
-    Invoke-NewsletterFallback -Reason "no digest cache (first Sunday?)"
-    exit 0
-}
-
+# The articles of the week: table digest_cache of the state database (issue #22; an old
+# weekly_digest_cache.json is imported the first time), or, for a preview, an archived week (-CacheOverride)
 $cache = $null
 try {
-    $cache = Get-Content $cacheFile -Raw | ConvertFrom-Json
+    if ($CacheOverride) {
+        if (-not (Test-Path $CacheOverride)) { Invoke-NewsletterFallback -Reason "no digest cache ($CacheOverride)"; exit 0 }
+        $cache = Get-Content $CacheOverride -Raw | ConvertFrom-Json
+    } else {
+        $cache = Invoke-StateDb -Root $BaseDir -Command 'digest-get' -Data @{
+            user = $userName; legacy = "$UsersDir/$userName/weekly_digest_cache.json" }
+    }
 } catch {
     Invoke-NewsletterFallback -Reason "unreadable digest cache: $_"
+    exit 0
+}
+if (-not $cache) {
+    Invoke-NewsletterFallback -Reason "no digest cache (first Sunday?)"
     exit 0
 }
 # Entries written before issue #19 have their summary under "resume"
@@ -453,12 +459,14 @@ function Send-DigestEmail {
 
 # ─── Archive the cache ────────────────────────────────────────────────────────
 function Backup-DigestCache {
-    param([string]$CacheFile)
-    $archiveDir = "$(Split-Path $CacheFile -Parent)/digest_archives"
+    # The week sent is kept as users/<n>/digest_archives/digest_week_<week>_<year>.json (a preview can read it
+    # again with -CacheOverride), then removed from the database
+    param($Cache)
+    $archiveDir = "$UsersDir/$userName/digest_archives"
     if (-not (Test-Path $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null }
-    $archiveName = "digest_week_${weekNum}_${year}.json"
-    Copy-Item $CacheFile "$archiveDir/$archiveName" -Force
-    Remove-Item $CacheFile -Force
+    $archiveName = "digest_week_$($Cache.week)_$($Cache.year).json"
+    Write-TextAtomic -Path "$archiveDir/$archiveName" -Text ($Cache | ConvertTo-Json -Depth 6)
+    [void](Invoke-StateDb -Root $BaseDir -Command 'digest-clear' -Data @{ user = $userName; year = [int]$Cache.year; week = [int]$Cache.week })
 }
 
 # ─── Main pipeline ───────────────────────────────────────────────────────
@@ -492,13 +500,13 @@ try {
         if (-not (Test-Path $archiveDir)) { New-Item -ItemType Directory -Path $archiveDir -Force | Out-Null }
         [System.IO.File]::WriteAllText("$archiveDir/$dayKey.html", $html, [System.Text.Encoding]::UTF8)
         Save-DeliveryStatus -ArchiveDir $archiveDir -Key $dayKey -Status 'archived'
-        Backup-DigestCache -CacheFile $cacheFile
+        Backup-DigestCache -Cache $cache
         Write-Log "No e-mail settings: digest archived only ($archiveDir/$dayKey.html)" -Level "WARN" -UserName $profile.name
     } else {
         Send-DigestEmail -HtmlContent $html -Profile $profile -Subject $subject
         Save-DeliveryStatus -ArchiveDir $archiveDir -Key $dayKey -Status 'sent'
 
-        Backup-DigestCache -CacheFile $cacheFile
+        Backup-DigestCache -Cache $cache
 
         Write-Log "Digest sent — $($content.ArticleCount) articles, $(@($content.Videos).Count) videos, subject: $subject" -UserName $profile.name
     }

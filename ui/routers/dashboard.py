@@ -10,7 +10,7 @@ import i18n
 import update_check
 from i18n import t
 from web import templates, verify
-from core import _config_problems, category_names, list_users, load_feeds, ollama_url, scoring_problems, unknown_categories
+from core import _config_problems, category_names, list_users, load_feeds, ollama_url, queue_state, scoring_problems, unknown_categories
 from llm_admin import load_env_models
 
 router = APIRouter()
@@ -90,14 +90,7 @@ def dismiss_feedback_invitation(_=Depends(verify)):
 
 @router.get("/api/status")
 def api_status(_=Depends(verify)):
-    default = {"queue": [], "running": None, "running_since": None}
-    queue_file = config.DATA_DIR / "queue.json"
-    if not queue_file.exists():
-        return default
-    try:
-        return json.loads(queue_file.read_text())
-    except Exception:
-        return default
+    return queue_state()
 
 
 @router.post("/update/dismiss")

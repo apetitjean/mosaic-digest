@@ -20,9 +20,10 @@ from core import (
     ARCHIVE_HTML_RE, LOG_FILE, USER_DIR_RE, _clamp_highlights, _config_problems, _confined,
     _normalize_frequency, _resolve_user_dir, category_names, default_newsletter_language,
     delivery_status, language_code, latest_newsletter, list_users, load_feeds, load_user,
-    read_env_value, save_user, source_language_options, unknown_categories, user_dirname,
+    read_env_value, save_user, source_language_options, state, unknown_categories, user_dirname,
     user_job_pending,
 )
+import state_db
 
 router = APIRouter()
 
@@ -187,11 +188,10 @@ def create_user(
         "description": description,
     }
     storage.write_json_atomic(user_dir / "profile.json", profile)
-    storage.write_text_atomic(user_dir / "seen_articles.json", "[]")
 
     git_utils.commit(
         f"feat(users): create user {name}",
-        [f"users/{dirname}/profile.json", f"users/{dirname}/seen_articles.json"]
+        [f"users/{dirname}/profile.json"]
     )
     # The first subscriber is usually the administrator: their address gets the alerts (issue #28), unless one is set
     if not settings_store.is_set("ADMIN_EMAIL") and len(list_users()) == 1 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()):
@@ -228,6 +228,8 @@ def delete_user(request: Request, username: str, _=Depends(verify)):
     if not _confined(user_dir, config.USERS_DIR) or user_dir.is_symlink():
         raise HTTPException(status_code=404, detail="Subscriber not found")
     shutil.rmtree(user_dir)
+    with state() as conn:   # memory, digest cache and scoring outcome; delivery statuses stay with the archives
+        state_db.delete_user(conn, dirname)
     git_utils.commit(
         f"feat(users): delete user {dirname}",
         files_to_remove if files_to_remove else [f"users/{dirname}"]
@@ -265,6 +267,9 @@ def rename_user(request: Request, username: str, new_name: str = Form(...), _=De
         (config.USERS_DIR / old_dir).rename(config.USERS_DIR / new_dir)
         if old_archives.exists():
             old_archives.rename(new_archives)
+        # Old state files moved with the folders are imported under the new name; the database follows (issue #22)
+        with state() as conn:
+            state_db.rename_user(conn, old_dir, new_dir)
     old_name = profile.get("name", old_dir)
     profile["name"] = new_name
     save_user(new_dir, profile)
@@ -319,16 +324,14 @@ def user_page(username: str, request: Request, _=Depends(verify)):
 
     # Count of articles seen today
     today_str = datetime.date.today().isoformat()
-    seen_file = config.USERS_DIR / dirname / "seen_articles.json"
     seen_today_count = 0
     seen_total_count = 0
-    if seen_file.exists():
-        try:
-            seen_data = json.loads(seen_file.read_text(encoding="utf-8-sig"))
-            seen_total_count = len(seen_data)
-            seen_today_count = sum(1 for e in seen_data if e.get("date") == today_str)
-        except Exception:
-            pass
+    try:
+        with state() as conn:
+            counts = state_db.seen_counts(conn, dirname, config.USERS_DIR / dirname / "seen_articles.json")
+        seen_total_count, seen_today_count = counts["total"], counts["today"]
+    except Exception as exc:
+        storage._log(f"Article memory of {dirname} unreadable: {exc}")
 
     opens_stats: dict = {}
     if settings_store.get("CF_API_TOKEN") and settings_store.get("CF_KV_NAMESPACE_ID"):
@@ -547,15 +550,8 @@ def clear_today_seen(request: Request, username: str, _=Depends(verify)):
     # The worker rewrites this file at the end of a generation: waiting avoids one write erasing the other (issue #15)
     if user_job_pending(dirname):
         raise HTTPException(status_code=409, detail=t(request, "A generation of this subscriber is queued or running: clear the memory once it is finished."))
-    seen_file = config.USERS_DIR / dirname / "seen_articles.json"
-    if not seen_file.exists():
-        return {"cleared": 0, "remaining": 0}
-    today_str = datetime.date.today().isoformat()
-    data = storage.read_json(seen_file)
-    data = data if isinstance(data, list) else []
-    kept = [e for e in data if isinstance(e, dict) and e.get("date") != today_str]
-    storage.write_json_atomic(seen_file, kept)
-    return {"cleared": len(data) - len(kept), "remaining": len(kept)}
+    with state() as conn:
+        return state_db.seen_clear_day(conn, dirname, legacy=config.USERS_DIR / dirname / "seen_articles.json")
 
 
 @router.get("/users/{username}/reports/{filename}")

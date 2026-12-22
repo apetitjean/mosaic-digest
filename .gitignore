@@ -35,3 +35,7 @@ __pycache__/
 
 # ── Test reports ─────────────────────────────────────
 test-results/
+
+# ── State database (issue #22) ─────────────────────────
+state/
+*.json.migrated

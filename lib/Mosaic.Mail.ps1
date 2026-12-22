@@ -25,6 +25,7 @@ function Set-MailTransportEnv {
 }
 
 . (Join-Path $PSScriptRoot 'Mosaic.Storage.ps1')   # atomic writes, damaged state files (issue #15)
+. (Join-Path $PSScriptRoot 'Mosaic.State.ps1')     # state database (issue #22)
 
 function Test-MailConfigured {
     # True when a transport is set up: SMTP_HOST, or msmtp with an account (MSMTP_ACCOUNT or a msmtprc file).
@@ -62,20 +63,15 @@ function Send-HtmlMail {
 }
 
 function Save-DeliveryStatus {
-    # archives/<folder>/delivery.json, read by the interface: { "2026-12-17": "sent" | "archived" | "failed", ... }
+    # Delivery status of each newsletter, read by the interface: "sent" | "archived" | "failed" for a day
+    # ("2026-12-17") or a digest ("2026-12-20-digest"). Table "delivery" of the state database (issue #22); an
+    # old archives/<folder>/delivery.json is imported the first time.
     param([string]$ArchiveDir, [string]$Key, [string]$Status)
     try {
-        if (-not (Test-Path $ArchiveDir)) { New-Item -ItemType Directory -Path $ArchiveDir -Force | Out-Null }
-        $file = Join-Path $ArchiveDir 'delivery.json'
-        $data = [ordered]@{}
-        $old = Read-JsonState -Path $file -AsHashtable
-        if ($old -is [System.Collections.IDictionary]) {
-            foreach ($k in ($old.Keys | Sort-Object | Select-Object -Last 400)) { $data[$k] = $old[$k] }
-        }
-        $data[$Key] = $Status
-        Write-TextAtomic -Path $file -Text ($data | ConvertTo-Json)
+        [void](Invoke-StateDb -Root (Get-StateRoot $ArchiveDir) -Command 'delivery-set' -Data @{
+            folder = (Split-Path $ArchiveDir -Leaf); key = $Key; status = $Status; legacy = (Join-Path $ArchiveDir 'delivery.json') })
     } catch {
-        Write-Warning "delivery.json not updated: $_"
+        Write-Warning "Delivery status not recorded: $_"
     }
 }
 

@@ -116,7 +116,7 @@ Open `http://<server>:8080`: the first page creates the **administrator account*
 
 Each step has a Previous and a Next button; Next saves the step. Every test button uses the values typed in the form, saved or not. Every answer is written to `.env` (created from `.env.example`) and can be changed later in **Settings** (General, AI settings, E-mails, Security tabs; the wizard can be run again from there) or by editing `.env` by hand: both the generator and the interface re-read it, no restart is needed.
 
-Two containers: `ui` (web interface) and `worker` (PowerShell: runs the scheduler every minute and refreshes the YouTube cache at `YT_CACHE_REFRESH_UTC`; it replaces cron). The repository folder holds both the code and the data (`feeds.json`, `users/`, `archives/`) and is mounted in both; the log is in the `logs` volume and shown on the Logs page.
+Two containers: `ui` (web interface) and `worker` (PowerShell: runs the scheduler every minute and refreshes the YouTube cache at `YT_CACHE_REFRESH_UTC`; it replaces cron). The repository folder holds both the code and the data (`feeds.json`, `users/`, `archives/`, `state/`) and is mounted in both; the log is in the `logs` volume and shown on the Logs page.
 
 Ollama:
 - already running on the Docker host: `http://host.docker.internal:11434` (the default; on Linux, Ollama must also listen beyond `localhost`: see [Connecting an LLM](#connecting-an-llm));
@@ -263,7 +263,6 @@ Docker only (`.env`): `UI_PORT` (default `8080`), `YT_CACHE_REFRESH_UTC` (defaul
 
 Each reader has a folder with:
 - `profile.json` — settings (below)
-- `seen_articles.json` — URLs already sent (7-day de-duplication)
 - `reports/` — scoring report of each run, including `Complete`, `Partial` or `Missing` scoring status and the sources read, items analysed and items kept (same counts as the newsletter footer)
 
 Fields (only `name` and `email` are required):
@@ -307,7 +306,7 @@ Fields (only `name` and `email` are required):
 ## Testing without sending e-mail
 
 ```bash
-# Quick test (~30 s): simulated scores, no e-mail, seen_articles unchanged
+# Quick test (~30 s): simulated scores, no e-mail, article memory unchanged
 pwsh ./Invoke-NewsletterGeneration.ps1 -User alice -MockAI
 
 # Real generation, HTML written to /tmp/ (or MOSAIC_TEST_OUTPUT_DIR), nothing sent
@@ -358,6 +357,27 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | `/feedback` | *Give feedback* (link in the footer): opens a new GitHub issue filled in with the text typed and, if the box stays checked, the version, AI providers and models and Ollama's CPU or GPU use, all shown before. Mosaic sends nothing itself; readers, addresses and feeds are never added. Three weeks after the first newsletter sent, the dashboard invites once to give feedback (*No thanks* ends it, `FEEDBACK_INVITE=done` in `.env`) |
 | `/logs` | Live logs |
 | `/api/status` | JSON status of the running generations |
+
+---
+
+## Data, backup and restore
+
+Mosaic keeps two kinds of data in its folder:
+
+- the **configuration**, as files you can edit, version (`GIT_AUTOCOMMIT`) and copy: `.env`, `feeds.json`, `users/<name>/profile.json`, `prompts/`;
+- the **state** it changes all the time, in one SQLite database, `state/mosaic.db`: the articles already sent to each reader (7-day de-duplication), the delivery status of each newsletter, the articles of the week for the Sunday digest, the scheduler queue and the latest scoring outcome. The archives (`archives/<name>/*.html`, `*.md`) and the scoring reports (`users/<name>/reports/`) stay files.
+
+Before 1.6 the state was kept in JSON files (`users/<name>/seen_articles.json`, `weekly_digest_cache.json`, `archives/<name>/delivery.json`, `queue.json`). The worker imports them into the database when it starts (the interface does it too, at the first use), and renames each one `<file>.migrated`: you can delete those once the new version works. A damaged file is not imported: it is kept as `<file>.corrupt-<time>`, with an `[ERROR]` line in the log.
+
+**Backup.** Copy the configuration files above, and the database with the SQLite online backup, which gives a consistent copy while Mosaic runs:
+
+```bash
+docker compose exec worker python3 /opt/mosaic/ui/state_db.py --root /opt/mosaic backup /opt/mosaic/state/backup.db
+```
+
+A plain copy of `state/mosaic.db` is consistent only with the containers stopped (`docker compose stop`, then copy `state/` whole).
+
+**Restore.** `docker compose stop`, put the files back, replace `state/mosaic.db` with the backup (and delete `state/mosaic.db-wal` and `state/mosaic.db-shm` if they are there), then `docker compose up -d`. A database of an older version is brought up to date at the first start; a database written by a newer version of Mosaic is refused, with an `[ERROR]` line: update Mosaic first.
 
 ---
 

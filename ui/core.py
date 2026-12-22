@@ -10,9 +10,23 @@ import config_check
 import storage
 import i18n
 import settings_store
+import state_db
 
 LOG_FILE = Path(os.environ.get("MOSAIC_LOG_FILE", "/var/log/newsletter.log"))
 
+
+
+@__import__("contextlib").contextmanager
+def state():
+    """Connection to the state database (issue #22: ui/state_db.py, shared with the worker). Damaged old JSON
+    files set aside while importing them are logged at ERROR."""
+    conn = state_db.connect(config.DATA_DIR)
+    try:
+        yield conn
+    finally:
+        conn.close()
+        while state_db.PROBLEMS:
+            storage._log(state_db.PROBLEMS.pop(0))
 
 def ollama_url() -> str:
     """Ollama address seen from the UI: OLLAMA_URL of .env (same value as the generator)."""
@@ -71,13 +85,10 @@ def user_dirname(name: str) -> str:
 
 
 def user_job_pending(dirname: str) -> bool:
-    """True when a generation of this subscriber is triggered, queued or running (queue.json)."""
+    """True when a generation of this subscriber is triggered, queued or running (scheduler queue)."""
     if (config.DATA_DIR / f"generate-{dirname}").exists():
         return True
-    try:
-        q = json.loads((config.DATA_DIR / "queue.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
+    q = queue_state()
     jobs = list(q.get("queue") or []) + ([q["running"]] if q.get("running") else [])
     return any((j.get("user") if isinstance(j, dict) else j) == dirname for j in jobs)
 
@@ -162,13 +173,24 @@ def list_users() -> list[dict]:
 ARCHIVE_HTML_RE = re.compile(r"\d{4}-\d{2}-\d{2}(-digest)?\.html")
 
 
-def delivery_status(dirname: str) -> dict:
-    """archives/<folder>/delivery.json written by the generator: {"2026-12-17": "sent" | "archived" | "failed"}."""
-    f = config.DATA_DIR / "archives" / dirname / "delivery.json"
+def queue_state() -> dict:
+    """Scheduler queue {queue, running, running_since}, written by the worker (state database, issue #22)."""
     try:
-        data = json.loads(f.read_text(encoding="utf-8-sig"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+        with state() as conn:
+            return state_db.queue_get(conn, config.DATA_DIR / "queue.json")
+    except Exception as exc:   # the interface keeps working: the queue only shows as empty
+        storage._log(f"Scheduler queue unreadable: {exc}")
+        return dict(state_db.QUEUE_DEFAULT)
+
+
+def delivery_status(dirname: str) -> dict:
+    """Delivery status written by the generator: {"2026-12-17": "sent" | "archived" | "failed"} (state database,
+    issue #22; an old archives/<folder>/delivery.json is imported the first time)."""
+    try:
+        with state() as conn:
+            return state_db.delivery_get(conn, dirname, config.DATA_DIR / "archives" / dirname / "delivery.json")
+    except Exception as exc:
+        storage._log(f"Delivery status of {dirname} unreadable: {exc}")
         return {}
 
 
@@ -227,28 +249,19 @@ def source_language_options(feeds_data: dict, extra=()) -> dict:
 
 
 def scoring_problems() -> list[dict]:
-    """Newsletters of today or yesterday sent without scores or with partial scores (issue #28), from
-    users/<n>/last_scoring.json written by the generator. A damaged or unreadable file is ignored."""
+    """Newsletters of today or yesterday sent without scores or with partial scores (issue #28), from the scoring
+    outcomes the generator records in the state database."""
     import datetime
-    recent = {datetime.date.today().isoformat(), (datetime.date.today() - datetime.timedelta(days=1)).isoformat()}
-    found = []
-    if not config.USERS_DIR.is_dir():
-        return found
-    for d in sorted(config.USERS_DIR.iterdir()):
-        if not _is_user_dir(d):
-            continue
-        try:
-            data = json.loads((d / "last_scoring.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict) or data.get("date") not in recent:
-            continue
-        for r in data.get("results") or []:
-            if isinstance(r, dict) and r.get("status") in ("Missing", "Partial"):
-                found.append({"user": d.name, "date": data["date"], "variant": str(r.get("variant") or ""),
-                              "status": r["status"], "scored": r.get("scored") or 0,
-                              "expected": r.get("expected") or 0, "reason": str(r.get("reason") or "")})
-    return found
+    yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    try:
+        with state() as conn:
+            rows = state_db.scoring_outcomes(conn, since=yesterday)
+    except Exception as exc:
+        storage._log(f"Scoring outcomes unreadable: {exc}")
+        return []
+    return [{"user": r["user"], "date": r["date"], "variant": r["variant"], "status": r["status"],
+             "scored": r["scored"], "expected": r["expected"], "reason": r["reason"]}
+            for r in rows if r["status"] in ("Missing", "Partial") and r["date"] <= datetime.date.today().isoformat()]
 
 
 def _config_problems(request: Request, dirname: Optional[str] = None) -> list:

@@ -30,6 +30,12 @@ $env:MOSAIC_LOG_FILE = $LogFile   # the [MIGRATION] lines go to the shared log
 & pwsh -NoProfile -File "$Root/tools/Update-MosaicConfig.ps1" -Root $Root *> $null
 if ($LASTEXITCODE) { Write-WorkerLog 'Settings migration failed (see the [MIGRATION] lines): old names are still read' 'WARN' }
 
+# State database (issue #22): schema created or brought up to date, old JSON state files imported once
+try {
+    $import = Invoke-StateDb -Root $Root -Command 'import-all'
+    if ($import.imported) { Write-WorkerLog "State database: $($import.imported) old state file(s) imported, kept as *.json.migrated" }
+} catch { Write-WorkerLog "State database not ready: $_" 'ERROR' }
+
 if (-not (Test-Path "$Root/.env")) {
     Write-WorkerLog "No $Root/.env yet: open the web interface, the setup wizard creates it." 'WARN'
 }

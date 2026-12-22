@@ -760,12 +760,12 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
         }
 
         It 'does not rename a queued subscriber' {
-            '{"queue":[{"user":"zoe","type":"daily"}],"running":null,"running_since":null}' | Set-Content "$script:data/queue.json"
+            [void](Invoke-TestStateDb -Root $script:data -Command 'queue-set' -Data @{ state = @{ queue = @(@{ user = 'zoe'; type = 'daily' }); running = $null; running_since = $null } })
             try {
                 (Invoke-Ui POST '/users/zoe/rename' @(, @('new_name', 'Zoé B'))).Location | Should-BeLikeString '*toast_type=danger'
                 Test-Path "$script:data/users/zoe" | Should-BeTrue
                 Test-Path "$script:data/users/zoe_b" | Should-BeFalse
-            } finally { Remove-Item "$script:data/queue.json" }
+            } finally { [void](Invoke-TestStateDb -Root $script:data -Command 'queue-set' -Data @{ state = @{ queue = @(); running = $null; running_since = $null } }) }
         }
     }
 

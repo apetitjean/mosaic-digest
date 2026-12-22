@@ -21,7 +21,8 @@ BeforeAll {
         New-Item -ItemType Directory -Path "$script:root/users/$Dir" -Force | Out-Null
         $P | ConvertTo-Json | Set-Content "$script:root/users/$Dir/profile.json" -Encoding UTF8
     }
-    function Get-Queue { Get-Content "$script:root/queue.json" -Raw | ConvertFrom-Json }
+    # Queue state in the state database (issue #22)
+    function Get-Queue { Invoke-StateDb -Root $script:root -Command 'queue-get' }
     function Get-SchedulerLog { Get-Content $env:MOSAIC_LOG_FILE -Raw }
     # 2026-12-14 is a Monday
     $script:mon = [datetime]'2026-12-14'; $script:sat = [datetime]'2026-12-19'; $script:sun = [datetime]'2026-12-20'
@@ -56,7 +57,8 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
         $script:JobLauncher = { param($Job) $script:Launched.Add("$($Job.user):$($Job.type)") }
         function Test-JobRunning($Job) { $script:Alive -contains "$($Job.user):$($Job.type)" }
         function Reset-State {
-            Remove-Item "$script:root/queue.json", "$script:root/generate-*" -Force -ErrorAction SilentlyContinue
+            Remove-Item "$script:root/queue.json", "$script:root/queue.json.*", "$script:root/generate-*" -Force -ErrorAction SilentlyContinue
+            Remove-Item "$script:root/state" -Recurse -Force -ErrorAction SilentlyContinue
             $script:Launched.Clear(); $script:Alive = @()
         }
         # A trigger only queues an existing subscriber (users/<name>/profile.json); no delivery time: never scheduled
@@ -79,14 +81,14 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
             @($script:Launched) | Should-BeCollection @('alice:daily')
         }
 
-        It 'writes queue.json: alice running, empty queue' {
+        It 'records the queue: alice running, empty queue' {
             $script:q.running.user | Should-BeString 'alice'
             $script:q.running.type | Should-BeString 'daily'
             @($script:q.queue).Count | Should-Be 0
         }
 
         It 'writes running_since as "yyyy-MM-ddTHH:mm:ss" (UTC)' {
-            Get-Content "$script:root/queue.json" -Raw | Should-MatchString '"running_since": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"'
+            (Get-QueueState).running_since | Should-MatchString '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$'
         }
 
         It 'keeps running_since as text when read back' {
@@ -118,7 +120,7 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
         }
 
         It 'leaves running_since unchanged in the waiting pass' {
-            Get-Content "$script:root/queue.json" -Raw | Should-MatchString '"running_since": "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}"'
+            (Get-QueueState).running_since | Should-MatchString '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$'
         }
 
         It 'frees the slot and starts bob once alice has finished' {
@@ -144,7 +146,8 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
             Reset-State
             Invoke-SchedulerTick -Now $script:mon.AddHours(6).AddMinutes(34)
             $script:Launched.Count | Should-Be 0
-            Test-Path "$script:root/queue.json" | Should-BeFalse
+            @((Get-Queue).queue).Count | Should-Be 0
+            (Get-Queue).running | Should-BeNull
         }
 
         It 'Monday 06:35: starts the daily newsletter only' {
@@ -173,15 +176,17 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
         }
     }
 
-    Context 'queue.json robustness' {
-        It 'still understands old string entries' {
+    Context 'queue robustness' {
+        It 'imports an old queue.json once, with old string entries (issue #22)' {
             Reset-State
             Set-Content "$script:root/queue.json" '{ "queue": ["olduser"], "running": null, "running_since": null }'
             Invoke-SchedulerTick -Now $script:mon.AddHours(12)
             @($script:Launched) | Should-BeCollection @('olduser:daily')
+            Test-Path "$script:root/queue.json" | Should-BeFalse
+            Test-Path "$script:root/queue.json.migrated" | Should-BeTrue
         }
 
-        Context 'unreadable queue.json' {
+        Context 'damaged old queue.json' {
             BeforeAll {
                 Reset-State
                 Set-Content "$script:root/queue.json" 'garbage'
@@ -189,13 +194,10 @@ Describe 'Invoke-SchedulerTick (fake launcher)' {
                 Invoke-SchedulerTick -Now $script:mon.AddHours(12)
             }
 
-            It 'resets it with a warning' {
+            It 'sets it aside and starts an empty queue' {
                 (Get-Queue).running.user | Should-BeString 'carol'
-                Get-SchedulerLog | Should-MatchString 'queue.json unreadable'
-            }
-
-            It 'leaves no temporary file' {
-                Test-Path "$script:root/queue.json.tmp" | Should-BeFalse
+                @(Get-ChildItem $script:root -Filter 'queue.json.corrupt-*').Count | Should-Be 1
+                Test-Path "$script:root/queue.json" | Should-BeFalse
             }
         }
     }

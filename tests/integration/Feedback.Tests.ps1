@@ -54,6 +54,8 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
             $d = [ordered]@{}
             for ($i = 0; $i -lt $Count; $i++) { $d[(Get-Date).AddDays(-$FirstDaysAgo + $i).ToString('yyyy-MM-dd')] = 'sent' }
             $d[(Get-Date).AddDays(-1).ToString('yyyy-MM-dd') + '-digest'] = 'failed'
+            # An old delivery.json, imported by the interface into a new state database (issue #22)
+            Remove-Item "$script:data/state" -Recurse -Force -ErrorAction SilentlyContinue
             $d | ConvertTo-Json | Set-Content "$script:data/archives/olga/delivery.json"
         }
     }
@@ -156,6 +158,7 @@ Describe 'Give feedback (issue #13)' -Skip:$skipUi -Because 'the web interface r
     Context 'dashboard invitation' {
         BeforeAll {
             Remove-Item "$script:data/archives/olga/delivery.json" -ErrorAction SilentlyContinue
+            Remove-Item "$script:data/state" -Recurse -Force -ErrorAction SilentlyContinue
             (Get-Content "$script:data/.env") | Where-Object { $_ -notmatch '^FEEDBACK_INVITE=' } | Set-Content "$script:data/.env"
         }
 
