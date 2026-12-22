@@ -398,7 +398,9 @@ function Save-ScoringReport {
         [hashtable]$ChosenCategories = @{},
         [object[]]$LanguageDropped = @(),         # items dropped by source language (issue #11)
         [int]$UnknownLanguageKept = 0,
-        [ValidateSet('Complete', 'Partial', 'Missing')][string]$ScoringStatus = 'Complete'
+        [ValidateSet('Complete', 'Complete after retry', 'Partial', 'Missing')][string]$ScoringStatus = 'Complete',
+        [int]$ScoredCount = 0,                 # with ExpectedCount: shown after a Partial status (issue #32)
+        [int]$ExpectedCount = 0
     )
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
@@ -438,7 +440,8 @@ function Save-ScoringReport {
     [void]$sb.AppendLine("| | |")
     [void]$sb.AppendLine("|---|---|")
     [void]$sb.AppendLine("| **Scoring model** | ``$($script:OllamaModelScoring)`` |")
-    [void]$sb.AppendLine("| **Scoring status** | $ScoringStatus |")
+    $statusText = if ($ScoringStatus -eq 'Partial' -and $ExpectedCount -gt 0) { "Partial ($ScoredCount/$ExpectedCount)" } else { $ScoringStatus }
+    [void]$sb.AppendLine("| **Scoring status** | $statusText |")
     [void]$sb.AppendLine("| **Score threshold** | $threshold / 10 |")
     [void]$sb.AppendLine("| **Articles kept** | $retenuArts / $totalArts |")
     if ($totalVids -gt 0) {
@@ -546,6 +549,17 @@ function Save-ScoringReport {
     Write-Log "Scoring report → $reportFile" -UserName $Profile.name
 }
 
+# A score as the model wrote it → integer from 1 to 10, or $null (integer written as text or as 9.0 accepted).
+function ConvertTo-ScoreValue {
+    param($Value)
+    if ($null -eq $Value -or $Value -is [bool]) { return $null }
+    $text = "$Value".Trim()
+    $number = 0.0
+    if (-not [double]::TryParse($text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$number)) { return $null }
+    if ($number -ne [math]::Floor($number) -or $number -lt 1 -or $number -gt 10) { return $null }
+    return [int]$number
+}
+
 function Read-ScoringAnswer {
     <#
     .SYNOPSIS
@@ -558,16 +572,19 @@ function Read-ScoringAnswer {
     param([string]$Raw, [System.Collections.Specialized.OrderedDictionary]$KeyMap)
 
     $result = [PSCustomObject]@{
-        Scores = @{}; Categories = $null; Languages = $null; Strict = $true
+        Scores = @{}; Categories = $null; Languages = $null; Strict = $true; Invalid = @()
     }
     try {
         $answer = $Raw | ConvertFrom-Json -ErrorAction Stop
         $result.Strict = $true
         if ($answer.PSObject.Properties['scores'] -and $answer.scores) {
             foreach ($property in $answer.scores.PSObject.Properties) {
-                # Preserve the original strict-JSON behavior, including conversion errors and unknown keys.
+                # Unknown keys are kept as before. A value that is not an integer from 1 to 10 (0, 12, 7.5,
+                # "high") is left out for that key only, so the targeted retry asks for it again (issue #32).
                 $key = if ($KeyMap.Contains($property.Name)) { $KeyMap[$property.Name] } else { $property.Name }
-                $result.Scores[$key] = [int]$property.Value
+                $value = ConvertTo-ScoreValue $property.Value
+                if ($null -eq $value) { $result.Invalid += "$($property.Name) ($($property.Value))"; continue }
+                $result.Scores[$key] = $value
             }
         }
         if ($answer.PSObject.Properties['categories']) { $result.Categories = $answer.categories }
@@ -697,6 +714,9 @@ function Invoke-LlmScoring {
     }
 
     $scoresHt = @{}
+    if (@($answer.Invalid).Count -gt 0) {
+        Write-Log "Scores not an integer from 1 to 10: $(@($answer.Invalid) -join ', ') — asked again" -Level "WARN" -UserName $Profile.name
+    }
     $scoreOffset = Get-EffectiveScoreOffset $Profile
     if ($scoreOffset -ne 0) { Write-Log "Scoring: scores shifted by $($scoreOffset.ToString('+0;-0')) (profile setting or SCORE_OFFSET)" -UserName $Profile.name }
     foreach ($entry in $answer.Scores.GetEnumerator()) {
@@ -712,6 +732,7 @@ function Invoke-LlmScoring {
         $originalKey = $keyMap[$_]
         -not $scoresHt.ContainsKey($originalKey)
     })
+    $retryAnswer = $null
     if ($missingShortKeys.Count -gt 0 -and $missingShortKeys.Count -lt $articleCount -and $scoresHt.Count -gt 0) {
         $missingOriginal = @($missingShortKeys | ForEach-Object { $keyMap[$_] })
         Write-Log "Scores missing: $($missingShortKeys.Count)/$articleCount ($($missingShortKeys -join ', ')) — targeted retry" -Level "WARN" -UserName $Profile.name
@@ -766,18 +787,29 @@ function Invoke-LlmScoring {
     $labels = @{}
     foreach ($c in $ArticlesByCategory.Keys) { $labels[$c] = (Get-CategoryMeta $c).Label }
     $chosen = Resolve-ChosenCategory -Answer $answer.Categories -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
+    # Category and language of the retried items, from the retry answer, never over the first answer (issue #32)
+    if ($retryAnswer) {
+        $more = Resolve-ChosenCategory -Answer $retryAnswer.Categories -KeyMap $subIndex.KeyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
+        foreach ($k in $more.Keys) { if (-not $chosen.ContainsKey($k)) { $chosen[$k] = $more[$k] } }
+    }
     if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
     $languages = @{}
     if ($hasUnknownLang) {
         $languages = Resolve-DetectedLanguage -Answer $answer.Languages -KeyMap $keyMap
+        if ($retryAnswer) {
+            $more = Resolve-DetectedLanguage -Answer $retryAnswer.Languages -KeyMap $subIndex.KeyMap
+            foreach ($k in $more.Keys) { if (-not $languages.ContainsKey($k)) { $languages[$k] = $more[$k] } }
+        }
         Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name
     }
     $initiallyComplete = $answer.Strict -and @($expectedShortKeys | Where-Object {
         -not $answer.Scores.ContainsKey($keyMap[$_])
     }).Count -eq 0
-    $status = if ($initiallyComplete) { 'Complete' } else { 'Partial' }
+    $scored = @($expectedShortKeys | Where-Object { $scoresHt.ContainsKey($keyMap[$_]) }).Count
+    $status = if ($initiallyComplete) { 'Complete' } elseif ($scored -eq $articleCount) { 'Complete after retry' } else { 'Partial' }
     if ($status -eq 'Partial') {
-        Write-Log "Scoring partial: $($scoresHt.Count)/$articleCount score(s) available" -Level "WARN" -UserName $Profile.name
+        Write-Log "Scoring partial: $scored/$articleCount score(s) available" -Level "WARN" -UserName $Profile.name
     }
-    return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen; Languages = $languages; Status = $status }
+    return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen; Languages = $languages; Status = $status
+                              ScoredCount = $scored; ExpectedCount = $articleCount }
 }

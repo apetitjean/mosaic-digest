@@ -567,7 +567,9 @@ foreach ($userDir in $userDirs) {
                                -ChosenCategories $chosenCats `
                                -LanguageDropped $langDropped `
                                -UnknownLanguageKept $unknownKept `
-                               -ScoringStatus $scoringStatus
+                               -ScoringStatus $scoringStatus `
+                               -ScoredCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { $scoringResult.ScoredCount } else { 0 }) `
+                               -ExpectedCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { $scoringResult.ExpectedCount } else { 0 })
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName
         }
