@@ -12,6 +12,8 @@ BeforeAll {
         'ConvertTo-DigestEditorialText', 'Invoke-DigestEditorial', 'Build-DigestHtml', 'Get-DigestHtml')
     . "$(Get-RepoRoot)/lib/Mosaic.Storage.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Delivery.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.Storage.ps1"
+    . "$(Get-RepoRoot)/lib/Mosaic.State.ps1"   # digest cache in the state database (issue #22)
     Add-Type -AssemblyName System.Web
     Import-MosaicString -BaseDir $script:repo -Lang 'en'
     Import-CategoryMeta -FeedsFile "$script:repo/feeds.example.json"
@@ -166,8 +168,11 @@ Describe 'Get-YoutubeVideoId' {
 
 Describe 'Save-DigestCache (daily run)' {
     BeforeEach {
-        $script:userDir = Join-Path $TestDrive ([guid]::NewGuid())
-        New-Item -ItemType Directory -Path $script:userDir | Out-Null
+        $script:root = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:userDir = "$script:root/users/reader"
+        New-Item -ItemType Directory -Path $script:userDir -Force | Out-Null
+        # The week of the reader in the state database (issue #22)
+        function Get-TestDigestCache { Invoke-TestStateDb -Root $script:root -Command 'digest-get' -Data @{ user = 'reader' } }
         $script:articles = [ordered]@{ 'Tech' = @(
             [pscustomobject]@{ Link = 'https://a/seven'; Title = 'Seven'; Feed = 'F' }
             [pscustomobject]@{ Link = 'https://a/six'; Title = 'Six'; Feed = 'F' }
@@ -182,7 +187,7 @@ Describe 'Save-DigestCache (daily run)' {
     ) {
         $profile = [pscustomobject]@{ name = 'Reader'; score_threshold = $Threshold }
         Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -Scores $script:scores -SummaryMap $script:summaries
-        $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
+        $cache = Get-TestDigestCache
         @($cache.articles.url) | Should-BeCollection $Expected
     }
 
@@ -190,7 +195,7 @@ Describe 'Save-DigestCache (daily run)' {
         $profile = [pscustomobject]@{ name = 'Reader'; score_threshold = 7 }
         $videos = [ordered]@{ 'Tech' = @([pscustomobject]@{ Link = 'https://www.youtube.com/watch?v=vid1'; Title = 'Vid'; Feed = 'Chan' }) }
         Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $script:articles -TopVideos $videos -Scores $script:scores -SummaryMap $script:summaries
-        $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
+        $cache = Get-TestDigestCache
         $v = @($cache.articles | Where-Object { $_.kind -eq 'video' })
         $v.Count | Should-Be 1
         $v[0].url | Should-Be 'https://www.youtube.com/watch?v=vid1'
@@ -203,7 +208,7 @@ Describe 'Save-DigestCache (daily run)' {
         $vid = [pscustomobject]@{ Link = 'https://www.youtube.com/watch?v=vid1'; Title = 'Vid'; Feed = 'Chan' }
         $both = [ordered]@{ 'Tech' = @($script:articles['Tech']) + @($vid) }
         Save-DigestCache -UserPath $script:userDir -Profile $profile -FilteredArticles $both -TopVideos ([ordered]@{ 'Tech' = @($vid) }) -Scores $script:scores -SummaryMap $script:summaries
-        $cache = Get-Content "$script:userDir/weekly_digest_cache.json" -Raw | ConvertFrom-Json
+        $cache = Get-TestDigestCache
         @($cache.articles | Where-Object { $_.url -eq 'https://www.youtube.com/watch?v=vid1' }).Count | Should-Be 1
     }
 }

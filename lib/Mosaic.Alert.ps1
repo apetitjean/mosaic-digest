@@ -10,17 +10,18 @@ function Test-ScoringProblem($Outcome) { $Outcome.Status -in 'Missing', 'Partial
 function Save-ScoringOutcome {
     <#
     .SYNOPSIS
-        users/<n>/last_scoring.json: the scoring outcome of the latest newsletter of a subscriber, read by the
-        dashboard to show a newsletter built without scores (or with partial scores).
+        Scoring outcome of the latest newsletter of a subscriber (table scoring_outcome of the state database,
+        issue #22), read by the dashboard to show a newsletter built without scores (or with partial scores).
     #>
     param([string]$UserPath, [string]$Date, [object[]]$Outcomes)
     $results = @(foreach ($o in @($Outcomes)) {
-        [ordered]@{ variant = [string]$o.Variant; status = [string]$o.Status; scored = [int]$o.Scored
-                    expected = [int]$o.Expected; reason = [string]$o.Reason }
+        @{ variant = [string]$o.Variant; status = [string]$o.Status; scored = [int]$o.Scored
+           expected = [int]$o.Expected; reason = [string]$o.Reason }
     })
-    $data = [ordered]@{ date = $Date; results = $results }
-    try { Write-TextAtomic -Path (Join-Path $UserPath 'last_scoring.json') -Text ($data | ConvertTo-Json -Depth 5) }
-    catch { Write-Log "last_scoring.json not written: $_" -Level "WARN" }
+    try {
+        [void](Invoke-StateDb -Root (Get-StateRoot $UserPath) -Command 'scoring-outcome-set' -Data @{
+            user = (Split-Path $UserPath -Leaf); date = $Date; results = $results })
+    } catch { Write-Log "Scoring outcome not recorded: $_" -Level "WARN" }
 }
 
 function New-ScoringAlertMessage {

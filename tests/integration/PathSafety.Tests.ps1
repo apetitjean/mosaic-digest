@@ -186,7 +186,7 @@ Describe 'Scheduler: trigger files naming no real subscriber are ignored' {
     }
 
     It 'queues only the real subscriber' {
-        $q = Get-Content "$script:data/queue.json" -Raw | ConvertFrom-Json
+        $q = Invoke-TestStateDb -Root $script:data -Command 'queue-get'   # state database (issue #22)
         @(@($q.queue) + @($q.running) | Where-Object { $_ } | ForEach-Object { $_.user }) | Should-BeCollection @('carol')
     }
 

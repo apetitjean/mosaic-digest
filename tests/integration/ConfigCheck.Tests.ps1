@@ -137,15 +137,16 @@ Describe 'Configuration check (issue #21)' -Skip:$skipUi -Because 'the web inter
     Context 'Scoring problems of the latest newsletters (issue #28)' {
         BeforeAll {
             function Set-Outcome([string]$Dir, [string]$Date, [string]$Status, [int]$Scored = 0) {
-                [ordered]@{ date = $Date; results = @([ordered]@{ variant = 'default'; status = $Status; scored = $Scored; expected = 160; reason = 'Scoring JSON parsing error <b>x</b>' }) } |
-                    ConvertTo-Json -Depth 5 | Set-Content "$script:good/users/$Dir/last_scoring.json"
+                # Recorded by the generator in the state database (issue #22)
+                [void](Invoke-TestStateDb -Root $script:good -Command 'scoring-outcome-set' -Data @{ user = $Dir; date = $Date
+                    results = @(@{ variant = 'default'; status = $Status; scored = $Scored; expected = 160; reason = 'Scoring JSON parsing error <b>x</b>' }) })
             }
             function Get-ScoringBanner([string]$Html) {
                 $m = [regex]::Match($Html, '(?s)<div[^>]*id="scoringProblems".*?</div>')
                 if ($m.Success) { $m.Value } else { '' }
             }
         }
-        AfterAll { Remove-Item "$script:good/users/alice/last_scoring.json" -ErrorAction SilentlyContinue }
+        AfterAll { [void](Invoke-TestStateDb -Root $script:good -Command 'scoring-outcome-set' -Data @{ user = 'alice'; date = '2000-01-01'; results = @() }) }
 
         It 'shows a newsletter of today built without scores, with the reason' {
             Set-Outcome 'alice' (Get-Date -Format 'yyyy-MM-dd') 'Missing'
@@ -166,11 +167,6 @@ Describe 'Configuration check (issue #21)' -Skip:$skipUi -Because 'the web inter
             Get-ScoringBanner (Invoke-Good '/').Content | Should-BeString ''
             Set-Outcome 'alice' (Get-Date -Format 'yyyy-MM-dd') 'Complete after retry' 160
             Get-ScoringBanner (Invoke-Good '/').Content | Should-BeString ''
-        }
-
-        It 'ignores a damaged outcome file' {
-            Set-Content "$script:good/users/alice/last_scoring.json" '{"date": "20' -NoNewline
-            (Invoke-Good '/').StatusCode | Should-Be 200
         }
     }
 

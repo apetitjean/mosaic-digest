@@ -10,7 +10,7 @@
        - "weekly": only on weekly_day (0 = Monday ... 6 = Sunday) -> regular newsletter, never a digest;
        - anything else ("daily"): Monday to Saturday -> regular newsletter; Sunday -> weekly digest
          (Invoke-DigestGeneration.ps1, which falls back to the regular newsletter when it cannot send).
-    3. Global queue (queue.json): one generation at a time, to avoid Ollama contention.
+    3. Global queue (state database, issue #22): one generation at a time, to avoid Ollama contention.
        Entries: { "user": "<dirname>", "type": "daily" | "digest" }.
 
     Environment: MOSAIC_DIR (default: parent folder of tools/), MOSAIC_TIMEZONE (when .env sets none), MOSAIC_LOG_FILE
@@ -20,6 +20,9 @@
     pwsh -NoProfile -File tools/Invoke-MosaicScheduler.ps1
 #>
 param([switch]$NoRun)
+
+. (Join-Path $PSScriptRoot '../lib/Mosaic.Storage.ps1')
+. (Join-Path $PSScriptRoot '../lib/Mosaic.State.ps1')     # queue state (issue #22)
 
 $script:SchedRoot     = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { Split-Path $PSScriptRoot -Parent }
 $script:SchedLogFile  = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else { '/var/log/newsletter.log' }
@@ -44,12 +47,12 @@ function ConvertTo-Job($Entry) {
     [ordered]@{ user = [string]$Entry.user; type = $type }
 }
 
+# Queue state: key "scheduler.queue" of the state database (issue #22), read by the interface at any time.
+# An old queue.json is imported the first time (a damaged one is set aside and logged).
 function Get-QueueState {
     $default = [ordered]@{ queue = @(); running = $null; running_since = $null }
-    $file = Join-Path $script:SchedRoot 'queue.json'
-    if (-not (Test-Path $file)) { return $default }
     try {
-        $data = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+        $data = Invoke-StateDb -Root $script:SchedRoot -Command 'queue-get' -Data @{ legacy = (Join-Path $script:SchedRoot 'queue.json') }
         foreach ($k in 'queue', 'running', 'running_since') {
             if (-not $data.PSObject.Properties[$k]) { return $default }
         }
@@ -60,18 +63,14 @@ function Get-QueueState {
             running_since = if ($data.running_since -is [datetime]) { $data.running_since.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) } else { $data.running_since }
         }
     } catch {
-        Write-SchedLog '[QUEUE] Warning: queue.json unreadable, resetting it.'
+        Write-SchedLog "[QUEUE] Warning: queue state unreadable, resetting it. $_"
         $default
     }
 }
 
 function Save-QueueState($State) {
-    $file = Join-Path $script:SchedRoot 'queue.json'
-    $json = [ordered]@{ queue = @($State.queue); running = $State.running; running_since = $State.running_since } |
-            ConvertTo-Json -Depth 5
-    # Atomic replacement: the interface may read the file at any time
-    [System.IO.File]::WriteAllText("$file.tmp", $json, [System.Text.UTF8Encoding]::new($false))
-    Move-Item "$file.tmp" $file -Force
+    $data = @{ queue = @($State.queue); running = $State.running; running_since = $State.running_since }
+    [void](Invoke-StateDb -Root $script:SchedRoot -Command 'queue-set' -Data @{ state = $data; legacy = (Join-Path $script:SchedRoot 'queue.json') })
 }
 
 function Test-JobRunning($Job) {

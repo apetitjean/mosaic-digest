@@ -93,16 +93,20 @@ Describe 'Send-ScoringAlert (issue #28)' {
 }
 
 Describe 'Save-ScoringOutcome (issue #28)' {
-    It 'writes the last scoring outcome of the subscriber for the interface' {
-        $dir = Join-Path $TestDrive 'alice'
+    It 'records the last scoring outcome of the subscriber for the interface (state database, issue #22)' {
+        $root = Join-Path $TestDrive 'mosaic'
+        $dir = "$root/users/alice"
         New-Item -ItemType Directory $dir -Force | Out-Null
         Save-ScoringOutcome -UserPath $dir -Date '2026-12-22' -Outcomes @((New-Outcome 'Partial' 150 160 -Reason 'cut'))
-        $j = Get-Content "$dir/last_scoring.json" -Raw | ConvertFrom-Json
-        $j.date | Should-BeString '2026-12-22'
-        $j.results[0].status | Should-BeString 'Partial'
-        $j.results[0].scored | Should-Be 150
-        $j.results[0].expected | Should-Be 160
-        $j.results[0].reason | Should-BeString 'cut'
-        $j.results[0].variant | Should-BeString 'default'
+        Save-ScoringOutcome -UserPath $dir -Date '2026-12-22' -Outcomes @((New-Outcome 'Partial' 150 160 -Reason 'cut'))
+        $rows = @(Invoke-TestStateDb -Root $root -Command 'scoring-outcomes' | ForEach-Object { $_ })
+        $rows.Count | Should-Be 1   # the latest outcome replaces the previous one
+        $rows[0].user | Should-BeString 'alice'
+        $rows[0].date | Should-BeString '2026-12-22'
+        $rows[0].status | Should-BeString 'Partial'
+        $rows[0].scored | Should-Be 150
+        $rows[0].expected | Should-Be 160
+        $rows[0].reason | Should-BeString 'cut'
+        $rows[0].variant | Should-BeString 'default'
     }
 }

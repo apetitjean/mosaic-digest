@@ -64,12 +64,12 @@ Describe 'Mosaic.Mail: no e-mail settings, archived only' {
         Test-MailConfigured -Config @{} | Should-BeFalsy
     }
 
-    It 'keeps one delivery status per day in delivery.json, updated' {
-        $dir = Join-Path $TestDrive 'archive'
+    It 'keeps one delivery status per day in the state database, updated' {
+        $dir = Join-Path $TestDrive 'mosaic/archives/reader'
         Save-DeliveryStatus -ArchiveDir $dir -Key '2026-12-01' -Status 'sent'
         Save-DeliveryStatus -ArchiveDir $dir -Key '2026-12-02' -Status 'archived'
         Save-DeliveryStatus -ArchiveDir $dir -Key '2026-12-01' -Status 'failed'
-        $dj = Get-Content "$dir/delivery.json" -Raw | ConvertFrom-Json
+        $dj = Get-TestDeliveryStatus $dir
         $dj.'2026-12-01' | Should-BeString 'failed'
         $dj.'2026-12-02' | Should-BeString 'archived'
     }

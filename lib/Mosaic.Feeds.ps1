@@ -1,36 +1,26 @@
 # Feeds of the newsletter (dot-sourced by Invoke-NewsletterGeneration.ps1): RSS and YouTube collection,
 # source languages, URL normalisation, items found in several categories, and the memory of the articles
-# already sent (seen_articles.json). Functions only: the settings they use ($DescMaxLen, $YtCacheDir…) come
+# already sent (state database, issue #22). Functions only: the settings they use ($DescMaxLen, $YtCacheDir…) come
 # from the script that loads this file and are read when a function runs.
 
+# Memory of the articles sent (issue #22: table "seen" of the state database; an old seen_articles.json is
+# imported the first time, then kept as seen_articles.json.migrated). 7-day window.
 function Get-UserSeenUrl([string]$UserPath) {
     $seen = [System.Collections.Generic.HashSet[string]]::new()
-    $seenFile = "$UserPath/seen_articles.json"
-    if (-not (Test-Path $seenFile)) { return $seen }
-    # A damaged memory is set aside with an ERROR (issue #15): the run goes on without it
-    $data = Read-JsonState -Path $seenFile
-    $cutoff = (Get-Date).AddDays(-7)
-    foreach ($e in @($data)) {
-        try {
-            if ($e -and -not [string]::IsNullOrWhiteSpace($e.date) -and [datetime]::Parse($e.date) -gt $cutoff) { [void]$seen.Add($e.url) }
-        } catch { }
-    }
-    return $seen
+    $user = Split-Path $UserPath -Leaf
+    $urls = Invoke-StateDb -Root (Get-StateRoot $UserPath) -Command 'seen-get' -Data @{
+        user = $user; days = 7; legacy = (Join-Path $UserPath 'seen_articles.json') }
+    foreach ($u in @($urls)) { if ($u) { [void]$seen.Add([string]$u) } }
+    return , $seen
 }
 
 function Save-UserSeenUrl([string]$UserPath, [System.Collections.Specialized.OrderedDictionary]$Articles) {
-    $seenFile = "$UserPath/seen_articles.json"
-    $today    = Get-Date -Format 'yyyy-MM-dd'
-    $cutoff   = (Get-Date).AddDays(-7)
-    $existing = @(@(Read-JsonState -Path $seenFile) | Where-Object {
-        $d = [datetime]::MinValue
-        $_ -and [datetime]::TryParse([string]$_.date, [ref]$d) -and $d -gt $cutoff })
-    $newEntries = foreach ($cat in $Articles.Keys) {
-        foreach ($a in $Articles[$cat]) {
-            if ($a.Link) { [PSCustomObject]@{ url = $a.Link; date = $today } }
-        }
+    $urls = [System.Collections.Generic.List[string]]::new()
+    foreach ($cat in $Articles.Keys) {
+        foreach ($a in $Articles[$cat]) { if ($a.Link) { $urls.Add([string]$a.Link) } }
     }
-    Write-TextAtomic -Path $seenFile -Text (ConvertTo-Json -InputObject @(@($existing) + @($newEntries)))
+    [void](Invoke-StateDb -Root (Get-StateRoot $UserPath) -Command 'seen-add' -Data @{
+        user = (Split-Path $UserPath -Leaf); urls = @($urls); days = 7; legacy = (Join-Path $UserPath 'seen_articles.json') })
 }
 
 # Text of a feed -> XmlDocument. Some feeds have a bare "&" (<category>FM&M</category>), which is not

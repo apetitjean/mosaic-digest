@@ -229,3 +229,25 @@ function Send-RawHttp {
         Body       = if ($split -ge 0) { $all.Substring($split + 4) } else { '' }
     }
 }
+
+# State database of a Mosaic folder (issue #22), read and written by the tests through ui/state_db.py, the same
+# code as the interface and the worker. Returns the result of the command (an object, a list or $null).
+function Invoke-TestStateDb {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Command, [hashtable]$Data = @{})
+    $json = ConvertTo-Json -InputObject $Data -Depth 20 -Compress -EscapeHandling EscapeNonAscii
+    $text = ($json | & python3 (Join-Path (Get-RepoRoot) 'ui/state_db.py') --root $Root $Command 2>&1) -join "`n"
+    $answer = $text | ConvertFrom-Json -Depth 50
+    if (-not $answer.ok) { throw "state_db $Command failed: $($answer.error)" }
+    return , $answer.result
+}
+
+# Articles remembered for a subscriber folder (users/<n>), as a list of URLs
+function Get-TestSeenUrl([string]$UserPath) {
+    @(Invoke-TestStateDb -Root (Split-Path (Split-Path $UserPath -Parent) -Parent) -Command 'seen-get' -Data @{ user = (Split-Path $UserPath -Leaf) } |
+        ForEach-Object { $_ })
+}
+
+# Delivery statuses of an archive folder (archives/<n>): { "2026-12-21": "sent", ... }
+function Get-TestDeliveryStatus([string]$ArchiveDir) {
+    Invoke-TestStateDb -Root (Split-Path (Split-Path $ArchiveDir -Parent) -Parent) -Command 'delivery-get' -Data @{ folder = (Split-Path $ArchiveDir -Leaf) }
+}

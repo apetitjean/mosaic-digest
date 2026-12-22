@@ -53,62 +53,53 @@ Describe 'Write-TextAtomic when the final move fails' {
     }
 }
 
-Describe 'Read-JsonState' {
+Describe 'Old state files imported into the state database (issue #22)' {
     BeforeEach {
         $script:logLines = [System.Collections.Generic.List[string]]::new()
-        $script:dir = Join-Path $TestDrive ([guid]::NewGuid()); New-Item -ItemType Directory $script:dir | Out-Null
+        $script:root = Join-Path $TestDrive ([guid]::NewGuid())
+        $script:dir = "$script:root/users/reader"; $script:arch = "$script:root/archives/reader"
+        New-Item -ItemType Directory $script:dir, $script:arch -Force | Out-Null
     }
 
-    It 'returns $null for a missing file, without a log line' {
-        Read-JsonState -Path "$script:dir/none.json" | Should-BeNull
-        $script:logLines.Count | Should-Be 0
-    }
-
-    It 'sets a damaged file aside, logs an ERROR and returns $null' {
-        Set-Content "$script:dir/s.json" '[{"url": "https://a/1", "da' -NoNewline
-        Read-JsonState -Path "$script:dir/s.json" | Should-BeNull
-        Test-Path "$script:dir/s.json" | Should-BeFalse
-        $kept = Get-Corrupt $script:dir 's.json'
-        $kept.Count | Should-Be 1
-        Get-Content $kept[0].FullName -Raw | Should-BeString '[{"url": "https://a/1", "da'
-        ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*s\.json.*corrupt-'
-    }
-
-    It 'treats an empty file as damaged too' {
-        Set-Content "$script:dir/e.json" '' -NoNewline
-        Read-JsonState -Path "$script:dir/e.json" | Should-BeNull
-        (Get-Corrupt $script:dir 'e.json').Count | Should-Be 1
-    }
-}
-
-Describe 'State files of the worker' {
-    BeforeEach {
-        $script:logLines = [System.Collections.Generic.List[string]]::new()
-        $script:dir = Join-Path $TestDrive ([guid]::NewGuid()); New-Item -ItemType Directory $script:dir | Out-Null
-    }
-
-    It 'seen_articles.json: a damaged memory is kept aside, logged, and a valid one is written' {
+    It 'seen_articles.json: a damaged memory is kept aside and logged, the memory starts empty' {
         Set-Content "$script:dir/seen_articles.json" '[{"url":' -NoNewline
         $seen = Get-UserSeenUrl -UserPath $script:dir
         $seen.Count | Should-Be 0
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*seen_articles\.json'
         Save-UserSeenUrl -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
-        (Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url | Should-BeString 'https://a/1'
+        Get-TestSeenUrl $script:dir | Should-BeCollection @('https://a/1')
         (Get-Corrupt $script:dir 'seen_articles.json').Count | Should-Be 1
     }
 
-    It 'seen_articles.json: keeps the entries of the last 7 days' {
-        @(@{ url = 'https://old/1'; date = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd') }) | ConvertTo-Json -AsArray | Set-Content "$script:dir/seen_articles.json"
+    It 'seen_articles.json: imported once with the entries of the last 7 days, then kept as .migrated' {
+        @(@{ url = 'https://old/1'; date = (Get-Date).AddDays(-2).ToString('yyyy-MM-dd') }
+          @{ url = 'https://older/1'; date = (Get-Date).AddDays(-9).ToString('yyyy-MM-dd') }) | ConvertTo-Json -AsArray | Set-Content "$script:dir/seen_articles.json"
         Save-UserSeenUrl -UserPath $script:dir -Articles (New-TestArticle @('https://a/1'))
-        @((Get-Content "$script:dir/seen_articles.json" -Raw | ConvertFrom-Json).url) | Should-BeCollection @('https://old/1', 'https://a/1')
+        Get-TestSeenUrl $script:dir | Should-BeCollection @('https://a/1', 'https://old/1')
+        Test-Path "$script:dir/seen_articles.json" | Should-BeFalse
+        Test-Path "$script:dir/seen_articles.json.migrated" | Should-BeTrue
     }
 
-    It 'delivery.json: a damaged file no longer blocks every later status' {
-        Set-Content "$script:dir/delivery.json" '{"2026-12-20": "se' -NoNewline
-        Save-DeliveryStatus -ArchiveDir $script:dir -Key '2026-12-21' -Status 'sent'
-        (Get-Content "$script:dir/delivery.json" -Raw | ConvertFrom-Json).'2026-12-21' | Should-BeString 'sent'
-        (Get-Corrupt $script:dir 'delivery.json').Count | Should-Be 1
+    It 'seen_articles.json: an empty file is damaged too' {
+        Set-Content "$script:dir/seen_articles.json" '' -NoNewline
+        (Get-UserSeenUrl -UserPath $script:dir).Count | Should-Be 0
+        (Get-Corrupt $script:dir 'seen_articles.json').Count | Should-Be 1
+    }
+
+    It 'delivery.json: imported with the new status; a damaged file no longer blocks every later status' {
+        Set-Content "$script:arch/delivery.json" '{"2026-12-20": "se' -NoNewline
+        Save-DeliveryStatus -ArchiveDir $script:arch -Key '2026-12-21' -Status 'sent'
+        (Get-TestDeliveryStatus $script:arch).'2026-12-21' | Should-BeString 'sent'
+        (Get-Corrupt $script:arch 'delivery.json').Count | Should-Be 1
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*delivery\.json'
+    }
+
+    It 'delivery.json: the statuses of an old file are kept' {
+        '{"2026-12-19": "sent", "2026-12-20": "failed"}' | Set-Content "$script:arch/delivery.json"
+        Save-DeliveryStatus -ArchiveDir $script:arch -Key '2026-12-20' -Status 'sent'
+        $d = Get-TestDeliveryStatus $script:arch
+        $d.'2026-12-19' | Should-BeString 'sent'
+        $d.'2026-12-20' | Should-BeString 'sent'
     }
 
     It 'weekly_digest_cache.json: a damaged cache is kept aside and logged, not silently restarted' {
@@ -119,6 +110,6 @@ Describe 'State files of the worker' {
                          -TopVideos $null -Scores @{ 'https://a/1' = 8 } -SummaryMap @{ 'https://a/1' = 'r' }
         (Get-Corrupt $script:dir 'weekly_digest_cache.json').Count | Should-Be 1
         ($script:logLines -join "`n") | Should-MatchString '\[ERROR\].*weekly_digest_cache\.json'
-        (Get-Content "$script:dir/weekly_digest_cache.json" -Raw | ConvertFrom-Json).articles.Count | Should-Be 1
+        (Invoke-TestStateDb -Root $script:root -Command 'digest-get' -Data @{ user = 'reader' }).articles.Count | Should-Be 1
     }
 }

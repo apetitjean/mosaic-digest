@@ -151,7 +151,9 @@ except OSError:
             $r = Invoke-Ui POST '/users/reader/seen/clear-today' @{}
             $r.StatusCode | Should-Be 200
             ($r.Content | ConvertFrom-Json).cleared | Should-Be 1
-            @(Get-ChildItem "$script:data/users/reader" -Force -Filter '*.tmp').Count | Should-Be 0
+            # The old file was imported into the state database first (issue #22), then cleared there
+            Test-Path "$script:data/users/reader/seen_articles.json.migrated" | Should-BeTrue
+            @(Get-TestSeenUrl "$script:data/users/reader").Count | Should-Be 0
         }
     }
 }

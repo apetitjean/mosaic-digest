@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Issue #16: the articles of a newsletter are remembered (seen_articles.json) only once it was delivered —
+# Issue #16: the articles of a newsletter are remembered (state database) only once it was delivered —
 # sent, or archived when there are no e-mail settings. A failed sending remembers nothing, so the articles
 # stay eligible for "Generate now" or the next run.
 
@@ -18,19 +18,12 @@ BeforeAll {
         $d['Tech'] = @($Urls | ForEach-Object { [pscustomobject]@{ Link = $_; Title = $_ } })
         $d
     }
-    function Get-Seen([string]$UserPath) {
-        $f = Join-Path $UserPath 'seen_articles.json'
-        if (-not (Test-Path $f)) { return @() }
-        @(Get-Content $f -Raw | ConvertFrom-Json | ForEach-Object url)
-    }
-    function Get-Status([string]$Dir, [string]$Key) {
-        $f = Join-Path $Dir 'delivery.json'
-        if (-not (Test-Path $f)) { return $null }
-        (Get-Content $f -Raw | ConvertFrom-Json).$Key
-    }
+    # State database of the test folder (issue #22)
+    function Get-Seen([string]$UserPath) { Get-TestSeenUrl $UserPath }
+    function Get-Status([string]$Dir, [string]$Key) { (Get-TestDeliveryStatus $Dir).$Key }
     function Invoke-Delivery([string]$Root, [bool]$Already = $false, [string]$Key = '2026-12-21') {
         Complete-Delivery -HtmlContent '<html></html>' -Profile ([pscustomobject]@{ name = 'Alice'; email = 'alice@example.invalid' }) `
-            -DeliveryDir "$Root/archives" -DeliveryKey $Key -UserPath "$Root/user" `
+            -DeliveryDir "$Root/archives/user" -DeliveryKey $Key -UserPath "$Root/users/user" `
             -Articles (New-TestArticle @('https://a.example/1', 'https://a.example/2')) -AlreadyRemembered $Already -UserName 'Alice'
     }
 }
@@ -40,7 +33,7 @@ Describe 'Complete-Delivery (issue #16)' {
         $script:logLines = [System.Collections.Generic.List[string]]::new()
         $script:sent = 0
         $script:root = Join-Path $TestDrive ([guid]::NewGuid())
-        New-Item -ItemType Directory -Path "$script:root/user", "$script:root/archives" -Force | Out-Null
+        New-Item -ItemType Directory -Path "$script:root/users/user", "$script:root/archives/user" -Force | Out-Null
     }
 
     Context 'the e-mail is sent' {
@@ -48,16 +41,16 @@ Describe 'Complete-Delivery (issue #16)' {
 
         It 'records "sent" and remembers the articles once' {
             Invoke-Delivery $script:root | Should-BeTrue
-            Get-Status "$script:root/archives" '2026-12-21' | Should-BeString 'sent'
-            Get-Seen "$script:root/user" | Should-BeCollection @('https://a.example/1', 'https://a.example/2')
+            Get-Status "$script:root/archives/user" '2026-12-21' | Should-BeString 'sent'
+            Get-Seen "$script:root/users/user" | Should-BeCollection @('https://a.example/1', 'https://a.example/2')
         }
 
         It 'does not remember them twice for a second variant (compare mode)' {
             Invoke-Delivery $script:root | Out-Null
             Invoke-Delivery $script:root -Already $true -Key '2026-12-21-openrouter' | Should-BeTrue
             $script:sent | Should-Be 2
-            @(Get-Seen "$script:root/user").Count | Should-Be 2
-            Get-Status "$script:root/archives" '2026-12-21-openrouter' | Should-BeString 'sent'
+            @(Get-Seen "$script:root/users/user").Count | Should-Be 2
+            Get-Status "$script:root/archives/user" '2026-12-21-openrouter' | Should-BeString 'sent'
         }
     }
 
@@ -66,8 +59,8 @@ Describe 'Complete-Delivery (issue #16)' {
 
         It 'records "failed", remembers nothing and still fails the run' {
             { Invoke-Delivery $script:root } | Should-Throw
-            Get-Status "$script:root/archives" '2026-12-21' | Should-BeString 'failed'
-            @(Get-Seen "$script:root/user").Count | Should-Be 0
+            Get-Status "$script:root/archives/user" '2026-12-21' | Should-BeString 'failed'
+            @(Get-Seen "$script:root/users/user").Count | Should-Be 0
         }
 
         It 'says in the log that the articles stay eligible' {
@@ -80,11 +73,11 @@ Describe 'Complete-Delivery (issue #16)' {
         It 'remembers the articles once the next sending works' {
             function Send-Newsletter { throw 'SMTP refused' }
             try { Invoke-Delivery $script:root } catch { }
-            @(Get-Seen "$script:root/user").Count | Should-Be 0
+            @(Get-Seen "$script:root/users/user").Count | Should-Be 0
             function Send-Newsletter { $script:sent++ }
             Invoke-Delivery $script:root | Should-BeTrue
-            Get-Status "$script:root/archives" '2026-12-21' | Should-BeString 'sent'
-            @(Get-Seen "$script:root/user").Count | Should-Be 2
+            Get-Status "$script:root/archives/user" '2026-12-21' | Should-BeString 'sent'
+            @(Get-Seen "$script:root/users/user").Count | Should-Be 2
         }
     }
 
@@ -97,8 +90,8 @@ Describe 'Complete-Delivery (issue #16)' {
         It 'archives only, sends nothing and remembers the articles (readable in the interface)' {
             Invoke-Delivery $script:root | Should-BeTrue
             $script:sent | Should-Be 0
-            Get-Status "$script:root/archives" '2026-12-21' | Should-BeString 'archived'
-            @(Get-Seen "$script:root/user").Count | Should-Be 2
+            Get-Status "$script:root/archives/user" '2026-12-21' | Should-BeString 'archived'
+            @(Get-Seen "$script:root/users/user").Count | Should-Be 2
         }
     }
 }

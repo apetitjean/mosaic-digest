@@ -88,23 +88,29 @@ def issue_url(kind: str, works: str, not_working: str, idea: str, detail_lines) 
 
 
 def usage() -> dict:
-    """Newsletters sent so far and the date of the first one, from archives/*/delivery.json."""
+    """Newsletters sent so far and the date of the first one (delivery statuses of the state database, issue #22)."""
+    import core
+    import state_db
     sent, first = 0, None
-    archives = config.DATA_DIR / "archives"
-    for f in archives.glob("*/delivery.json") if archives.is_dir() else []:
-        try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError):
+    try:
+        with core.state() as conn:
+            archives = config.DATA_DIR / "archives"
+            for d in sorted(archives.iterdir()) if archives.is_dir() else []:
+                if (d / "delivery.json").is_file() and not d.is_symlink():
+                    state_db.delivery_get(conn, d.name, d / "delivery.json")   # old file imported first
+            rows = state_db.delivery_all(conn)
+    except Exception:
+        rows = []
+    for row in rows:
+        day, status = row["key"], row["status"]
+        if status != "sent":
             continue
-        for day, status in (data.items() if isinstance(data, dict) else []):
-            if status != "sent":
-                continue
-            sent += 1
-            try:
-                d = datetime.date.fromisoformat(day[:10])
-            except ValueError:
-                continue
-            first = d if first is None or d < first else first
+        sent += 1
+        try:
+            d = datetime.date.fromisoformat(day[:10])
+        except ValueError:
+            continue
+        first = d if first is None or d < first else first
     return {"sent": sent, "first": first}
 
 
