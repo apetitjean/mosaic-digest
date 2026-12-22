@@ -134,6 +134,46 @@ Describe 'Configuration check (issue #21)' -Skip:$skipUi -Because 'the web inter
         }
     }
 
+    Context 'Scoring problems of the latest newsletters (issue #28)' {
+        BeforeAll {
+            function Set-Outcome([string]$Dir, [string]$Date, [string]$Status, [int]$Scored = 0) {
+                [ordered]@{ date = $Date; results = @([ordered]@{ variant = 'default'; status = $Status; scored = $Scored; expected = 160; reason = 'Scoring JSON parsing error <b>x</b>' }) } |
+                    ConvertTo-Json -Depth 5 | Set-Content "$script:good/users/$Dir/last_scoring.json"
+            }
+            function Get-ScoringBanner([string]$Html) {
+                $m = [regex]::Match($Html, '(?s)<div[^>]*id="scoringProblems".*?</div>')
+                if ($m.Success) { $m.Value } else { '' }
+            }
+        }
+        AfterAll { Remove-Item "$script:good/users/alice/last_scoring.json" -ErrorAction SilentlyContinue }
+
+        It 'shows a newsletter of today built without scores, with the reason' {
+            Set-Outcome 'alice' (Get-Date -Format 'yyyy-MM-dd') 'Missing'
+            $b = Get-ScoringBanner (Invoke-Good '/').Content
+            $b | Should-MatchString 'href="/users/alice"'
+            $b | Should-MatchString 'without scores'
+            $b | Should-MatchString 'Scoring JSON parsing error &lt;b&gt;x&lt;/b&gt;'
+        }
+
+        It 'shows a partial scoring of yesterday with its counts, in French too' {
+            Set-Outcome 'alice' (Get-Date).AddDays(-1).ToString('yyyy-MM-dd') 'Partial' 150
+            (Get-ScoringBanner (Invoke-Good '/').Content) | Should-MatchString '150/160'
+            (Get-ScoringBanner (Invoke-Good '/' 'fr').Content) | Should-MatchString 'notes partielles'
+        }
+
+        It 'forgets a problem older than yesterday, and a complete scoring' {
+            Set-Outcome 'alice' (Get-Date).AddDays(-2).ToString('yyyy-MM-dd') 'Missing'
+            Get-ScoringBanner (Invoke-Good '/').Content | Should-BeString ''
+            Set-Outcome 'alice' (Get-Date -Format 'yyyy-MM-dd') 'Complete after retry' 160
+            Get-ScoringBanner (Invoke-Good '/').Content | Should-BeString ''
+        }
+
+        It 'ignores a damaged outcome file' {
+            Set-Content "$script:good/users/alice/last_scoring.json" '{"date": "20' -NoNewline
+            (Invoke-Good '/').StatusCode | Should-Be 200
+        }
+    }
+
     Context 'Logs page' {
         It 'offers the level filter' {
             $page = (Invoke-Bad '/logs').Content

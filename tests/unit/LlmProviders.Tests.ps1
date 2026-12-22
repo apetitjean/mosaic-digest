@@ -5,6 +5,7 @@
 BeforeAll {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     . "$(Get-RepoRoot)/lib/Mosaic.Llm.ps1"
+    function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = '') }
 }
 
 Describe 'Invoke-LLMCall' {
@@ -88,6 +89,50 @@ Describe 'Invoke-LLMCall' {
 
         It 'raises an HTTP error (the retry logic catches it)' {
             { Invoke-LLMCall -Provider openai -Model 'missing-model' -Prompt 'x' } | Should-Throw
+        }
+    }
+
+    Context 'Structured output (issue #28)' {
+        BeforeAll {
+            $script:OllamaUrl = "$($script:mock.Url)/api/generate"
+            $script:OpenAIBaseUrl = "$($script:mock.Url)/v1"; $script:OpenAIApiKey = ''; $script:OpenAITimeoutSec = 30
+            $script:schema = [ordered]@{ type = 'object'; properties = [ordered]@{ scores = [ordered]@{ type = 'object'
+                properties = [ordered]@{ C01 = [ordered]@{ type = 'integer'; minimum = 1; maximum = 10 } }; required = @('C01') } }; required = @('scores') }
+        }
+        AfterEach { $null = $script:mock.Routes.TryRemove('!response_format', [ref]$null) }
+
+        It 'sends the JSON schema as format to Ollama, whole' {
+            $null = Invoke-LLMCall -Provider ollama -Model 'mock-model' -Prompt 'hi' -JsonSchema $script:schema
+            $body = (Get-LastMockRequest $script:mock).Body | ConvertFrom-Json
+            $body.format.properties.scores.properties.C01.maximum | Should-Be 10
+            @($body.format.properties.scores.required) | Should-BeCollection @('C01')
+        }
+
+        It 'sends no format without a schema' {
+            $null = Invoke-LLMCall -Provider ollama -Model 'mock-model' -Prompt 'hi'
+            $body = (Get-LastMockRequest $script:mock).Body | ConvertFrom-Json
+            $body.PSObject.Properties.Name -contains 'format' | Should-BeFalse
+        }
+
+        It 'sends response_format json_schema to an OpenAI-compatible server' {
+            $script:StructuredOutputRefused = @{}
+            $answer = Invoke-LLMCall -Provider openai -Model 'mock-model' -Prompt 'hi' -JsonSchema $script:schema
+            $answer | Should-BeString 'openai-ok'
+            $body = (Get-LastMockRequest $script:mock).Body | ConvertFrom-Json
+            $body.response_format.type | Should-BeString 'json_schema'
+            $body.response_format.json_schema.schema.properties.scores.required[0] | Should-BeString 'C01'
+        }
+
+        It 'asks again without response_format when the server refuses it, and no longer sends it to that server' {
+            $script:StructuredOutputRefused = @{}
+            $script:mock.Routes['!response_format'] = '1'
+            $before = $script:mock.Requests.Count
+            $answer = Invoke-LLMCall -Provider openai -Model 'mock-model' -Prompt 'hi' -JsonSchema $script:schema
+            $answer | Should-BeString 'openai-ok'
+            ($script:mock.Requests.Count - $before) | Should-Be 2
+            $null = Invoke-LLMCall -Provider openai -Model 'mock-model' -Prompt 'hi' -JsonSchema $script:schema
+            ($script:mock.Requests.Count - $before) | Should-Be 3
+            ((Get-LastMockRequest $script:mock).Body | ConvertFrom-Json).PSObject.Properties.Name -contains 'response_format' | Should-BeFalse
         }
     }
 

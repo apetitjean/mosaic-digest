@@ -93,6 +93,7 @@ $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACH
 . (Join-Path $PSScriptRoot 'lib/Mosaic.YouTube.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Feeds.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Delivery.ps1')
+. (Join-Path $PSScriptRoot 'lib/Mosaic.Alert.ps1')      # scoring problems told to the administrator only (issue #28)
 . (Join-Path $PSScriptRoot 'lib/Mosaic.DailyInfo.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Render.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Scoring.ps1')
@@ -317,6 +318,7 @@ foreach ($userDir in $userDirs) {
         # ── Model variants (global models, per-user override, comparison) ──
         $variantList = @(Get-ModelVariant -Profile $profile)
         $seenSaved = $false
+        $scoringOutcomes = [System.Collections.Generic.List[object]]::new()   # one per variant (issue #28)
 
         foreach ($variant in $variantList) {
         if ($variantList.Count -gt 1) { Write-Log "── Variant [$($variant.Name)]: scoring=$($variant.ScoringProvider)/$($variant.ScoringModel) · summaries=$($variant.SummaryProvider)/$($variant.SummaryModel)" -UserName $userName }
@@ -333,6 +335,7 @@ foreach ($userDir in $userDirs) {
                                                  -DetectLanguage:$langFilter.Active
         } catch {
             Write-Log "Scoring error: $_ — single-pass fallback" -Level "WARN" -UserName $userName
+            $script:LastScoringFailure = "Scoring error: $_"
         }
         $timeScoring = $sw.Elapsed
 
@@ -580,16 +583,31 @@ foreach ($userDir in $userDirs) {
                                -ScoringStatus $scoringStatus `
                                -ScoredCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { $scoringResult.ScoredCount } else { 0 }) `
                                -ExpectedCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { $scoringResult.ExpectedCount } else { 0 }) `
-                               -SourceStat $sourceStat
+                               -SourceStat $sourceStat `
+                               -FailureReason $(if ($null -eq $scoringResult) { [string]$script:LastScoringFailure } else { '' })
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName
         }
+        $scoringOutcomes.Add([pscustomobject]@{
+            Variant  = $variant.Name
+            Status   = $(if ($null -eq $scoringResult) { 'Missing' } elseif ($scoringResult.PSObject.Properties['Status']) { $scoringResult.Status } else { 'Complete' })
+            Scored   = $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { [int]$scoringResult.ScoredCount } else { 0 })
+            Expected = $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { [int]$scoringResult.ExpectedCount } else { $total })
+            Reason   = $(if ($null -eq $scoringResult) { [string]$script:LastScoringFailure } else { '' })
+        })
         $timeEnvoi = $sw.Elapsed
 
         $retenuLog = " · kept: $summaryCount/$total"
         Write-Log "Done [$($variant.Name)] — Scoring: $(Format-Elapsed $timeScoring) · Summaries: $(Format-Elapsed $timeOllama) · Sending: $(Format-Elapsed $timeEnvoi)$retenuLog" -UserName $userName
 
         } # end foreach variant
+
+        # Scoring problems: shown on the dashboard, e-mailed to the administrator only, once per newsletter (issue #28)
+        if ($scoringOutcomes.Count -gt 0 -and -not $MockAI.IsPresent) {
+            $runDate = Get-Date -Format 'yyyy-MM-dd'
+            Save-ScoringOutcome -UserPath $userDir.FullName -Date $runDate -Outcomes $scoringOutcomes
+            if (-not $TestMode) { $null = Send-ScoringAlert -Config $script:cfg -UserName $userName -Date $runDate -Outcomes $scoringOutcomes }
+        }
 
     } catch {
         Write-Log "Unexpected error: $_" -Level "ERROR" -UserName $userName

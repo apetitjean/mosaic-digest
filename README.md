@@ -229,11 +229,13 @@ One file for the generator and the web interface, written by the setup wizard an
 | `MOSAIC_TIMEZONE` | Time zone of the delivery times | `Europe/Paris` |
 | `OLLAMA_THINK_SCORING` / `OLLAMA_THINK_SUMMARIES` | Fast mode of each pass (one switch per pass in the wizard and Settings): `false` turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %; quality depends on the model); unset: reasoning on (default). The newsletter footer names the setting used by each pass (fast mode, reasoning on, or model default) | — |
 | `SCORE_OFFSET` | Integer added to the scores (kept within 1-10): `2` makes up for a model without reasoning, which scores about 2 points lower | `0` |
+| `SCORING_STRUCTURED_OUTPUT` | The scoring answer must follow a JSON schema listing every article key, each an integer from 1 to 10 (Ollama `format`; `response_format` on an OpenAI-compatible server, left out for the run when the server refuses it). `false`: the prompt alone | `true` |
 | `DEFAULT_SCORING_PROVIDER` / `DEFAULT_SUMMARIES_PROVIDER` | `ollama`, `openai` or `openrouter` | `ollama` |
 | `OPENROUTER_API_KEY` | OpenRouter API key (optional) | — |
 | `OPENAI_BASE_URL` / `OPENAI_API_KEY` | OpenAI-compatible server (provider `openai`); key optional | — |
 | `OPENAI_TIMEOUT_SEC` | Timeout of one OpenAI-compatible call | `1800` |
 | `MAIL_FROM` / `MAIL_FROM_NAME` | Sender of the e-mails | — |
+| `ADMIN_EMAIL` | Administrator address (Settings › E-mails): one e-mail when a newsletter was sent without scores or with partial scores, with the error and what was done; subscribers are never told. The setup wizard fills in the address of the first subscriber | empty (no e-mail) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_SECURITY` | Direct SMTP (`starttls`, `ssl` or `none`); when `SMTP_HOST` is empty, msmtp is used (`MSMTP_ACCOUNT`, else the default account). With neither, newsletters are only archived (status in `archives/<subscriber>/delivery.json`, 📖 button of the dashboard) | — |
 | `LOG_LEVEL` | `DEBUG` adds the raw LLM answers, the scoring details and the subscribers found valid by the configuration check to the log (troubleshooting) | `INFO` |
 | `HOURS_BACK` | Collection window, in hours | `48` |

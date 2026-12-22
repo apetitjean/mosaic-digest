@@ -226,6 +226,31 @@ def source_language_options(feeds_data: dict, extra=()) -> dict:
     return options
 
 
+def scoring_problems() -> list[dict]:
+    """Newsletters of today or yesterday sent without scores or with partial scores (issue #28), from
+    users/<n>/last_scoring.json written by the generator. A damaged or unreadable file is ignored."""
+    import datetime
+    recent = {datetime.date.today().isoformat(), (datetime.date.today() - datetime.timedelta(days=1)).isoformat()}
+    found = []
+    if not config.USERS_DIR.is_dir():
+        return found
+    for d in sorted(config.USERS_DIR.iterdir()):
+        if not _is_user_dir(d):
+            continue
+        try:
+            data = json.loads((d / "last_scoring.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("date") not in recent:
+            continue
+        for r in data.get("results") or []:
+            if isinstance(r, dict) and r.get("status") in ("Missing", "Partial"):
+                found.append({"user": d.name, "date": data["date"], "variant": str(r.get("variant") or ""),
+                              "status": r["status"], "scored": r.get("scored") or 0,
+                              "expected": r.get("expected") or 0, "reason": str(r.get("reason") or "")})
+    return found
+
+
 def _config_problems(request: Request, dirname: Optional[str] = None) -> list:
     """Problems of the configuration check (issue #21), in the language of the page."""
     lang = i18n.lang_of(request)

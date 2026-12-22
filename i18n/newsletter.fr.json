@@ -128,5 +128,12 @@
   "digest.videos": "▶️ Les vidéos de la semaine",
   "digest.rest": "📚 Tout le reste de la semaine",
   "digest.more": "… et {0} autres articles, retirés pour que ce mail ne soit pas coupé.",
-  "digest.footer": "Mosaic Digest · {0} · {1} articles et {2} vidéos"
+  "digest.footer": "Mosaic Digest · {0} · {1} articles et {2} vidéos",
+  "alert.scoring.subject": "Mosaic : problème de notation pour {0} ({1})",
+  "alert.scoring.intro": "La newsletter de {0} du {1} est partie avec un problème de notation :",
+  "alert.scoring.missing": "Notes absentes",
+  "alert.scoring.partial": "Notes partielles : {0}/{1}",
+  "alert.scoring.missing_done": "Aucune note n’a pu être lue, même après un second essai : la newsletter a été composée des articles et vidéos les plus récents de chaque catégorie, sans « À la une ».",
+  "alert.scoring.partial_done": "Un article sans note a compté pour 5 (gardé seulement pour atteindre le nombre minimum d’articles) et une vidéo sans note a été écartée ; les autres ont été choisis normalement.",
+  "alert.scoring.footer": "Les abonnés n’en savent rien. Détails : le rapport de notation de l’abonné (users/<abonné>/reports/) et la page Journaux de Mosaic. Ce mail est envoyé à ADMIN_EMAIL (Réglages › E-mails)."
 }

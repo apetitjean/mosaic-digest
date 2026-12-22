@@ -13,6 +13,19 @@
   <div class="small"><a href="/logs?level=problems">{{ _("Show the warnings and errors of the log") }}</a></div>
 </div>
 {% endif %}
+{% if scoring_problems %}
+<div class="alert alert-warning mb-4" id="scoringProblems">
+  <strong>⚠️ {{ _("Newsletters sent with a scoring problem") }}</strong>
+  <ul class="mb-1 mt-2 small">
+    {% for p in scoring_problems %}
+    <li><a href="/users/{{ p.user }}">{{ p.user }}</a> ({{ p.date }}{% if p.variant and p.variant != "default" %}, {{ p.variant }}{% endif %}) :
+      {% if p.status == "Missing" %}{{ _("sent without scores: the most recent articles, no highlights") }}{% else %}{{ _("partial scores: {scored}/{expected}", scored=p.scored, expected=p.expected) }}{% endif %}
+      {% if p.reason %}<br><code>{{ p.reason }}</code>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <div class="small">{{ _("Subscribers are not told. The scoring report of the subscriber gives the details.") }}</div>
+</div>
+{% endif %}
 {% set upd = update_info() %}
 {% if upd and not upd.dismissed %}
 <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-4">

@@ -607,5 +607,12 @@
   "This profile has problems": "Ce profil a des problèmes",
   "Lines shown": "Lignes affichées",
   "Warnings and errors": "Avertissements et erreurs",
-  "{e} error(s), {w} warning(s) in the log": "{e} erreur(s), {w} avertissement(s) dans le journal"
+  "{e} error(s), {w} warning(s) in the log": "{e} erreur(s), {w} avertissement(s) dans le journal",
+  "Administrator address": "Adresse de l’administrateur",
+  "Gets an e-mail when a newsletter was sent without scores or with partial scores. Subscribers are never told. Empty: no e-mail. The setup wizard fills in the address of the first subscriber.": "Reçoit un mail quand une newsletter est partie sans notes ou avec des notes partielles. Les abonnés n’en savent jamais rien. Vide : aucun mail. L’assistant d’installation y met l’adresse du premier abonné.",
+  "Invalid administrator address.": "Adresse de l’administrateur invalide.",
+  "Newsletters sent with a scoring problem": "Newsletters parties avec un problème de notation",
+  "sent without scores: the most recent articles, no highlights": "partie sans notes : les articles les plus récents, sans « À la une »",
+  "partial scores: {scored}/{expected}": "notes partielles : {scored}/{expected}",
+  "Subscribers are not told. The scoring report of the subscriber gives the details.": "Les abonnés n’en savent rien. Le rapport de notation de l’abonné donne les détails."
 }

@@ -10,7 +10,7 @@ import i18n
 import update_check
 from i18n import t
 from web import templates, verify
-from core import _config_problems, category_names, list_users, load_feeds, ollama_url, unknown_categories
+from core import _config_problems, category_names, list_users, load_feeds, ollama_url, scoring_problems, unknown_categories
 from llm_admin import load_env_models
 
 router = APIRouter()
@@ -48,6 +48,7 @@ def dashboard(request: Request, _=Depends(verify)):
         "languages": config.LANGUAGES,
         "feedback_invite": feedback.invitation(),
         "config_check": _config_problems(request),
+        "scoring_problems": scoring_problems(),
     })
 
 

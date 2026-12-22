@@ -401,7 +401,8 @@ function Save-ScoringReport {
         [ValidateSet('Complete', 'Complete after retry', 'Partial', 'Missing')][string]$ScoringStatus = 'Complete',
         [int]$ScoredCount = 0,                 # with ExpectedCount: shown after a Partial status (issue #32)
         [int]$ExpectedCount = 0,
-        [PSCustomObject]$SourceStat = $null
+        [PSCustomObject]$SourceStat = $null,
+        [string]$FailureReason = ''            # why the scores are missing (issue #28), shown at the top
     )
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
@@ -438,6 +439,16 @@ function Save-ScoringReport {
     $sb = [System.Text.StringBuilder]::new()
     [void]$sb.AppendLine("# Generation report — $($Profile.name) — $Timestamp")
     [void]$sb.AppendLine("")
+    # Missing or partial scores are said first, with the reason and what the newsletter got instead (issue #28)
+    if ($ScoringStatus -eq 'Missing') {
+        $why = if ($FailureReason) { " $FailureReason." } else { '' }
+        [void]$sb.AppendLine("> ⚠️ **Scores missing**.$why The newsletter was built from the most recent articles and videos of each category, without highlights. The administrator is told by e-mail when ADMIN_EMAIL is set; subscribers are not.")
+        [void]$sb.AppendLine("")
+    } elseif ($ScoringStatus -eq 'Partial') {
+        $counts = if ($ExpectedCount -gt 0) { " ($ScoredCount/$ExpectedCount)" } else { '' }
+        [void]$sb.AppendLine("> ⚠️ **Scores partial**$counts. An article without a score counts as 5 (kept only to reach the minimum number of articles) and a video without a score is left out; the others were selected as usual. The administrator is told by e-mail when ADMIN_EMAIL is set; subscribers are not.")
+        [void]$sb.AppendLine("")
+    }
     [void]$sb.AppendLine("| | |")
     [void]$sb.AppendLine("|---|---|")
     [void]$sb.AppendLine("| **Scoring model** | ``$($script:OllamaModelScoring)`` |")
@@ -569,6 +580,24 @@ function Save-ScoringReport {
 }
 
 # A score as the model wrote it → integer from 1 to 10, or $null (integer written as text or as 9.0 accepted).
+function New-ScoringSchema {
+    <#
+    .SYNOPSIS
+        JSON schema of a scoring answer (issue #28): every article key required, each an integer from 1 to 10.
+        Ollama turns it into a grammar, so a small model can no longer forget a key or break the JSON.
+        categories and languages are optional objects, added only when the prompt asks for them.
+    #>
+    param([string[]]$Keys, [switch]$WithCategories, [switch]$WithLanguages)
+    $props = [ordered]@{}
+    foreach ($k in $Keys) { $props[$k] = [ordered]@{ type = 'integer'; minimum = 1; maximum = 10 } }
+    $root = [ordered]@{
+        scores = [ordered]@{ type = 'object'; properties = $props; required = @($Keys); additionalProperties = $false }
+    }
+    if ($WithCategories) { $root['categories'] = [ordered]@{ type = 'object'; additionalProperties = [ordered]@{ type = 'string' } } }
+    if ($WithLanguages)  { $root['languages']  = [ordered]@{ type = 'object'; additionalProperties = [ordered]@{ type = 'string' } } }
+    [ordered]@{ type = 'object'; properties = $root; required = @('scores') }
+}
+
 function ConvertTo-ScoreValue {
     param($Value)
     if ($null -eq $Value -or $Value -is [bool]) { return $null }
@@ -688,6 +717,7 @@ function Invoke-LlmScoring {
         return [PSCustomObject]@{ Scores = $mockScores; Categories = @{}; Languages = @{} }
     }
 
+    $script:LastScoringFailure = ''      # why no score is usable, for the report and the alert (issue #28)
     if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Scoring }
     $effectiveModel    = $PassModel.Model
     $effectiveProvider = $PassModel.Provider
@@ -714,15 +744,22 @@ function Invoke-LlmScoring {
     if ($prompt.Contains('{{LANGUAGE_RULE}}')) { $prompt = $prompt.Replace('{{LANGUAGE_RULE}}', $languageRule) }
     elseif ($languageRule) { $prompt = $prompt.TrimEnd() + "`n" + $languageRule }
 
-    Write-Log "Scoring LLM ($effectiveProvider/$effectiveModel, $articleCount articles)..." -UserName $Profile.name
-    $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
+    # The answer must follow a JSON schema with every key (issue #28), unless SCORING_STRUCTURED_OUTPUT=false
+    $useSchema = $script:ScoringStructuredOutput -ne $false
+    $schema = if ($useSchema) { New-ScoringSchema -Keys @($keyMap.Keys) -WithCategories:$hasChoice -WithLanguages:$hasUnknownLang } else { $null }
+    $cleanAnswer = {
+        param([string]$Text)
+        $t = $Text -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
+        # Keep only the JSON block between { } (ignores text before/after)
+        if ($t -match '(?s)(\{.*\})') { $t = $Matches[1] }
+        # Remove JS-style comments (// ... to end of line)
+        $t -replace '(?m)//[^\n]*', ''
+    }
+
+    Write-Log "Scoring LLM ($effectiveProvider/$effectiveModel, $articleCount articles$(if ($useSchema) { ', JSON schema' }))..." -UserName $Profile.name
+    $rawOrig = ([string](Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.2 -Think $PassModel.Think -NumCtx $PassModel.NumCtx -JsonSchema $schema)).Trim()
     Write-Log "DEBUG scoring — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
-    $raw = $rawOrig
-    $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
-    # Keep only the JSON block between { } (ignores text before/after)
-    if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
-    # Remove JS-style comments (// ... to end of line)
-    $raw = $raw -replace '(?m)//[^\n]*', ''
+    $raw = & $cleanAnswer $rawOrig
     Write-Log "Scoring OK — $($raw.Length) chars JSON" -UserName $Profile.name
     Write-Log "DEBUG scoring — keyMap ($($keyMap.Count) entries): $(($keyMap.Keys | ForEach-Object { "$_ → $($keyMap[$_].Substring(0,[Math]::Min(60,$keyMap[$_].Length)))" }) -join ' | ')" -Level "DEBUG" -UserName $Profile.name
 
@@ -730,6 +767,25 @@ function Invoke-LlmScoring {
     if (-not $answer.Strict) {
         Write-Log "Scoring JSON parsing error: $($answer.Scores.Count)/$articleCount usable score(s) recovered from partial JSON" -Level "WARN" -UserName $Profile.name
         Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
+    }
+    # Nothing usable at all (empty, cut before the first score, not JSON): the whole scoring once more, at
+    # temperature 0.1, never a third time (issue #28). A partial answer goes to the targeted retry below instead.
+    $wholeRetried = $false
+    if ($answer.Scores.Count -eq 0 -and $articleCount -gt 0) {
+        $wholeRetried = $true
+        Write-Log "Scoring: no usable score in the answer ($($rawOrig.Length) chars) — whole scoring asked again once" -Level "WARN" -UserName $Profile.name
+        try {
+            $rawOrig = ([string](Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx -JsonSchema $schema)).Trim()
+            $raw = & $cleanAnswer $rawOrig
+            $answer = Read-ScoringAnswer -Raw $raw -KeyMap $keyMap
+            if (-not $answer.Strict) {
+                Write-Log "Scoring JSON parsing error again: $($answer.Scores.Count)/$articleCount usable score(s) recovered" -Level "WARN" -UserName $Profile.name
+            }
+        }
+        catch {
+            Write-Log "Scoring: the second whole scoring failed: $_" -Level "WARN" -UserName $Profile.name
+            $script:LastScoringFailure = "Scoring failed: no usable score, and the second attempt failed: $_"
+        }
     }
 
     $scoresHt = @{}
@@ -777,7 +833,8 @@ function Invoke-LlmScoring {
         elseif ($languageRule) { $retryPrompt = $retryPrompt.TrimEnd() + "`n" + $languageRule }
         $retryPrompt += "`n`n" + (Tr 'llm.scoring.retry' ($missingShortKeys -join ', ') $subIndex.Count)
         try {
-            $retryRaw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $retryPrompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
+            $retrySchema = if ($useSchema) { New-ScoringSchema -Keys @($subIndex.KeyMap.Keys) -WithCategories:$hasChoice -WithLanguages:$hasUnknownLang } else { $null }
+            $retryRaw = ([string](Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $retryPrompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx -JsonSchema $retrySchema)).Trim()
             $retryRaw = $retryRaw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
             if ($retryRaw -match '(?s)(\{.*\})') { $retryRaw = $Matches[1] }
             $retryRaw = $retryRaw -replace '(?m)//[^\n]*', ''
@@ -800,6 +857,9 @@ function Invoke-LlmScoring {
 
     if ($scoresHt.Count -eq 0) {
         Write-Log "Scoring failed: no usable score — single-pass fallback" -Level "WARN" -UserName $Profile.name
+        if (-not $script:LastScoringFailure) {
+            $script:LastScoringFailure = "Scoring failed: no usable score in two answers ($($rawOrig.Length) characters in the last one)"
+        }
         return $null
     }
 
@@ -821,7 +881,7 @@ function Invoke-LlmScoring {
         }
         Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name
     }
-    $initiallyComplete = $answer.Strict -and @($expectedShortKeys | Where-Object {
+    $initiallyComplete = -not $wholeRetried -and $answer.Strict -and @($expectedShortKeys | Where-Object {
         -not $answer.Scores.ContainsKey($keyMap[$_])
     }).Count -eq 0
     $scored = @($expectedShortKeys | Where-Object { $scoresHt.ContainsKey($keyMap[$_]) }).Count

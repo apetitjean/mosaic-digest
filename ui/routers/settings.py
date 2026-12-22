@@ -397,11 +397,17 @@ def save_settings_mail(
     clear_smtp_password: str = Form(""),
     mail_from: str = Form(""),
     mail_from_name: str = Form(""),
+    admin_email: str = Form(""),
+    admin_email_field: str = Form(""),   # sent by the form: an empty admin_email then empties ADMIN_EMAIL
     next: str = Form(""),
     _=Depends(verify),
 ):
     if smtp_port.strip() and not smtp_port.strip().isdigit():
         return _back_with_error(request, next, "mail", t(request, "Invalid port."), "/setup/3")
+    # Administrator address (issue #28): alerts only, never the subscribers. Left as is when the form has no such field.
+    with_admin = bool(admin_email_field or admin_email.strip())
+    if admin_email.strip() and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", admin_email.strip()):
+        return _back_with_error(request, next, "mail", t(request, "Invalid administrator address."), "/setup/3")
     updates = {
         "SMTP_HOST": smtp_host.strip(),
         "SMTP_PORT": smtp_port.strip() or "587",
@@ -410,6 +416,8 @@ def save_settings_mail(
         "MAIL_FROM": mail_from.strip(),
         "MAIL_FROM_NAME": mail_from_name.strip(),
     }
+    if with_admin:
+        updates["ADMIN_EMAIL"] = admin_email.strip()
     if clear_smtp_password:
         updates["SMTP_PASSWORD"] = ""
     elif smtp_password:

@@ -434,6 +434,25 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             Get-EnvValue 'MAIL_FROM_NAME' | Should-BeString 'My news'
         }
 
+        It 'saves the administrator address, shown in Settings (issue #28)' {
+            $null = Invoke-Ui POST '/settings/mail' @(@('smtp_host', 'smtp.example.com'), @('smtp_port', '587'), @('smtp_security', 'starttls'),
+                @('smtp_user', 'me'), @('mail_from', 'news@example.com'), @('mail_from_name', 'My news'), @('admin_email', 'boss@example.com'), @('next', '/setup/4'))
+            Get-EnvValue 'ADMIN_EMAIL' | Should-BeString 'boss@example.com'
+            Get-EnvValue 'SMTP_PASSWORD' | Should-BeString 'mail-secret'
+            (Invoke-Ui GET '/setup/3').Content | Should-MatchString 'name="admin_email"[^>]*value="boss@example.com"'
+        }
+
+        It 'refuses an administrator address that is not an e-mail address' {
+            $null = Invoke-Ui POST '/settings/mail' @(@('smtp_host', 'smtp.example.com'), @('admin_email', 'not an address'), @('next', '/setup/4'))
+            Get-EnvValue 'ADMIN_EMAIL' | Should-BeString 'boss@example.com'
+        }
+
+        It 'can empty the administrator address (no alert e-mail)' {
+            $null = Invoke-Ui POST '/settings/mail' @(@('smtp_host', 'smtp.example.com'), @('smtp_port', '587'), @('smtp_security', 'starttls'),
+                @('smtp_user', 'me'), @('mail_from', 'news@example.com'), @('mail_from_name', 'My news'), @('admin_email_field', '1'), @('admin_email', ''), @('next', '/setup/4'))
+            Get-EnvValue 'ADMIN_EMAIL' | Should-BeString ''
+        }
+
         It 'never shows the password in Settings' {
             (Invoke-Ui GET '/settings').Content | Should-NotMatchString 'mail-secret'
         }
@@ -501,6 +520,16 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
 
         It 'triggers a generation with "send now"' {
             Test-Path "$script:data/generate-helene_dupont" | Should-BeTrue
+        }
+
+        It 'takes the address of the first subscriber as the administrator address (issue #28)' {
+            Get-EnvValue 'ADMIN_EMAIL' | Should-BeString 'helene@example.com'
+        }
+
+        It 'keeps the administrator address when a second subscriber is created' {
+            $null = Invoke-Ui POST '/users' @(@('name', 'Second Reader'), @('email', 'second@example.com'), @('delivery_time', '07:00'))
+            Get-EnvValue 'ADMIN_EMAIL' | Should-BeString 'helene@example.com'
+            Remove-Item "$script:data/users/second_reader" -Recurse -Force
         }
 
         It 'stores every ticked category as the explicit list (null means none for the generator)' {
