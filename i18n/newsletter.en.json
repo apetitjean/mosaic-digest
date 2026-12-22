@@ -104,6 +104,7 @@
   "llm.idx.language": "LANGUAGE",
   "llm.scoring.category_rule": "- CATEGORIES: some articles list several CATEGORIES. For each of them, also add to the JSON a \"categories\" object giving the best-fitting one, copied EXACTLY from its own list, e.g. \"categories\": { \"C05\": \"Science\" }. Do not add the other articles to it.",
   "llm.scoring.language_rule": "- LANGUAGE: some articles show \"LANGUAGE: ?\". For each of them, also add to the JSON a \"languages\" object giving the language its TITLE and CONTEXT are written in, as a two-letter ISO 639-1 code, e.g. \"languages\": { \"C07\": \"de\" }. Do not add the other articles to it.",
+  "llm.highlights.retry": "The previous answer gave only {0} key takeaways out of {1}. Write the {2} missing ones now: exactly one per article below, in the same order.",
   "llm.highlight_line": "{0}. [Category: {1}] Summary: {2}",
   "llm.mock_summary": "[MockAI] Simulated summary — pipeline check without any AI call.",
   "llm.mock_highlight.1": "[MockAI] Newsletter pipeline test without AI.",
