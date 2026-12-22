@@ -51,6 +51,10 @@ Summary C07 of the reference newsletter: two plain sentences. Nothing else happe
 Lab Notes · <SHORTDATE>
 Summary C08 of the reference newsletter: two plain sentences. Nothing else happens.
 
+📰 4 feeds · 9 articles · 6 kept
+
+▶️ 1 channel · 3 videos · 2 kept
+
 Collection: <DURATION> · Scoring: <DURATION> · Summaries: <DURATION> · <SHORTDATE> articles kept · 2 video(s)
 
 Scoring: reference-model (local Ollama, model default reasoning) · Summaries: reference-model (local Ollama, model default reasoning)

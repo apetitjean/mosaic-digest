@@ -28,10 +28,56 @@ Describe 'Reference newsletter (issue #19)' {
         $script:out.Log | Should-MatchString 'feeds: 1 from cache, 0 live'
     }
 
+    It 'shows the same source counts in the generation report' {
+        $script:out.Report | Should-MatchString '\*\*Sources read\*\* \| 4 RSS feeds, 1 YouTube channel'
+        $script:out.Report | Should-MatchString '\*\*Articles analysed / kept\*\* \| 9 / 6'
+        $script:out.Report | Should-MatchString '\*\*Videos analysed / kept\*\* \| 3 / 2'
+    }
+
     It 'gives the newsletter <_> as recorded' -ForEach @('expected.html', 'expected.md', 'expected-prompts.txt') {
         if ($script:updating) { Set-ItResult -Skipped -Because 'MOSAIC_UPDATE_REFERENCE=1: the reference was rewritten, review the diff' }
         $expected = Get-Content "$script:fixtures/$_" -Raw
         $diff = Compare-ReferenceText -Expected $expected -Actual $script:files[$_] -Name $_
         if ($diff) { throw $diff }
+    }
+}
+
+Describe 'Reference newsletter without YouTube (issue #27)' {
+    BeforeAll {
+        . "$PSScriptRoot/../helpers/ReferenceNewsletter.ps1"
+        $script:out = Invoke-ReferenceNewsletter -Port 18701 -WithoutYouTube
+    }
+    AfterAll { if ($script:out) { Remove-Item $script:out.Root -Recurse -Force -ErrorAction SilentlyContinue } }
+
+    It 'omits the YouTube chip and keeps the RSS counts' {
+        $script:out.ExitCode | Should-Be 0
+        $script:out.Html | Should-MatchString '📰 4 feeds · 9 articles · 6 kept'
+        $script:out.Html | Should-NotMatchString '▶️'
+        $script:out.Html | Should-NotMatchString 'channels'
+        $script:out.Markdown | Should-NotMatchString '▶️'
+        $script:out.Report | Should-NotMatchString 'YouTube'
+        $script:out.Report | Should-NotMatchString 'Videos analysed'
+        $script:out.Report | Should-MatchString '\*\*Articles analysed / kept\*\* \| 9 / 6'
+    }
+}
+
+Describe 'Reference newsletter comparison variants (issue #27)' {
+    BeforeAll {
+        . "$PSScriptRoot/../helpers/ReferenceNewsletter.ps1"
+        $script:out = Invoke-ReferenceNewsletter -Port 18702 -WithVariants
+    }
+    AfterAll { if ($script:out) { Remove-Item $script:out.Root -Recurse -Force -ErrorAction SilentlyContinue } }
+
+    It 'renders source counts in each variant footer' {
+        $script:out.ExitCode | Should-Be 0
+        $script:out.HtmlFiles.Count | Should-Be 2
+        foreach ($file in $script:out.HtmlFiles) {
+            $file.Content | Should-MatchString '📰 4 feeds · 9 articles · 6 kept'
+            $file.Content | Should-MatchString '▶️ 1 channel · 3 videos · 2 kept'
+            $file.Content | Should-MatchString 'Scoring: reference-model'
+        }
+        $names = $script:out.HtmlFiles.Name -join ' '
+        $names | Should-MatchString 'alpha'
+        $names | Should-MatchString 'beta'
     }
 }

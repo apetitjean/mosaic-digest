@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Added
+- The newsletter footer and generation report show what was read (#27): enabled RSS feeds and YouTube channels attempted during collection, articles and videos analysed after de-duplication and the already-seen filter, and items actually kept in each variant. Source failures appear only when non-zero, the YouTube chip is omitted when the subscriber has no YouTube source, and labels are localized in every shipped language. The same `SourceStat` object feeds the HTML, Markdown archive and administrator report.
+
 ## [1.5.2] - 2026-12-22
 
 ### Fixed

@@ -102,7 +102,12 @@ function Compare-ReferenceText {
 }
 
 function Invoke-ReferenceNewsletter {
-    param([int]$Port = 18700, [string]$Root = (Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-reference-$PID-$(Get-Random)"))
+    param(
+        [int]$Port = 18700,
+        [string]$Root = (Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-reference-$PID-$(Get-Random)"),
+        [switch]$WithoutYouTube,
+        [switch]$WithVariants
+    )
     $repo = (Resolve-Path "$PSScriptRoot/../..").Path
     $now = [datetime]::UtcNow
     $items = Get-Content "$script:ReferenceDir/items.json" -Raw | ConvertFrom-Json
@@ -116,10 +121,29 @@ function Invoke-ReferenceNewsletter {
         # A disposable Mosaic folder: code from the repository, data from the fixtures
         New-Item -ItemType Directory -Path "$Root/users/reference", "$Root/cache/youtube", "$Root/out" -Force | Out-Null
         foreach ($f in 'prompts', 'i18n') { Copy-Item "$repo/$f" $Root -Recurse }
-        (Get-Content "$script:ReferenceDir/feeds.reference.json" -Raw).Replace('{{MOCK}}', $mock.Url) | Set-Content "$Root/feeds.json" -Encoding utf8NoBOM
-        Copy-Item "$script:ReferenceDir/profile.json" "$Root/users/reference/profile.json"
+        $feedsText = (Get-Content "$script:ReferenceDir/feeds.reference.json" -Raw).Replace('{{MOCK}}', $mock.Url)
+        if ($WithoutYouTube) {
+            $feeds = $feedsText | ConvertFrom-Json
+            foreach ($category in $feeds.categories) {
+                $category.feeds = @($category.feeds | Where-Object { $_.url -notmatch 'youtube\.com/feeds/videos\.xml' })
+            }
+            $feedsText = $feeds | ConvertTo-Json -Depth 10
+        }
+        $feedsText | Set-Content "$Root/feeds.json" -Encoding utf8NoBOM
+        $profileText = Get-Content "$script:ReferenceDir/profile.json" -Raw
+        if ($WithVariants) {
+            $profile = $profileText | ConvertFrom-Json
+            $profile | Add-Member -NotePropertyName compare_variants -NotePropertyValue @(
+                [pscustomobject]@{ name = 'alpha'; scoring_provider = 'ollama'; scoring_model = 'reference-model'; summaries_provider = 'ollama'; summaries_model = 'reference-model' },
+                [pscustomobject]@{ name = 'beta'; scoring_provider = 'ollama'; scoring_model = 'reference-model'; summaries_provider = 'ollama'; summaries_model = 'reference-model' }
+            )
+            $profileText = $profile | ConvertTo-Json -Depth 10
+        }
+        $profileText | Set-Content "$Root/users/reference/profile.json" -Encoding utf8NoBOM
         Set-Content "$Root/users/reference/seen_articles.json" '[]' -NoNewline
-        ConvertTo-ReferenceYoutubeFeed -Videos @($items.youtube) -Now $now | Set-Content "$Root/cache/youtube/UCreferenceAgentTalks.xml" -Encoding utf8NoBOM
+        if (-not $WithoutYouTube) {
+            ConvertTo-ReferenceYoutubeFeed -Videos @($items.youtube) -Now $now | Set-Content "$Root/cache/youtube/UCreferenceAgentTalks.xml" -Encoding utf8NoBOM
+        }
         @(
             "OLLAMA_URL=$($mock.Url)", 'OLLAMA_MODEL_SCORING=reference-model', 'OLLAMA_MODEL_SUMMARIES=reference-model',
             'DEFAULT_SCORING_PROVIDER=ollama', 'DEFAULT_SUMMARIES_PROVIDER=ollama', 'TRACKING_URL=', 'TIDES_API_KEY='
@@ -129,16 +153,22 @@ function Invoke-ReferenceNewsletter {
         $p = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$repo/Invoke-NewsletterGeneration.ps1", '-User', 'reference', '-TestMode' `
             -Environment @{ MOSAIC_DIR = $Root; MOSAIC_LOG_FILE = $log; MOSAIC_TEST_OUTPUT_DIR = "$Root/out"; MOSAIC_TIMEZONE = 'UTC' } `
             -WorkingDirectory $repo -Wait -PassThru -NoNewWindow -RedirectStandardOutput "$Root/stdout.txt" -RedirectStandardError "$Root/stderr.txt"
-        $html = Get-ChildItem "$Root/out" -Filter '*.html' | Select-Object -First 1
+        $htmlFiles = @(Get-ChildItem "$Root/out" -Filter '*.html' | Sort-Object Name)
+        $html = $htmlFiles | Select-Object -First 1
         $md = Get-ChildItem "$Root/archives" -Recurse -Filter '*.md' -ErrorAction SilentlyContinue | Select-Object -First 1
+        $report = Get-ChildItem "$Root/users/reference/reports" -Filter '*.md' -ErrorAction SilentlyContinue | Select-Object -First 1
         [pscustomobject]@{
             ExitCode = $p.ExitCode
             Html     = $(if ($html) { ConvertTo-ReferenceText (Get-Content $html.FullName -Raw) } else { '' })
             Markdown = $(if ($md) { ConvertTo-ReferenceText (Get-Content $md.FullName -Raw) } else { '' })
+            Report   = $(if ($report) { Get-Content $report.FullName -Raw } else { '' })
             Prompts  = ConvertTo-ReferenceText ((@($mock.Requests.ToArray()) | Where-Object Path -eq '/api/generate' | ForEach-Object {
                            try { ($_.Body | ConvertFrom-Json).prompt } catch { $_.Body } }) -join "`n`n===== next LLM call =====`n`n")
             Log      = $(if (Test-Path $log) { Get-Content $log -Raw } else { '' })
             Requests = @($mock.Requests.ToArray())
+            HtmlFiles = @($htmlFiles | ForEach-Object {
+                [pscustomobject]@{ Name = $_.Name; Content = ConvertTo-ReferenceText (Get-Content $_.FullName -Raw) }
+            })
             Root     = $Root
         }
     } finally {

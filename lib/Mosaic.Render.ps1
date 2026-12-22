@@ -21,6 +21,99 @@ function Remove-HtmlTag {
     return ([regex]::Replace($Text, '\s+', ' ')).Trim()
 }
 
+function Get-NewsletterItemCount {
+    param(
+        [System.Collections.Specialized.OrderedDictionary]$Items,
+        [bool]$Video
+    )
+    $count = 0
+    if ($Items) {
+        foreach ($category in @($Items.Keys)) {
+            foreach ($item in @($Items[$category])) {
+                $isVideo = if ($item.PSObject.Properties['IsVideo']) { [bool]$item.IsVideo } else { $false }
+                if ($isVideo -eq $Video) { $count++ }
+            }
+        }
+    }
+    $count
+}
+
+function New-NewsletterSourceStat {
+    <#
+    .SYNOPSIS
+        Builds the source/item counts shared by the newsletter footer and generation report (issue #27).
+    .DESCRIPTION
+        SourceResults contains one entry per feed attempted during collection: Url, Type (RSS or YouTube),
+        Category and Failed. When Profile is supplied, only its enabled categories and feed_overrides count.
+        AnalysedArticles is the post-deduplication/post-seen selection sent to scoring. KeptArticles and
+        KeptVideos are the final selections rendered in the newsletter.
+    #>
+    param(
+        [object[]]$SourceResults = @(),
+        [System.Collections.Specialized.OrderedDictionary]$AnalysedArticles,
+        [System.Collections.Specialized.OrderedDictionary]$KeptArticles,
+        [System.Collections.Specialized.OrderedDictionary]$KeptVideos = $null,
+        [PSCustomObject]$Profile = $null
+    )
+
+    $sources = @{}
+    foreach ($result in @($SourceResults)) {
+        if (-not $result.Url) { continue }
+        if ($Profile) {
+            if (-not $Profile.categories -or $result.Category -notin $Profile.categories) { continue }
+            if ($Profile.feed_overrides -and
+                $Profile.feed_overrides.PSObject.Properties.Name -contains $result.Category) {
+                $enabled = @($Profile.feed_overrides.($result.Category))
+                if ($enabled.Count -gt 0 -and $result.Url -notin $enabled) { continue }
+            }
+        }
+        $type = if ($result.Type -eq 'YouTube') { 'YouTube' } else { 'RSS' }
+        if (-not $sources.ContainsKey($result.Url)) {
+            $sources[$result.Url] = [pscustomobject]@{ Type = $type; Failed = [bool]$result.Failed; Succeeded = -not $result.Failed }
+        }
+        # A source present in several categories is read once. Any successful read clears its error.
+        if (-not $result.Failed) {
+            $sources[$result.Url].Failed = $false
+            $sources[$result.Url].Succeeded = $true
+        }
+        elseif (-not $sources[$result.Url].Succeeded) {
+            $sources[$result.Url].Failed = $true
+        }
+    }
+
+    $rss = @($sources.Values | Where-Object Type -eq 'RSS')
+    $youtube = @($sources.Values | Where-Object Type -eq 'YouTube')
+    [pscustomobject]@{
+        RssSources = $rss.Count
+        RssFailed = @($rss | Where-Object Failed).Count
+        YoutubeSources = $youtube.Count
+        YoutubeFailed = @($youtube | Where-Object Failed).Count
+        ArticlesAnalysed = Get-NewsletterItemCount -Items $AnalysedArticles -Video $false
+        VideosAnalysed = Get-NewsletterItemCount -Items $AnalysedArticles -Video $true
+        ArticlesKept = Get-NewsletterItemCount -Items $KeptArticles -Video $false
+        VideosKept = Get-NewsletterItemCount -Items $KeptVideos -Video $true
+    }
+}
+
+function Get-NewsletterSourceStatText {
+    param([PSCustomObject]$SourceStat)
+    if (-not $SourceStat) { return @() }
+    $parts = @()
+    if ($SourceStat.RssSources -gt 0 -or $SourceStat.ArticlesAnalysed -gt 0) {
+        $key = if ($SourceStat.RssSources -eq 1) { 'footer.rss_source_one' } else { 'footer.rss_source_many' }
+        $source = Tr $key $SourceStat.RssSources
+        if ($SourceStat.RssFailed -gt 0) { $source = Tr 'footer.source_failed' $source $SourceStat.RssFailed }
+        $parts += Tr 'footer.rss_counts' $source $SourceStat.ArticlesAnalysed $SourceStat.ArticlesKept
+    }
+    if ($SourceStat.YoutubeSources -gt 0) {
+        $key = if ($SourceStat.YoutubeSources -eq 1) { 'footer.youtube_source_one' } else { 'footer.youtube_source_many' }
+        $source = Tr $key $SourceStat.YoutubeSources
+        if ($SourceStat.YoutubeFailed -gt 0) { $source = Tr 'footer.source_failed' $source $SourceStat.YoutubeFailed }
+        $parts += Tr 'footer.youtube_counts' $source $SourceStat.VideosAnalysed $SourceStat.VideosKept
+    }
+    $parts
+}
+
 function Build-NewsletterHtml {
     param(
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
@@ -30,7 +123,8 @@ function Build-NewsletterHtml {
         [System.Collections.Specialized.OrderedDictionary]$VideosByCategory = $null,
         [string]$DailyInfoIconHtml = "",
         [string]$DailyInfoBodyHtml = "",
-        [string]$ModelInfo         = ""
+        [string]$ModelInfo         = "",
+        [PSCustomObject]$SourceStat = $null
     )
 
     $dateStr    = (Get-Date).ToString((Tr 'date.long'), $script:Culture)
@@ -155,6 +249,9 @@ function Build-NewsletterHtml {
     [void]$html.AppendLine('  </div>')
 
     [void]$html.AppendLine('  <div class="nl-footer" style="background:#f8f9fa;border-radius:0 0 8px 8px;padding:12px 20px;border-top:1px solid #e0e0e0;">')
+    foreach ($line in @(Get-NewsletterSourceStatText -SourceStat $SourceStat)) {
+        [void]$html.AppendLine("    <p class=`"nl-footer-text`" style=`"color:#888;font-size:11px;margin:0 0 4px;text-align:center;`">$(ConvertTo-HtmlEncoded $line)</p>")
+    }
     [void]$html.AppendLine("    <p class=`"nl-footer-text`" style=`"color:#888;font-size:11px;margin:0;text-align:center;`">$(ConvertTo-HtmlEncoded $TimingStr)</p>")
     if ($ModelInfo) {
         [void]$html.AppendLine("    <p style=`"color:#aaa;font-size:10px;margin:4px 0 0;text-align:center;`">$(ConvertTo-HtmlEncoded $ModelInfo)</p>")

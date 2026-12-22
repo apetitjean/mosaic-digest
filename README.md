@@ -262,7 +262,7 @@ Docker only (`.env`): `UI_PORT` (default `8080`), `YT_CACHE_REFRESH_UTC` (defaul
 Each reader has a folder with:
 - `profile.json` — settings (below)
 - `seen_articles.json` — URLs already sent (7-day de-duplication)
-- `reports/` — scoring report of each run, including `Complete`, `Partial` or `Missing` scoring status
+- `reports/` — scoring report of each run, including `Complete`, `Partial` or `Missing` scoring status and the sources read, items analysed and items kept (same counts as the newsletter footer)
 
 Fields (only `name` and `email` are required):
 
