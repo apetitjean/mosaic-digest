@@ -51,7 +51,7 @@ Describe 'Reference newsletter without YouTube (issue #27)' {
 
     It 'omits the YouTube chip and keeps the RSS counts' {
         $script:out.ExitCode | Should-Be 0
-        $script:out.Html | Should-MatchString '📰 4 feeds · 9 articles · 6 kept'
+        $script:out.Html | Should-MatchString '📰 4 feeds · 9 new articles · 6 kept'
         $script:out.Html | Should-NotMatchString '▶️'
         $script:out.Html | Should-NotMatchString 'channels'
         $script:out.Markdown | Should-NotMatchString '▶️'
@@ -72,8 +72,8 @@ Describe 'Reference newsletter comparison variants (issue #27)' {
         $script:out.ExitCode | Should-Be 0
         $script:out.HtmlFiles.Count | Should-Be 2
         foreach ($file in $script:out.HtmlFiles) {
-            $file.Content | Should-MatchString '📰 4 feeds · 9 articles · 6 kept'
-            $file.Content | Should-MatchString '▶️ 1 channel · 3 videos · 2 kept'
+            $file.Content | Should-MatchString '📰 4 feeds · 9 new articles · 6 kept'
+            $file.Content | Should-MatchString '▶️ 1 channel · 3 new videos · 2 kept'
             $file.Content | Should-MatchString 'Scoring: reference-model'
         }
         $names = $script:out.HtmlFiles.Name -join ' '

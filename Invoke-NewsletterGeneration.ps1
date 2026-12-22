@@ -479,8 +479,7 @@ foreach ($userDir in $userDirs) {
         $sourceStat = New-NewsletterSourceStat -SourceResults $sourceResults `
             -AnalysedArticles $userArticles -KeptArticles $filteredArticles -KeptVideos $topVideos -Profile $profile
         $timingParts = @((Tr 'footer.collect' (Format-Elapsed $timeCollecte)), (Tr 'footer.scoring' (Format-Elapsed $timeScoring)),
-                         (Tr 'footer.summaries' (Format-Elapsed $timeOllama)), (Tr 'footer.kept' $filteredCount $articleCount))
-        if ($selectedVidCount -gt 0) { $timingParts += (Tr 'footer.videos' $selectedVidCount) }
+                         (Tr 'footer.summaries' (Format-Elapsed $timeOllama)))   # counts: source lines above (issue #27)
         if ($MockAI.IsPresent)       { $timingParts += (Tr 'footer.mock') }
         $timingStr   = $timingParts -join ' · '
         # Effective models of the current variant
