@@ -400,7 +400,8 @@ function Save-ScoringReport {
         [int]$UnknownLanguageKept = 0,
         [ValidateSet('Complete', 'Complete after retry', 'Partial', 'Missing')][string]$ScoringStatus = 'Complete',
         [int]$ScoredCount = 0,                 # with ExpectedCount: shown after a Partial status (issue #32)
-        [int]$ExpectedCount = 0
+        [int]$ExpectedCount = 0,
+        [PSCustomObject]$SourceStat = $null
     )
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
@@ -443,6 +444,24 @@ function Save-ScoringReport {
     $statusText = if ($ScoringStatus -eq 'Partial' -and $ExpectedCount -gt 0) { "Partial ($ScoredCount/$ExpectedCount)" } else { $ScoringStatus }
     [void]$sb.AppendLine("| **Scoring status** | $statusText |")
     [void]$sb.AppendLine("| **Score threshold** | $threshold / 10 |")
+    if ($SourceStat) {
+        $sourceParts = @()
+        if ($SourceStat.RssSources -gt 0) {
+            $rssText = "$($SourceStat.RssSources) RSS $(if ($SourceStat.RssSources -eq 1) { 'feed' } else { 'feeds' })"
+            if ($SourceStat.RssFailed -gt 0) { $rssText += " ($($SourceStat.RssFailed) failed)" }
+            $sourceParts += $rssText
+        }
+        if ($SourceStat.YoutubeSources -gt 0) {
+            $ytText = "$($SourceStat.YoutubeSources) YouTube $(if ($SourceStat.YoutubeSources -eq 1) { 'channel' } else { 'channels' })"
+            if ($SourceStat.YoutubeFailed -gt 0) { $ytText += " ($($SourceStat.YoutubeFailed) failed)" }
+            $sourceParts += $ytText
+        }
+        if ($sourceParts.Count -gt 0) { [void]$sb.AppendLine("| **Sources read** | $($sourceParts -join ', ') |") }
+        [void]$sb.AppendLine("| **Articles analysed / kept** | $($SourceStat.ArticlesAnalysed) / $($SourceStat.ArticlesKept) |")
+        if ($SourceStat.YoutubeSources -gt 0 -or $SourceStat.VideosAnalysed -gt 0) {
+            [void]$sb.AppendLine("| **Videos analysed / kept** | $($SourceStat.VideosAnalysed) / $($SourceStat.VideosKept) |")
+        }
+    }
     [void]$sb.AppendLine("| **Articles kept** | $retenuArts / $totalArts |")
     if ($totalVids -gt 0) {
         [void]$sb.AppendLine("| **Videos selected** | $retenuVids / $totalVids |")
