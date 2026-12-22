@@ -63,10 +63,15 @@ function Build-ArticleIndex {
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
         [switch]$IncludeSourceDate,
         [hashtable]$Scores = $null,
-        [switch]$MarkUnknownLanguage          # "LANGUAGE: ?" on items of unknown language (issue #11)
+        [switch]$MarkUnknownLanguage,         # "LANGUAGE: ?" on items of unknown language (issue #11)
+        [System.Collections.Specialized.OrderedDictionary]$ExistingKeyMap = $null
     )
     $sb  = [System.Text.StringBuilder]::new()
     $map = [ordered]@{}
+    $reverseMap = @{}
+    if ($ExistingKeyMap) {
+        foreach ($entry in $ExistingKeyMap.GetEnumerator()) { $reverseMap[$entry.Value] = $entry.Key }
+    }
     $n   = 0
     foreach ($cat in $ArticlesByCategory.Keys) {
         $arts = $ArticlesByCategory[$cat]
@@ -76,7 +81,10 @@ function Build-ArticleIndex {
         foreach ($a in $arts) {
             $n++
             $key      = if ($a.Link) { $a.Link } else { $a.Title }
-            $shortKey = "C{0:D2}" -f $n
+            $shortKey = if ($ExistingKeyMap) {
+                $reverseMap[$key]
+            } else { "C{0:D2}" -f $n }
+            if (-not $shortKey) { throw "No existing key for article: $key" }
             $map[$shortKey] = $key
             [void]$sb.AppendLine("- $(Tr 'llm.idx.key'): $shortKey")
             [void]$sb.AppendLine("  $(Tr 'llm.idx.title'): $($a.Title)")
@@ -351,7 +359,8 @@ function Save-ScoringReport {
         [string]$Timestamp,
         [hashtable]$ChosenCategories = @{},
         [object[]]$LanguageDropped = @(),         # items dropped by source language (issue #11)
-        [int]$UnknownLanguageKept = 0
+        [int]$UnknownLanguageKept = 0,
+        [ValidateSet('Complete', 'Partial', 'Missing')][string]$ScoringStatus = 'Complete'
     )
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
@@ -391,6 +400,7 @@ function Save-ScoringReport {
     [void]$sb.AppendLine("| | |")
     [void]$sb.AppendLine("|---|---|")
     [void]$sb.AppendLine("| **Scoring model** | ``$($script:OllamaModelScoring)`` |")
+    [void]$sb.AppendLine("| **Scoring status** | $ScoringStatus |")
     [void]$sb.AppendLine("| **Score threshold** | $threshold / 10 |")
     [void]$sb.AppendLine("| **Articles kept** | $retenuArts / $totalArts |")
     if ($totalVids -gt 0) {
@@ -498,6 +508,89 @@ function Save-ScoringReport {
     Write-Log "Scoring report → $reportFile" -UserName $Profile.name
 }
 
+function Read-ScoringAnswer {
+    <#
+    .SYNOPSIS
+        Reads a scoring answer strictly, then recovers only unambiguous score entries when strict JSON fails.
+    .DESCRIPTION
+        Returns Scores (original article keys), Categories, Languages and Strict. Recovery accepts
+        only "Cnn": integer from 1 to 10 delimited by a comma, closing brace or closing bracket. It never
+        repairs arbitrary JSON and never guesses a malformed value. Categories and languages require strict JSON.
+    #>
+    param([string]$Raw, [System.Collections.Specialized.OrderedDictionary]$KeyMap)
+
+    $result = [PSCustomObject]@{
+        Scores = @{}; Categories = $null; Languages = $null; Strict = $true
+    }
+    try {
+        $answer = $Raw | ConvertFrom-Json -ErrorAction Stop
+        $result.Strict = $true
+        if ($answer.PSObject.Properties['scores'] -and $answer.scores) {
+            foreach ($property in $answer.scores.PSObject.Properties) {
+                # Preserve the original strict-JSON behavior, including conversion errors and unknown keys.
+                $key = if ($KeyMap.Contains($property.Name)) { $KeyMap[$property.Name] } else { $property.Name }
+                $result.Scores[$key] = [int]$property.Value
+            }
+        }
+        if ($answer.PSObject.Properties['categories']) { $result.Categories = $answer.categories }
+        if ($answer.PSObject.Properties['languages']) { $result.Languages = $answer.languages }
+        return $result
+    }
+    catch {
+        $result.Strict = $false
+    }
+
+    # Conservative recovery: inspect only the scores object, never another object in the answer.
+    # Walk JSON strings and braces so a brace inside a quoted value cannot end the block early.
+    $scoresBlock = $null
+    $scoresMatch = [regex]::Match($Raw, '"scores"\s*:\s*\{')
+    if ($scoresMatch.Success) {
+        $start = $scoresMatch.Index + $scoresMatch.Length - 1
+        $depth = 0
+        $inString = $false
+        $escaped = $false
+        for ($i = $start; $i -lt $Raw.Length; $i++) {
+            $char = $Raw[$i]
+            if ($inString) {
+                if ($escaped) { $escaped = $false; continue }
+                if ($char -eq '\') { $escaped = $true; continue }
+                if ($char -eq '"') { $inString = $false }
+                continue
+            }
+            if ($char -eq '"') { $inString = $true; continue }
+            if ($char -eq '{') { $depth++ }
+            elseif ($char -eq '}') {
+                $depth--
+                if ($depth -eq 0) {
+                    $scoresBlock = $Raw.Substring($start, $i - $start + 1)
+                    break
+                }
+                if ($depth -lt 0) { break }
+            }
+        }
+        if ($null -eq $scoresBlock -and $depth -gt 0 -and -not $inString) {
+            # A truncated answer can still contain complete entries. Keep the open block, but only
+            # entries ending at a comma or at the end of the available text are considered below.
+            $scoresBlock = $Raw.Substring($start)
+        }
+    }
+    if ($null -eq $scoresBlock) { return $result }
+
+    # A complete entry ends at a JSON delimiter. A malformed entry such as
+    # "C03" 7 is not guessed; its key remains missing and can be asked for in the targeted retry.
+    $pattern = '(?m)"(C\d+)"\s*:\s*(\d{1,2})\s*(?=,|\}|\]|$)'
+    foreach ($match in [regex]::Matches($scoresBlock, $pattern)) {
+        $shortKey = $match.Groups[1].Value
+        $value = [int]$match.Groups[2].Value
+        if (-not $KeyMap.Contains($shortKey) -or $value -lt 1 -or $value -gt 10) { continue }
+        $key = $KeyMap[$shortKey]
+        if (-not $result.Scores.ContainsKey($key)) {
+            $result.Scores[$key] = $value
+        }
+    }
+    return $result
+}
+
 function Invoke-LlmScoring {
     param(
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
@@ -531,7 +624,8 @@ function Invoke-LlmScoring {
     # Scoring template in the subscriber's language (prompts/<lang>/scoring.txt, English otherwise)
     $scoringFile = Get-PromptPath -BaseDir $script:BaseDir -Lang $Profile.language -Name 'scoring.txt'
     if (-not (Test-Path $scoringFile)) { throw "Scoring prompt missing: $scoringFile" }
-    $prompt = Get-Content $scoringFile -Raw -Encoding UTF8
+    $promptTemplateText = Get-Content $scoringFile -Raw -Encoding UTF8
+    $prompt = $promptTemplateText
     $profileDesc = if ($Profile.PSObject.Properties['description'] -and $Profile.description) { $Profile.description.Trim() } else { "" }
     $prompt = $prompt.Replace('{{USER_PROFILE}}',   $profileDesc)
     $prompt = $prompt.Replace('{{USER_NAME}}',      $Profile.name)
@@ -558,36 +652,94 @@ function Invoke-LlmScoring {
     Write-Log "Scoring OK — $($raw.Length) chars JSON" -UserName $Profile.name
     Write-Log "DEBUG scoring — keyMap ($($keyMap.Count) entries): $(($keyMap.Keys | ForEach-Object { "$_ → $($keyMap[$_].Substring(0,[Math]::Min(60,$keyMap[$_].Length)))" }) -join ' | ')" -Level "DEBUG" -UserName $Profile.name
 
-    try {
-        $result   = $raw | ConvertFrom-Json
-        $scoresHt = @{}
-        $scoreOffset = Get-EffectiveScoreOffset $Profile
-        if ($scoreOffset -ne 0) { Write-Log "Scoring: scores shifted by $($scoreOffset.ToString('+0;-0')) (profile setting or SCORE_OFFSET)" -UserName $Profile.name }
-        if ($result.scores) {
-            $result.scores.PSObject.Properties | ForEach-Object {
-                $matched = $keyMap.Contains($_.Name)
-                $originalKey = if ($matched) { $keyMap[$_.Name] } else { $_.Name }
-                Write-Log "DEBUG scoring — LLM key '$($_.Name)' score=$($_.Value) → keyMap match=$matched → originalKey='$($originalKey.Substring(0,[Math]::Min(80,$originalKey.Length)))'" -Level "DEBUG" -UserName $Profile.name
-                $noteBrute = [int]$_.Value
-                $scoresHt[$originalKey] = if ($scoreOffset -ne 0) { [Math]::Min(10, [Math]::Max(1, $noteBrute + $scoreOffset)) } else { $noteBrute }
+    $answer = Read-ScoringAnswer -Raw $raw -KeyMap $keyMap
+    if (-not $answer.Strict) {
+        Write-Log "Scoring JSON parsing error: $($answer.Scores.Count)/$articleCount usable score(s) recovered from partial JSON" -Level "WARN" -UserName $Profile.name
+        Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
+    }
+
+    $scoresHt = @{}
+    $scoreOffset = Get-EffectiveScoreOffset $Profile
+    if ($scoreOffset -ne 0) { Write-Log "Scoring: scores shifted by $($scoreOffset.ToString('+0;-0')) (profile setting or SCORE_OFFSET)" -UserName $Profile.name }
+    foreach ($entry in $answer.Scores.GetEnumerator()) {
+        $scoresHt[$entry.Key] = if ($scoreOffset -ne 0) {
+            [Math]::Min(10, [Math]::Max(1, [int]$entry.Value + $scoreOffset))
+        } else { [int]$entry.Value }
+    }
+
+    # One targeted retry at most, for items left without a usable score. Never retry when every
+    # score is missing: that is the total-failure fallback below, not a partial answer.
+    $expectedShortKeys = @($keyMap.Keys)
+    $missingShortKeys = @($expectedShortKeys | Where-Object {
+        $originalKey = $keyMap[$_]
+        -not $scoresHt.ContainsKey($originalKey)
+    })
+    if ($missingShortKeys.Count -gt 0 -and $missingShortKeys.Count -lt $articleCount -and $scoresHt.Count -gt 0) {
+        $missingOriginal = @($missingShortKeys | ForEach-Object { $keyMap[$_] })
+        Write-Log "Scores missing: $($missingShortKeys.Count)/$articleCount ($($missingShortKeys -join ', ')) — targeted retry" -Level "WARN" -UserName $Profile.name
+        $subDict = [ordered]@{}
+        foreach ($cat in $ArticlesByCategory.Keys) {
+            $picked = @($ArticlesByCategory[$cat] | Where-Object {
+                $articleKey = if ($_.Link) { $_.Link } else { $_.Title }
+                $missingOriginal -contains $articleKey
+            })
+            if ($picked.Count -gt 0) { $subDict[$cat] = $picked }
+        }
+        $subIndex = Build-ArticleIndex -ArticlesByCategory $subDict -MarkUnknownLanguage:$DetectLanguage -ExistingKeyMap $keyMap
+        # Build the retry from the untouched template: replacing values in the resolved prompt could
+        # also alter numbers or keys in its JSON example and rules.
+        $retryPrompt = $promptTemplateText
+        $retryPrompt = $retryPrompt.Replace('{{USER_PROFILE}}',   $profileDesc)
+        $retryPrompt = $retryPrompt.Replace('{{USER_NAME}}',      $Profile.name)
+        $retryPrompt = $retryPrompt.Replace('{{LANGUAGE}}',       (Get-LanguageName $Profile.language))
+        $retryPrompt = $retryPrompt.Replace('{{ARTICLE_COUNT}}',  [string]$subIndex.Count)
+        $retryPrompt = $retryPrompt.Replace('{{ARTICLES}}',       $subIndex.Text)
+        $retryPrompt = $retryPrompt.Replace('{{CATEGORY_RULE}}',  $(if ($hasChoice) { Tr 'llm.scoring.category_rule' } else { '' }))
+        if ($retryPrompt.Contains('{{LANGUAGE_RULE}}')) { $retryPrompt = $retryPrompt.Replace('{{LANGUAGE_RULE}}', $languageRule) }
+        elseif ($languageRule) { $retryPrompt = $retryPrompt.TrimEnd() + "`n" + $languageRule }
+        $retryPrompt += "`n`n" + (Tr 'llm.scoring.retry' ($missingShortKeys -join ', ') $subIndex.Count)
+        try {
+            $retryRaw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $retryPrompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
+            $retryRaw = $retryRaw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
+            if ($retryRaw -match '(?s)(\{.*\})') { $retryRaw = $Matches[1] }
+            $retryRaw = $retryRaw -replace '(?m)//[^\n]*', ''
+            $retryAnswer = Read-ScoringAnswer -Raw $retryRaw -KeyMap $subIndex.KeyMap
+            foreach ($entry in $retryAnswer.Scores.GetEnumerator()) {
+                if ($scoresHt.ContainsKey($entry.Key)) { continue }
+                $scoresHt[$entry.Key] = if ($scoreOffset -ne 0) {
+                    [Math]::Min(10, [Math]::Max(1, [int]$entry.Value + $scoreOffset))
+                } else { [int]$entry.Value }
             }
         }
-        Write-Log "DEBUG scoring — final scores ($($scoresHt.Count) entries)" -Level "DEBUG" -UserName $Profile.name
-        $labels = @{}
-        foreach ($c in $ArticlesByCategory.Keys) { $labels[$c] = (Get-CategoryMeta $c).Label }
-        $catAnswer = if ($result.PSObject.Properties['categories']) { $result.categories } else { $null }
-        $chosen = Resolve-ChosenCategory -Answer $catAnswer -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
-        if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
-        $languages = @{}
-        if ($hasUnknownLang) {
-            $langAnswer = if ($result.PSObject.Properties['languages']) { $result.languages } else { $null }
-            $languages = Resolve-DetectedLanguage -Answer $langAnswer -KeyMap $keyMap
-            Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name
+        catch {
+            Write-Log "Scoring targeted retry failed: $_ — keeping recovered scores" -Level "WARN" -UserName $Profile.name
         }
-        return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen; Languages = $languages }
-    } catch {
-        Write-Log "Scoring JSON parsing error: $_ — single-pass fallback" -Level "WARN" -UserName $Profile.name
-        Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
+        $stillMissing = @($missingOriginal | Where-Object { -not $scoresHt.ContainsKey($_) })
+        if ($stillMissing.Count -gt 0) {
+            Write-Log "Scores still missing after the targeted retry: $($stillMissing.Count) — no second retry" -Level "WARN" -UserName $Profile.name
+        }
+    }
+
+    if ($scoresHt.Count -eq 0) {
+        Write-Log "Scoring failed: no usable score — single-pass fallback" -Level "WARN" -UserName $Profile.name
         return $null
     }
+
+    $labels = @{}
+    foreach ($c in $ArticlesByCategory.Keys) { $labels[$c] = (Get-CategoryMeta $c).Label }
+    $chosen = Resolve-ChosenCategory -Answer $answer.Categories -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
+    if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
+    $languages = @{}
+    if ($hasUnknownLang) {
+        $languages = Resolve-DetectedLanguage -Answer $answer.Languages -KeyMap $keyMap
+        Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name
+    }
+    $initiallyComplete = $answer.Strict -and @($expectedShortKeys | Where-Object {
+        -not $answer.Scores.ContainsKey($keyMap[$_])
+    }).Count -eq 0
+    $status = if ($initiallyComplete) { 'Complete' } else { 'Partial' }
+    if ($status -eq 'Partial') {
+        Write-Log "Scoring partial: $($scoresHt.Count)/$articleCount score(s) available" -Level "WARN" -UserName $Profile.name
+    }
+    return [PSCustomObject]@{ Scores = $scoresHt; Categories = $chosen; Languages = $languages; Status = $status }
 }

@@ -95,6 +95,7 @@
   "llm.language_name": "English",
   "llm.score_rule": "ABSOLUTE SELECTION RULE: every article whose SCORE is ≥ 7 MUST be summarized, without exception and whatever its category. The editorial priorities above only apply to articles with SCORE < 7, to choose which ones to include if you must reach the required minimum. If no article reaches 7, select the best-scored ones.",
   "llm.retry_missing": "MANDATORY: the previous answer was missing summaries for these keys: {0}. Write a summary NOW for EACH of these keys and for all the others. Expected total: exactly {1} summaries, no more, no less.",
+  "llm.scoring.retry": "The previous scoring answer was incomplete for these keys: {0}. Return valid JSON with a score from 1 to 10 for every listed item. Expected total: exactly {1} scores.",
   "llm.retry_json": "IMPORTANT: answer ONLY with a valid JSON object. In text values never use unescaped double quotes — replace them with single quotes or escape them with \\. No control characters.",
   "llm.idx.key": "KEY",
   "llm.idx.title": "TITLE",

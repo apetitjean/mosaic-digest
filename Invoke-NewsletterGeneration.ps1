@@ -554,6 +554,9 @@ foreach ($userDir in $userDirs) {
         try {
             $reportTimestamp = Get-Date -Format 'yyyy-MM-dd-HHmmss'
             $scoresArg = $scoringResult ? $scoringResult.Scores : @{}
+            $scoringStatus = if ($null -eq $scoringResult) { 'Missing' }
+                             elseif ($scoringResult.PSObject.Properties['Status']) { $scoringResult.Status }
+                             else { 'Complete' }
             Save-ScoringReport -UserPath $userDir.FullName `
                                -Profile $profile `
                                -UserArticles $userArticles `
@@ -563,7 +566,8 @@ foreach ($userDir in $userDirs) {
                                -Timestamp $reportTimestamp `
                                -ChosenCategories $chosenCats `
                                -LanguageDropped $langDropped `
-                               -UnknownLanguageKept $unknownKept
+                               -UnknownLanguageKept $unknownKept `
+                               -ScoringStatus $scoringStatus
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName
         }
