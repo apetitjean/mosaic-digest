@@ -109,8 +109,8 @@ Describe 'Newsletter source counts (issue #27)' {
 
     It 'renders localized source chips before timings and models' {
         $html = New-FooterHtml -Stats (New-FooterStat)
-        $html | Should-MatchString '📰 4 feeds \(1 failed\) · 12 articles · 5 kept'
-        $html | Should-MatchString '▶️ 3 channels · 7 videos · 2 kept'
+        $html | Should-MatchString '📰 4 feeds \(1 failed\) · 12 new articles · 5 kept'
+        $html | Should-MatchString '▶️ 3 channels · 7 new videos · 2 kept'
         $html.IndexOf('📰 4 feeds') | Should-BeLessThan $html.IndexOf('Collection: 1s')
         $html.IndexOf('Collection: 1s') | Should-BeLessThan $html.IndexOf('v1.5.2')
     }
@@ -121,8 +121,8 @@ Describe 'Newsletter source counts (issue #27)' {
         $stats.RssFailed = 0
         $stats.YoutubeSources = 1
         $html = New-FooterHtml -Stats $stats
-        $html | Should-MatchString '📰 1 feed · 12 articles · 5 kept'
-        $html | Should-MatchString '▶️ 1 channel · 7 videos · 2 kept'
+        $html | Should-MatchString '📰 1 feed · 12 new articles · 5 kept'
+        $html | Should-MatchString '▶️ 1 channel · 7 new videos · 2 kept'
         $html | Should-NotMatchString '1 feeds'
         $html | Should-NotMatchString '1 channels'
     }
@@ -133,15 +133,15 @@ Describe 'Newsletter source counts (issue #27)' {
         $stats.VideosAnalysed = 0
         $stats.VideosKept = 0
         $html = New-FooterHtml -Stats $stats -WithoutVideos
-        $html | Should-MatchString '📰 4 feeds \(1 failed\) · 12 articles · 5 kept'
+        $html | Should-MatchString '📰 4 feeds \(1 failed\) · 12 new articles · 5 kept'
         $html | Should-NotMatchString '▶️'
         $html | Should-NotMatchString '0 channels'
     }
 
     It 'renders the chips in French' {
         $html = New-FooterHtml -Stats (New-FooterStat) -Language 'fr'
-        $html | Should-MatchString '📰 4 flux \(1 en erreur\) · 12 articles · 5 retenus'
-        $html | Should-MatchString '▶️ 3 chaînes · 7 vidéos · 2 retenues'
+        $html | Should-MatchString '📰 4 flux \(1 en erreur\) · 12 nouveaux articles · 5 retenus'
+        $html | Should-MatchString '▶️ 3 chaînes · 7 nouvelles vidéos · 2 retenues'
     }
 
     It 'uses the same counts in the generation report' {

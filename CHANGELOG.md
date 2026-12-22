@@ -5,7 +5,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ## [Unreleased]
 
 ### Added
-- The newsletter footer and generation report show what was read (#27): enabled RSS feeds and YouTube channels attempted during collection, articles and videos analysed after de-duplication and the already-seen filter, and items actually kept in each variant. Source failures appear only when non-zero, the YouTube chip is omitted when the subscriber has no YouTube source, and labels are localized in every shipped language. The same `SourceStat` object feeds the HTML, Markdown archive and administrator report.
+- The newsletter footer and generation report show what was read (#27): enabled RSS feeds and YouTube channels attempted during collection, articles and videos analysed after de-duplication and the already-seen filter, and items actually kept in each variant. The labels say *new* articles and videos (those not sent before, analysed by the scoring), and the timing line now holds the durations only: the counts it used to repeat (`44/96 articles kept · 20 video(s)`) are in the source lines. Source failures appear only when non-zero, the YouTube chip is omitted when the subscriber has no YouTube source, and labels are localized in every shipped language. The same `SourceStat` object feeds the HTML, Markdown archive and administrator report.
 
 ## [1.5.2] - 2026-12-22
 

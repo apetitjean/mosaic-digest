@@ -1,6 +1,6 @@
 # Newsletter — <LONGDATE> — Reference
 
-> Archived on <DATE> — Collection: <DURATION> · Scoring: <DURATION> · Summaries: <DURATION> · <SHORTDATE> articles kept · 2 video(s) — v<VERSION>
+> Archived on <DATE> — Collection: <DURATION> · Scoring: <DURATION> · Summaries: <DURATION> — v<VERSION>
 
 ---
 
@@ -51,11 +51,11 @@ Summary C07 of the reference newsletter: two plain sentences. Nothing else happe
 Lab Notes · <SHORTDATE>
 Summary C08 of the reference newsletter: two plain sentences. Nothing else happens.
 
-📰 4 feeds · 9 articles · 6 kept
+📰 4 feeds · 9 new articles · 6 kept
 
-▶️ 1 channel · 3 videos · 2 kept
+▶️ 1 channel · 3 new videos · 2 kept
 
-Collection: <DURATION> · Scoring: <DURATION> · Summaries: <DURATION> · <SHORTDATE> articles kept · 2 video(s)
+Collection: <DURATION> · Scoring: <DURATION> · Summaries: <DURATION>
 
 Scoring: reference-model (local Ollama, model default reasoning) · Summaries: reference-model (local Ollama, model default reasoning)
 
