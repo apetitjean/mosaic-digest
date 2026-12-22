@@ -303,6 +303,36 @@ function Invoke-LlmSummary {
     }
 }
 
+# Prompt of the highlights for a list of top articles (all of them, or those left without a sentence).
+function New-HighlightPrompt {
+    param([object[]]$Articles, [hashtable]$SummaryMap, [PSCustomObject]$Profile)
+    $articlesText = ""
+    for ($i = 0; $i -lt $Articles.Count; $i++) {
+        $a       = $Articles[$i]
+        $summary = if ($SummaryMap -and $SummaryMap.ContainsKey($a.Key)) { $SummaryMap[$a.Key] } else { $a.Article.Title }
+        $articlesText += (Tr 'llm.highlight_line' ($i + 1) (Get-CategoryMeta $a.Category).Label $summary) + "`n"
+    }
+    $templateFile = Get-PromptPath -BaseDir $script:BaseDir -Lang $Profile.language -Name 'highlights.txt'
+    if (-not (Test-Path $templateFile)) { throw "Highlights prompt missing: $templateFile" }
+    return (Get-Content $templateFile -Raw -Encoding UTF8).Replace('{{COUNT}}', [string]$Articles.Count).Replace('{{LANGUAGE}}', (Get-LanguageName $Profile.language)).Replace('{{ARTICLES}}', $articlesText)
+}
+
+# Sentences of a highlights answer; throws when the answer is not readable JSON.
+function Read-HighlightAnswer {
+    param([string]$Raw)
+    $raw = $Raw.Trim()
+    $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
+    if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
+    $raw = $raw -replace '(?m)//[^\n]*', ''
+    $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
+    $result = $raw | ConvertFrom-Json
+    # "highlights"; "faits" is the key of the prompts customised before issue #19
+    return @(@($(if ($result.highlights) { $result.highlights } else { $result.faits })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+}
+
+# Highlights of the top articles: one sentence per article, in their order. One new attempt at most (issue #30):
+# the whole call again after an empty or unreadable answer, or the articles left without a sentence only when the
+# model wrote fewer sentences than articles (the sentences received are taken as those of the first articles).
 function Invoke-LlmHighlight {
     param(
         [object[]]$TopArticles,
@@ -311,41 +341,49 @@ function Invoke-LlmHighlight {
         $PassModel = $null           # Resolve-PassModel; by default the reader's main variant
     )
     if (-not $TopArticles -or $TopArticles.Count -eq 0) { return @() }
-    $lang  = Get-LanguageName $Profile.language
     $count = $TopArticles.Count
-    $articlesText = ""
-    for ($i = 0; $i -lt $count; $i++) {
-        $a      = $TopArticles[$i]
-        $summary = if ($SummaryMap -and $SummaryMap.ContainsKey($a.Key)) { $SummaryMap[$a.Key] } else { $a.Article.Title }
-        $articlesText += (Tr 'llm.highlight_line' ($i + 1) (Get-CategoryMeta $a.Category).Label $summary) + "`n"
-    }
-    $templateFile = Get-PromptPath -BaseDir $script:BaseDir -Lang $Profile.language -Name 'highlights.txt'
-    if (-not (Test-Path $templateFile)) { throw "Highlights prompt missing: $templateFile" }
-    $prompt = (Get-Content $templateFile -Raw -Encoding UTF8).Replace('{{COUNT}}', [string]$count).Replace('{{LANGUAGE}}', $lang).Replace('{{ARTICLES}}', $articlesText)
+    $prompt = New-HighlightPrompt -Articles $TopArticles -SummaryMap $SummaryMap -Profile $Profile
     if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Summary }
     $effectiveProvider = $PassModel.Provider
     $effectiveModel    = $PassModel.Model
-    for ($attempt = 1; $attempt -le 2; $attempt++) {
+    $invoke = { param([string]$Text) Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $Text -Temperature 0.4 -Think $PassModel.Think -NumCtx $PassModel.NumCtx }
+
+    $highlights = @()
+    $attemptsMade = 0
+    for ($attempt = 1; $attempt -le 2 -and $highlights.Count -eq 0; $attempt++) {
+        $attemptsMade = $attempt
         try {
             Write-Log "Highlights ($effectiveProvider/$effectiveModel, $count articles, attempt $attempt/2)..." -UserName $Profile.name
-            $raw = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.4 -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
-            $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
-            if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
-            $raw = $raw -replace '(?m)//[^\n]*', ''
-            $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
-            $result = $raw | ConvertFrom-Json
-            # "highlights"; "faits" is the key of the prompts customised before issue #19
-            $highlights  = @($(if ($result.highlights) { $result.highlights } else { $result.faits }) | Where-Object { $_ })
-            if ($highlights.Count -gt 0) {
-                Write-Log "Highlights generated: $($highlights.Count)" -UserName $Profile.name
-                return $highlights
-            }
+            $highlights = @(Read-HighlightAnswer (& $invoke $prompt))
         } catch {
             Write-Log "Highlights error, attempt $attempt/2: $_" -Level "WARN" -UserName $Profile.name
         }
     }
-    Write-Log "Highlights: empty fallback" -Level "WARN" -UserName $Profile.name
-    return @()
+    if ($highlights.Count -eq 0) {
+        Write-Log "Highlights: empty fallback" -Level "WARN" -UserName $Profile.name
+        return @()
+    }
+    if ($highlights.Count -gt $count) { $highlights = @($highlights[0..($count - 1)]) }
+
+    # Targeted retry, only when the first attempt gave a readable but incomplete answer
+    if ($highlights.Count -lt $count -and $attemptsMade -eq 1) {
+        $got = $highlights.Count
+        $missingArticles = @($TopArticles[$got..($count - 1)])
+        Write-Log "Highlights missing: $($missingArticles.Count)/$count — targeted retry" -Level "WARN" -UserName $Profile.name
+        $retryPrompt = (New-HighlightPrompt -Articles $missingArticles -SummaryMap $SummaryMap -Profile $Profile) + "`n`n" + (Tr 'llm.highlights.retry' $got $count $missingArticles.Count)
+        try {
+            $extra = @(Read-HighlightAnswer (& $invoke $retryPrompt))
+            if ($extra.Count -gt $missingArticles.Count) { $extra = @($extra[0..($missingArticles.Count - 1)]) }
+            $highlights = @($highlights) + @($extra)
+        } catch {
+            Write-Log "Highlights retry error: $_" -Level "WARN" -UserName $Profile.name
+        }
+        if ($highlights.Count -lt $count) {
+            Write-Log "Highlights still missing after the retry: $($count - $highlights.Count)" -Level "WARN" -UserName $Profile.name
+        }
+    }
+    Write-Log "Highlights generated: $($highlights.Count)/$count" -UserName $Profile.name
+    return $highlights
 }
 
 function Save-ScoringReport {

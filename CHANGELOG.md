@@ -6,6 +6,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Fixed
 - A malformed or incomplete scoring answer no longer discards every usable score (#28). Unambiguous entries in the `scores` object are recovered, missing items get one targeted retry at temperature 0.1, and recovered scores are never overwritten. A failed retry keeps the recovered scores. The administrator report shows `Complete`, `Partial` or `Missing`, and warnings explain partial or total scoring failure. Items still without a score keep the existing selection behavior.
+- Highlights: when the model writes fewer sentences than top articles (2 for 3), the articles left without a sentence are asked again **once**, on their own, and the sentences received are kept in the articles' order (#30). The existing new call after an empty or unreadable answer stays and counts as the only retry: one new attempt at most per newsletter for the highlights. Extra sentences beyond the number of articles are dropped. Log: `Highlights missing: 1/3 — targeted retry`, then `Highlights generated: 3/3` or `Highlights still missing after the retry: 1`.
 
 ### Contributing
 - The reference newsletter normalizes numeric source dates in prompts, which are generated relative to the current day. This keeps its comparison reproducible after the fixture date; article content and generated newsletters are unchanged.
