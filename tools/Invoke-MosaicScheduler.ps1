@@ -12,6 +12,7 @@
          (Invoke-DigestGeneration.ps1, which falls back to the regular newsletter when it cannot send).
     3. Global queue (state database, issue #22): one generation at a time, to avoid Ollama contention.
        Entries: { "user": "<dirname>", "type": "daily" | "digest" }.
+    4. Report of the newsletters for the administrator, on the days and at the time chosen (issue #29).
 
     Environment: MOSAIC_DIR (default: parent folder of tools/), MOSAIC_TIMEZONE (when .env sets none), MOSAIC_LOG_FILE
     (default /var/log/newsletter.log), PWSH (default: the running pwsh).
@@ -23,6 +24,9 @@ param([switch]$NoRun)
 
 . (Join-Path $PSScriptRoot '../lib/Mosaic.Storage.ps1')
 . (Join-Path $PSScriptRoot '../lib/Mosaic.State.ps1')     # queue state (issue #22)
+. (Join-Path $PSScriptRoot '../lib/Mosaic.Mail.ps1')      # administrator report (issue #29)
+. (Join-Path $PSScriptRoot '../lib/Mosaic.I18n.ps1')
+. (Join-Path $PSScriptRoot '../lib/Mosaic.RunHistory.ps1')
 
 $script:SchedRoot     = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { Split-Path $PSScriptRoot -Parent }
 $script:SchedLogFile  = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else { '/var/log/newsletter.log' }
@@ -32,6 +36,8 @@ $script:SchedPwsh     = if ($env:PWSH) { $env:PWSH } else { (Get-Process -Id $PI
 $script:GenerationBufferMinutes = 25
 # Replaceable in the tests: starts the generation of a job
 $script:JobLauncher   = { param($Job) Start-GenerationJob -Job $Job }
+# Replaceable in the tests: sends the administrator report ($null = Send-HtmlMail)
+$script:ReportSender  = $null
 
 function Write-SchedLog([string]$Message) {
     $line = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $Message"
@@ -208,6 +214,16 @@ function Invoke-SchedulerTick {
 
     # 3. Start the next job when the slot is free
     Invoke-QueueNext
+
+    # 4. Report of the newsletters for the administrator, when chosen (issue #29)
+    try {
+        $pending = { $q = Get-QueueState; @($q.queue).Count + $(if ($q.running) { 1 } else { 0 }) }
+        if (Invoke-RunReportTick -Root $script:SchedRoot -Now $local -PendingCount $pending -Sender $script:ReportSender) {
+            Write-SchedLog '[REPORT] Report of the newsletters sent to the administrator.'
+        }
+    } catch {
+        Write-SchedLog "[REPORT] Warning: report not sent: $_"
+    }
 }
 
 if (-not $NoRun -and $MyInvocation.InvocationName -ne '.') {

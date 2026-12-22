@@ -236,6 +236,12 @@ One file for the generator and the web interface, written by the setup wizard an
 | `OPENAI_TIMEOUT_SEC` | Timeout of one OpenAI-compatible call | `1800` |
 | `MAIL_FROM` / `MAIL_FROM_NAME` | Sender of the e-mails | — |
 | `ADMIN_EMAIL` | Administrator address (Settings › E-mails): one e-mail when a newsletter was sent without scores or with partial scores, with the error and what was done; subscribers are never told. The setup wizard fills in the address of the first subscriber | empty (no e-mail) |
+| `RUN_REPORT` | Report of the newsletters to `ADMIN_EMAIL` (Settings › E-mails), see *Statistics and administrator report* | `false` |
+| `RUN_REPORT_DAYS` | Days of the report, `mon,tue,…`; it covers the time since the previous report day (Monday to Friday: Monday's covers the weekend) | empty (every day) |
+| `RUN_REPORT_TIME` | Time of the report, `HH:MM`, in `MOSAIC_TIMEZONE` | `07:30` |
+| `RUN_REPORT_DELAY_MINUTES` | A newsletter sent later than this after its delivery time is listed among the problems of the report | `30` |
+| `UI_URL` | Address of the interface (`http://mosaic.local:8080`), for the link of the report to the Statistics page | empty (no link) |
+| `RUN_HISTORY_DAYS` | Days of newsletter history kept (Statistics page, report) | `0` (everything) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_SECURITY` | Direct SMTP (`starttls`, `ssl` or `none`); when `SMTP_HOST` is empty, msmtp is used (`MSMTP_ACCOUNT`, else the default account). With neither, newsletters are only archived (status in `archives/<subscriber>/delivery.json`, 📖 button of the dashboard) | — |
 | `LOG_LEVEL` | `DEBUG` adds the raw LLM answers, the scoring details and the subscribers found valid by the configuration check to the log (troubleshooting) | `INFO` |
 | `HOURS_BACK` | Collection window, in hours | `48` |
@@ -354,9 +360,19 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |
 | `/tracking` | Open heatmap |
+| `/stats` | Statistics of the newsletters (see below), CSV export (`/stats.csv`) |
 | `/feedback` | *Give feedback* (link in the footer): opens a new GitHub issue filled in with the text typed and, if the box stays checked, the version, AI providers and models and Ollama's CPU or GPU use, all shown before. Mosaic sends nothing itself; readers, addresses and feeds are never added. Three weeks after the first newsletter sent, the dashboard invites once to give feedback (*No thanks* ends it, `FEEDBACK_INVITE=done` in `.env`) |
 | `/logs` | Live logs |
 | `/api/status` | JSON status of the running generations |
+
+---
+
+### Statistics and administrator report
+
+Each newsletter generated (each variant in compare mode) leaves one record in the state database: start, end, delivery time, sending time and delay, result (sent, archived, failed, dry run, or skipped with nothing to send), sources read and in error, articles and videos analysed and kept, summaries and highlights, scoring status, size, the time of each phase (collection, scoring, summaries, highlights, rendering, sending), and for each LLM pass the provider, server version, model, base model, family, parameter size, quantization, context size, threads, temperature, mode (fast, reasoning or the model's own setting), calls and failed calls, tokens in and out, and tokens per second. **Counts only**: no article, video, feed or channel name, title or address. `-MockAI` runs leave no record.
+
+- **Statistics** (`/stats`, administrator only): period and subscriber filters, totals, averages per model and pass and per version (to see what a model or an update changed), one line per newsletter, and a CSV export with every field.
+- **Report by e-mail**: in Settings › E-mails, *Send me a report of the newsletters sent* sends one e-mail to `ADMIN_EMAIL` on the chosen days at the chosen time, in the language of the interface. It covers the time since the previous report day, says how many newsletters are still being generated (they go in the next report), and starts with the problems: failed sending, newsletter without scores or with partial scores, feeds in error, late newsletter. The worker sends it (scheduler), once per report day, even after a restart.
 
 ---
 

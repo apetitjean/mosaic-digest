@@ -467,6 +467,29 @@ checkQat();
     </div>
   </div>
   {% if s.msmtp_account %}<div class="form-text">{{ _("msmtp account in use when the SMTP server is empty:") }} <code>{{ s.msmtp_account }}</code></div>{% endif %}
+  {% if not with_skip %}
+  <div class="border rounded p-2 mt-3" id="runReport">
+    <input type="hidden" name="run_report_field" value="1">
+    <div class="form-check form-switch">
+      <input class="form-check-input" type="checkbox" role="switch" name="run_report" id="run_report" value="true" {% if s.run_report %}checked{% endif %}>
+      <label class="form-check-label small fw-semibold" for="run_report">{{ _("Send me a report of the newsletters sent") }}</label>
+    </div>
+    <div class="form-text">{{ _("To the administrator address: one e-mail with each newsletter of the period (times, items analysed and kept, models) and the problems. Counts only, no article or feed name. It covers the time since the previous report.") }}</div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+      {% for code, label in s.report_days.items() %}
+      <div class="form-check form-check-inline me-1">
+        <input class="form-check-input" type="checkbox" name="run_report_days" id="run_report_{{ code }}" value="{{ code }}" {% if code in s.run_report_days %}checked{% endif %}>
+        <label class="form-check-label small" for="run_report_{{ code }}">{{ _(label) }}</label>
+      </div>
+      {% endfor %}
+      <label class="small ms-2" for="run_report_time">{{ _("at") }}</label>
+      <input type="time" name="run_report_time" id="run_report_time" class="form-control form-control-sm" style="max-width:8rem" value="{{ s.run_report_time }}">
+    </div>
+    <label class="form-label small fw-semibold mb-1 mt-2" for="ui_url">{{ _("Address of this interface") }}</label>
+    <input type="url" name="ui_url" id="ui_url" class="form-control form-control-sm" style="max-width:24rem" value="{{ s.ui_url }}" placeholder="http://mosaic.local:8080">
+    <div class="form-text">{{ _("Optional: the report links to the Statistics page with it.") }}</div>
+  </div>
+  {% endif %}
 
   <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
     <input type="email" id="test_mail_to" class="form-control form-control-sm" style="max-width:18rem" placeholder="{{ _('Test recipient') }}">

@@ -7,7 +7,7 @@ BeforeDiscovery {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)
     $pageCases = foreach ($lang in 'en', 'fr') {
-        foreach ($p in '/', '/feeds', '/settings', '/settings?plang=fr', '/logs', '/tracking', '/users/new', '/users/alice', '/users/bob', '/feeds/import-youtube') {
+        foreach ($p in '/', '/feeds', '/settings', '/settings?plang=fr', '/logs', '/tracking', '/stats', '/users/new', '/users/alice', '/users/bob', '/feeds/import-youtube') {
             @{ Lang = $lang; Page = $p }
         }
     }

@@ -22,8 +22,9 @@ BeforeAll {
     function Get-Placeholder([string]$Text) { @([regex]::Matches($Text, '\{\d+\}').Value | Sort-Object -Unique) }
     $script:en = Read-Json 'en'
     # Keys the reader sees: everything but the LLM instructions, the file comment and the administrator e-mails
-    # (alert.*, issue #28: written in the language of the interface, English or French, never sent to a reader)
-    $script:visibleKeys = @($script:en.Keys | Where-Object { -not $_.StartsWith('_') -and -not $_.StartsWith('llm.') -and -not $_.StartsWith('alert.') })
+    # (alert.* and report.*, issues #28 and #29: in the language of the interface, English or French, never sent to a reader)
+    $script:visibleKeys = @($script:en.Keys | Where-Object { -not $_.StartsWith('_') -and -not $_.StartsWith('llm.') -and
+                                                            -not $_.StartsWith('alert.') -and -not $_.StartsWith('report.') })
 }
 
 Describe 'Newsletter strings in <Name> (<Code>), issue #2' -ForEach $languages {

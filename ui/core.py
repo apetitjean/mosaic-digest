@@ -1,4 +1,5 @@
 """Data shared by the pages: feeds.json, subscriber folders and profiles (invariant 8), .env values, archives and delivery status."""
+import contextlib
 import json
 import os
 import re
@@ -15,8 +16,7 @@ import state_db
 LOG_FILE = Path(os.environ.get("MOSAIC_LOG_FILE", "/var/log/newsletter.log"))
 
 
-
-@__import__("contextlib").contextmanager
+@contextlib.contextmanager
 def state():
     """Connection to the state database (issue #22: ui/state_db.py, shared with the worker). Damaged old JSON
     files set aside while importing them are logged at ERROR."""
