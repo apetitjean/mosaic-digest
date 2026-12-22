@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.5.2] - 2026-12-22
 
 ### Fixed
 - A malformed or incomplete scoring answer no longer discards every usable score (#28). Unambiguous entries in the `scores` object are recovered, missing items get one targeted retry at temperature 0.1, and recovered scores are never overwritten. A failed retry keeps the recovered scores. The administrator report shows `Complete`, `Partial` or `Missing`, and warnings explain partial or total scoring failure. Items still without a score keep the existing selection behavior.
