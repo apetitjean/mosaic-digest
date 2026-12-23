@@ -10,7 +10,6 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Fixed
 - The history gave `0` threads when they are set in the model (`num_thread` of the Modelfile) rather than by `OLLAMA_NUM_THREAD`.
-- `OLLAMA_NUM_THREAD` is documented as the number of **physical** cores: counting the hyper-threads can make the models two to three times slower.
 
 ## [1.7.0] - 2026-12-22
 
