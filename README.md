@@ -222,7 +222,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `GIT_AUTOCOMMIT` | Commit the files changed from the interface in the git repository of the Mosaic folder. Only files that git versions are committed: the prompts by default. `feeds.json` and `users/` hold personal data and are ignored by the default `.gitignore`, so they stay local (remove them from `.gitignore` only in a private repository). A git failure never blocks the change: it is written to the log (`[GIT]`) and shown at the top of the interface until a commit works again | `false` |
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
-| `OLLAMA_NUM_THREAD` | CPU threads per Ollama call (`num_thread`); `0` leaves it to the model (`num_thread` of its Modelfile), else to Ollama (about the number of physical cores). Never more than the **physical** cores Ollama may use: with the hyper-threads counted (8 threads on 6 cores), the same models were measured two to three times slower | `0` |
+| `OLLAMA_NUM_THREAD` | CPU threads per Ollama call (`num_thread`); `0` lets Ollama choose (about the number of physical cores) — set it to the cores given to Ollama when its machine or container sees more threads | `0` |
 | `OLLAMA_MODEL_SCORING` | Scoring model (of the chosen provider, despite the name) | `gemma4:e4b` |
 | `OLLAMA_MODEL_SUMMARIES` | Summaries model (same) | `gemma4:e2b` |
 | `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_SUMMARIES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
@@ -376,14 +376,7 @@ Each newsletter generated (each variant in compare mode) leaves one record in th
 
 - **Statistics** (`/stats`, administrator only): period and subscriber filters, totals, averages per model and pass and per version (to see what a model or an update changed), one line per newsletter, and a CSV export with every field.
 - **Speed of the models, day by day** (same page): tokens per second, tokens written per call, threads, context, server version, processor temperature and time slowed down by heat, to find when and why the models changed speed. The temperature and the machine recorded are those of the worker: they concern the models only when Ollama runs on the same physical machine.
-- **Newsletters of old logs**: `tools/Import-RunHistory.ps1` adds them to the history, marked *log*, with only what the logs say. `-Utc` when the log is in UTC; `-OllamaLog` for the tokens, the speed and the threads of each pass. It can be run again, and `-WhatIf` only counts:
-
-  ```bash
-  # On the Ollama machine, then copy ollama.log into the Mosaic folder
-  journalctl -u ollama --no-pager -o short-iso > ollama.log
-  docker compose exec worker pwsh tools/Import-RunHistory.ps1 -LogFile /var/log/mosaic/newsletter.log -OllamaLog ollama.log -WhatIf
-  ```
-- **Report by e-mail**: in Settings › E-mails, *Send me a report of the newsletters sent* sends one e-mail to `ADMIN_EMAIL` on the chosen days at the chosen time, in the language of the interface. It covers the time since the previous report day, says how many newsletters are still being generated (they go in the next report), and starts with the problems: failed sending, newsletter without scores or with partial scores, feeds in error, late newsletter. The worker sends it (scheduler), once per report day, even after a restart.
+- **Report by e-mail**: in Settings › E-mails, *Send me a report of the newsletters sent* sends one e-mail to `ADMIN_EMAIL` on the chosen days at the chosen time, in the language of the interface. It covers the time since the previous report day, says how many newsletters are still being generated (they go in the next report), and starts with the problems: failed sending, newsletter without scores or with partial scores, feeds in error, late newsletter, and a model at least 25 % slower than over the 7 days before (at least 3 days of measures), with what changed since (version of Ollama or of the model, threads, kernel, restart) and the time slowed down by heat. The worker sends it (scheduler), once per report day, even after a restart.
 
 ---
 

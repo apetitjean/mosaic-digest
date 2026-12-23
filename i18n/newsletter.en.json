@@ -169,6 +169,16 @@
   "report.problem.partial": "{0}: partial scores ({1}/{2}).",
   "report.problem.sources": "{0}: feeds in error: {1} RSS, {2} YouTube.",
   "report.problem.late": "{0}: sent {1} minutes after the delivery time.",
+  "report.problem.slow": "{0}: {1} tokens/s, against {2} on average over the {3} days before (-{4} %), measured on: {5}.",
+  "report.slow.changes": "Changed since: {0}.",
+  "report.slow.unchanged": "No change recorded (Ollama, model, threads, machine).",
+  "report.slow.heat": "Processor slowed down by heat {0} % of the time, {1} °C at most.",
+  "report.change.server": "Ollama {0} → {1}",
+  "report.change.digest": "another version of the model",
+  "report.change.threads": "CPU threads {0} → {1}",
+  "report.change.kernel": "kernel {0} → {1}",
+  "report.change.cores": "cores allowed {0} → {1}",
+  "report.change.boot": "machine restarted",
   "report.link": "Statistics in the interface",
   "report.footer": "Mosaic report for the administrator, as chosen in Settings › E-mails. Counts only: no article or feed name."
 }
