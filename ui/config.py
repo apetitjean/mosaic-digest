@@ -38,6 +38,14 @@ PROFILE_DESCRIPTION_MAX = 4000
 HIGHLIGHTS_DEFAULT = 3
 HIGHLIGHTS_MIN = 1
 HIGHLIGHTS_MAX = 5
+# Items per scoring call and new attempts of each pass (issue #50): default, minimum, maximum. Same values as
+# Import-LlmSetting in lib/Mosaic.Llm.ps1 (a test checks it). Batch size 0 = the whole list in one call.
+LLM_CALL_LIMITS = {
+    "SCORING_BATCH_SIZE": (40, 10, 200),
+    "SCORING_RETRIES": (1, 0, 3),
+    "SUMMARY_RETRIES": (2, 0, 3),
+    "HIGHLIGHTS_RETRIES": (1, 0, 3),
+}
 # Instance settings (.env at the root of the Mosaic folder): read through settings_store.py
 ENV_FILE    = DATA_DIR / ".env"
 

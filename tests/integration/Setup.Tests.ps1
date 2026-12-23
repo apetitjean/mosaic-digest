@@ -691,6 +691,43 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             Get-EnvValue 'OLLAMA_NUM_THREAD' | Should-BeString '4'
         }
 
+        It 'shows the batch size and the new attempts in the advanced settings, with limits and advice (issue #50)' {
+            $page = (Invoke-Ui GET '/settings').Content
+            $page | Should-MatchString '(?s)id="advancedBox".*name="scoring_batch_size"[^>]*max="200"[^>]*value="40"'
+            $page | Should-MatchString 'name="scoring_retries"[^>]*min="0" max="3"[^>]*value="1"'
+            $page | Should-MatchString 'name="summary_retries"[^>]*min="0" max="3"[^>]*value="2"'
+            $page | Should-MatchString 'name="highlights_retries"[^>]*min="0" max="3"[^>]*value="1"'
+            $page | Should-MatchString 'From 10 to 200, or 0 to score everything in one call'
+            $page | Should-MatchString '20 to 40, never 0'
+        }
+
+        It 'saves the batch size and the new attempts (issue #50)' {
+            $r = Invoke-Ui POST '/settings/calls' @(@('scoring_batch_size', '25'), @('scoring_retries', '2'), @('summary_retries', '0'), @('highlights_retries', '3'))
+            $r.Location | Should-MatchString 'toast_type=success'
+            $r.Location | Should-BeLikeString '*#calls'
+            Get-EnvValue 'SCORING_BATCH_SIZE' | Should-BeString '25'
+            Get-EnvValue 'SCORING_RETRIES' | Should-BeString '2'
+            Get-EnvValue 'SUMMARY_RETRIES' | Should-BeString '0'
+            Get-EnvValue 'HIGHLIGHTS_RETRIES' | Should-BeString '3'
+            (Invoke-Ui GET '/settings').Content | Should-MatchString 'name="scoring_batch_size"[^>]*value="25"'
+        }
+
+        It 'refuses values outside the limits and saves nothing: size <Size>, attempts <Tries>' -ForEach @(@{ Size = '5'; Tries = '1' }, @{ Size = '201'; Tries = '1' }, @{ Size = '40'; Tries = '4' }, @{ Size = '40'; Tries = '-1' }) {
+            $r = Invoke-Ui POST '/settings/calls' @(@('scoring_batch_size', $Size), @('scoring_retries', $Tries), @('summary_retries', '1'), @('highlights_retries', '1'))
+            $r.Location | Should-MatchString 'toast_type=danger'
+            Get-EnvValue 'SCORING_BATCH_SIZE' | Should-BeString '25'
+            Get-EnvValue 'SCORING_RETRIES' | Should-BeString '2'
+        }
+
+        It 'marks the scoring model in use and warns for one call with a small model (issue #50)' {
+            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'gemma4-e2b-7.2gb'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'))
+            (Invoke-Ui GET '/settings').Content | Should-MatchString '(?s)<tr class="table-info">\s*<td>Small:.*?<code>gemma4-e2b-7.2gb</code>'
+            $r = Invoke-Ui POST '/settings/calls' @(@('scoring_batch_size', '0'), @('scoring_retries', '1'), @('summary_retries', '2'), @('highlights_retries', '1'))
+            $r.Location | Should-MatchString 'toast_type=warning'
+            Get-EnvValue 'SCORING_BATCH_SIZE' | Should-BeString '0'
+            $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'))
+        }
+
         It 'warns for context 0 on a model without num_ctx' {
             $r = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_summaries', '20480'))
             $r.Location | Should-MatchString 'toast_type=warning'

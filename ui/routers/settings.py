@@ -16,7 +16,7 @@ from web import templates, verify
 from core import list_users, load_user, read_env_value, save_user
 from llm_admin import (
     LLM_PROVIDERS, _PULLS, fast_mode_updates, get_available_models, get_openai_models, load_env_models,
-    load_env_thresholds, ollama_model_sets_ctx, ollama_model_size, save_env_models, save_env_thresholds,
+    load_env_thresholds, ollama_model_sets_ctx, ollama_model_size, save_env_models, save_env_thresholds, scoring_models_by_size,
     server_target, start_model_pull, test_llm_connection, test_server_connection,
 )
 from settings_forms import current_settings, password_error
@@ -86,6 +86,7 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "default_score_threshold": env_thresholds["DEFAULT_SCORE_THRESHOLD"],
         "default_min_articles_kept": env_thresholds["DEFAULT_MIN_ARTICLES_KEPT"],
         "users_thresholds": users_thresholds,
+        "scoring_models": scoring_models_by_size(users),
         "s": current_settings(request),
         "version": config.APP_VERSION,
     })
@@ -126,6 +127,34 @@ def save_settings_context(
         msg = t(request, "Saved, but {models} sets no context in its Modelfile: with 0, Ollama will cut the text and the newsletter will degrade. Put back 48000 / 20480.", models=", ".join(dict.fromkeys(risky)))
         return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type=warning#context", status_code=303)
     return RedirectResponse(f"/settings?toast={quote(t(request, 'Context sizes saved.'))}&toast_type=success#context", status_code=303)
+
+
+@router.post("/settings/calls")
+def save_settings_calls(
+    request: Request,
+    scoring_batch_size: int = Form(...),
+    scoring_retries: int = Form(...),
+    summary_retries: int = Form(...),
+    highlights_retries: int = Form(...),
+    _=Depends(verify),
+):
+    """Items per scoring call and new attempts of each pass (issue #50). A value outside its limits: nothing is saved."""
+    values = {"SCORING_BATCH_SIZE": scoring_batch_size, "SCORING_RETRIES": scoring_retries,
+              "SUMMARY_RETRIES": summary_retries, "HIGHLIGHTS_RETRIES": highlights_retries}
+    for key, value in values.items():
+        _default, low, high = config.LLM_CALL_LIMITS[key]
+        if low <= value <= high or (key == "SCORING_BATCH_SIZE" and value == 0):
+            continue
+        msg = (t(request, "Not saved: the batch size must be 0 or between {low} and {high}.", low=low, high=high) if key == "SCORING_BATCH_SIZE"
+               else t(request, "Not saved: the number of new attempts must be between {low} and {high}.", low=low, high=high))
+        return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type=danger#calls", status_code=303)
+    settings_store.set_values({k: str(v) for k, v in values.items()})
+    msg, kind = t(request, "Batches and new attempts saved."), "success"
+    small = scoring_models_by_size(list_users())["small"]
+    if small and (scoring_batch_size == 0 or scoring_batch_size > 40):
+        msg = t(request, "Saved, but {models} is a small model: with batches of more than 40, it may give nearly the same low score to everything.", models=", ".join(small))
+        kind = "warning"
+    return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type={kind}#calls", status_code=303)
 
 
 @router.post("/settings/models")

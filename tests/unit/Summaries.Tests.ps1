@@ -113,8 +113,8 @@ Describe 'Invoke-LlmSummary' {
             $d
         }
         function Reset-Mock { $script:Calls.Clear(); $script:Logs.Clear(); $script:FirstCallOmit = @(); $script:AlwaysOmit = @(); $script:Mode = 'normal' }
-        function Invoke-TestSummary { param([switch]$NoTargetedRetry, $Profile = $script:testProfile)
-            Invoke-LlmSummary -ArticlesByCategory (New-TestArticle) -PromptTemplate $script:template -Profile $Profile -NoTargetedRetry:$NoTargetedRetry }
+        function Invoke-TestSummary { param($Profile = $script:testProfile)
+            Invoke-LlmSummary -ArticlesByCategory (New-TestArticle) -PromptTemplate $script:template -Profile $Profile }
     }
 
     Context 'complete answer' {
@@ -202,9 +202,8 @@ Describe 'Invoke-LlmSummary' {
             $script:r = Invoke-TestSummary
         }
 
-        It 'stops after a bounded number of calls (1 call + at most 3 retries)' {
-            $script:Calls.Count | Should-BeGreaterThanOrEqual 2
-            $script:Calls.Count | Should-BeLessThanOrEqual 4
+        It 'stops after 1 call and SUMMARY_RETRIES new attempts (2 by default)' {
+            $script:Calls.Count | Should-Be 3
         }
 
         It 'keeps the 5 other summaries, without error' {
@@ -215,14 +214,6 @@ Describe 'Invoke-LlmSummary' {
         It 'logs the persistent failure' {
             @($script:Logs | Where-Object { $_ -match 'still missing' }).Count | Should-BeGreaterThanOrEqual 1
         }
-    }
-
-    It '-NoTargetedRetry: keeps the old full-batch retry' {
-        Reset-Mock; $script:FirstCallOmit = @('Article 1')
-        $r = Invoke-TestSummary -NoTargetedRetry
-        $script:Calls.Count | Should-Be 2
-        $script:Calls[1].Titles.Count | Should-Be 6
-        $r.SummaryMap.Count | Should-Be 6
     }
 
     Context 'full retry kept when a targeted one makes no sense' {

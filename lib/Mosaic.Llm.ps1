@@ -7,6 +7,18 @@
     scope of the caller ($script:OllamaUrl, $script:OllamaModelSummary…), where the functions read them.
 #>
 
+# Whole number of .env kept within its limits; empty or unreadable = the default
+function ConvertTo-BoundedInt([string]$Value, [int]$Default, [int]$Min, [int]$Max) {
+    if ($Value -notmatch '^\s*\d{1,9}\s*$') { return $Default }
+    return [Math]::Min($Max, [Math]::Max($Min, [int]$Value))
+}
+
+# Items per scoring call and new attempts of each pass (issue #50); same defaults and limits in ui/config.py (LLM_CALL_LIMITS)
+$script:ScoringBatchSize = 40
+$script:ScoringRetries   = 1
+$script:SummaryRetries   = 2
+$script:HighlightRetries = 1
+
 # Reads the model settings of .env into the script scope of the caller
 function Import-LlmSetting {
     param([hashtable]$Config)
@@ -38,6 +50,12 @@ function Import-LlmSetting {
     $script:DefaultSummaryProvider = if ($cfg["DEFAULT_SUMMARIES_PROVIDER"]) { $cfg["DEFAULT_SUMMARIES_PROVIDER"] } else { "ollama" }
     # Scoring answers constrained by a JSON schema (issue #28): Ollama "format", response_format elsewhere. "false" turns it off.
     $script:ScoringStructuredOutput = -not ([string]$cfg['SCORING_STRUCTURED_OUTPUT'] -match '^\s*(false|0|no|off)\s*$')
+    # Items per scoring call: 0 = the whole list in one call, else 10 to 200 (issue #50)
+    $script:ScoringBatchSize = if ("$($cfg['SCORING_BATCH_SIZE'])".Trim() -match '^0+$') { 0 } else { ConvertTo-BoundedInt $cfg['SCORING_BATCH_SIZE'] 40 10 200 }
+    # New attempts at most, per batch (scoring, summaries) or per newsletter (highlights): 0 to 3
+    $script:ScoringRetries   = ConvertTo-BoundedInt $cfg['SCORING_RETRIES'] 1 0 3
+    $script:SummaryRetries   = ConvertTo-BoundedInt $cfg['SUMMARY_RETRIES'] 2 0 3
+    $script:HighlightRetries = ConvertTo-BoundedInt $cfg['HIGHLIGHTS_RETRIES'] 1 0 3
 }
 
 # Servers that refused response_format during this run (issue #28): not asked again

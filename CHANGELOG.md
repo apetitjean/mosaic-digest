@@ -4,7 +4,12 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+### Added
+- Settings › AI settings › Advanced settings: number of articles and videos per scoring call, with its limits and a recommendation for the scoring models in use, and number of new attempts of each pass (failed scoring, missing summaries, missing highlights), 0 to 3 (#50). In `.env`: `SCORING_BATCH_SIZE`, `SCORING_RETRIES`, `SUMMARY_RETRIES`, `HIGHLIGHTS_RETRIES`.
+
 ### Changed
+- The articles and videos are scored in batches of 40 instead of one call (#50): with a long list, a small model (Gemma 4 E2B, Nemotron 3.5 E2B) gave nearly the same low score to everything and the newsletter came out nearly empty. A batch that fails no longer loses the scores of the others.
+- New attempts are counted in one total per batch (#50): after an unusable scoring answer asked again in full, the scores still missing are asked again only if an attempt is left. An empty summary now counts as a missing one, and the missing summaries can be asked again twice.
 - Readable model names on the Statistics page and in the administrator report, for example "Gemma 4 E4B · 9.6 GB · without reasoning": name, size on disk, and the reasoning setting really sent (with, without, or not specified: the model decides). The exact name of the model stays in the tooltip of the page and in the CSV export.
 
 ### Fixed

@@ -319,6 +319,34 @@ def fast_mode_updates(scoring: bool, summaries: bool) -> dict:
             "OLLAMA_THINK_SUMMARIES": "false" if summaries else None}
 
 
+def model_size_class(provider: str, model: str) -> str:
+    """small (up to about 3 billion parameters), medium (4 to 9), large (more, or a cloud model whose name gives
+    no size), unknown. Read from the name: "gemma4:e2b", "qwen3-4b-2.5gb"… (the size on disk, "gb", is ignored)."""
+    m = re.search(r"(?i)(?<![\d.a-z])[a-z]?(\d+(?:\.\d+)?)b(?![a-z\d])", (model or "").split("/")[-1])
+    if m:
+        size = float(m.group(1))
+        return "small" if size <= 3 else "medium" if size <= 9 else "large"
+    return "large" if provider == "openrouter" else "unknown"
+
+
+def scoring_models_by_size(users: list) -> dict:
+    """Scoring models in use (global setting and subscribers' own), by size class, for the advice on the batch size."""
+    env = load_env_models()
+    used = {(env["DEFAULT_SCORING_PROVIDER"], env["OLLAMA_MODEL_SCORING"])}
+    for u in users:
+        if not u.get("enabled", True):
+            continue
+        if u.get("model_scoring"):
+            used.add((env["DEFAULT_SCORING_PROVIDER"], u["model_scoring"]))
+        if u.get("or_enabled") and u.get("or_scoring_model"):
+            used.add((u.get("or_provider") or "openrouter", u["or_scoring_model"]))
+    result = {"small": [], "medium": [], "large": [], "unknown": []}
+    for provider, model in sorted(used):
+        if model:
+            result[model_size_class(provider, model)].append(model)
+    return result
+
+
 def ollama_model_sets_ctx(model: str) -> Optional[bool]:
     """True if the Modelfile of this Ollama model sets num_ctx, False if not, None if unknown."""
     base, _k = server_target("ollama")

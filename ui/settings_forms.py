@@ -86,6 +86,9 @@ def current_settings(request: Request) -> dict:
         "num_thread": settings_store.get_int("OLLAMA_NUM_THREAD", 0),
         "num_ctx_scoring": settings_store.get_int("OLLAMA_NUM_CTX_SCORING", 48000),
         "num_ctx_summaries": settings_store.get_int("OLLAMA_NUM_CTX_SUMMARIES", 20480),
+        # Items per scoring call and new attempts of each pass (issue #50)
+        "llm_calls": {k: settings_store.get_int(k, d) for k, (d, _lo, _hi) in config.LLM_CALL_LIMITS.items()},
+        "llm_call_limits": config.LLM_CALL_LIMITS,
         # Fast mode = no reasoning, one switch per pass (default: reasoning on)
         "fast_scoring": get("OLLAMA_THINK_SCORING").lower() == "false",
         "fast_summaries": get("OLLAMA_THINK_SUMMARIES").lower() == "false",
