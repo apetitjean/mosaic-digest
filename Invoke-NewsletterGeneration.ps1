@@ -562,7 +562,7 @@ foreach ($userDir in $userDirs) {
                     -Scored $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { [int]$scoringResult.ScoredCount } else { 0 }) `
                     -Expected $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { [int]$scoringResult.ExpectedCount } else { $total }) `
                     -Summaries $summaryCount -Highlights @($aiResult.Highlights | Where-Object { $_ }).Count `
-                    -HtmlBytes ([System.Text.Encoding]::UTF8.GetByteCount($html)) -TextChars (Get-TextLength $html) -Llm @($llm)
+                    -HtmlBytes ([System.Text.Encoding]::UTF8.GetByteCount($html)) -TextChars (Get-TextLength $html) -Llm @($llm) -Environment (Get-RunEnvironment)
                 Save-RunRecord -Root $BaseDir -Record $record -KeepDays $RunHistoryDays
             } catch {
                 Write-Log "Run history not recorded: $_" -Level "WARN" -UserName $userName

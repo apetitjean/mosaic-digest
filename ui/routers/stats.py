@@ -41,7 +41,7 @@ def summarise(runs: list) -> dict:
         "total_time": _mean((r.get("times") or {}).get("total") for r in done),
         "delay": _mean(r.get("delay_minutes") for r in done),
         "kept_share": round(100 * kept / analysed, 1) if analysed else None,
-        "feed_errors": _mean((r.get("sources") or {}).get("rss_failed", 0) + (r.get("sources") or {}).get("youtube_failed", 0) for r in done),
+        "feed_errors": _mean(r["sources"].get("rss_failed", 0) + r["sources"].get("youtube_failed", 0) for r in done if r.get("sources")),
     }
     models: dict = {}
     for r in done:
@@ -51,8 +51,9 @@ def summarise(runs: list) -> dict:
             key = (llm.get("pass", ""), llm.get("model", ""), llm.get("mode", ""))
             m = models.setdefault(key, {"pass": key[0], "model": key[1], "mode": key[2], "provider": llm.get("provider", ""),
                                         "size": " · ".join(x for x in (llm.get("parameter_size"), llm.get("quantization")) if x),
-                                        "runs": 0, "seconds": [], "per_item": [], "speed": [], "calls": 0, "failed": 0})
+                                        "gb": None, "runs": 0, "seconds": [], "per_item": [], "speed": [], "calls": 0, "failed": 0})
             m["runs"] += 1
+            m["gb"] = llm.get("size_gb") or m["gb"]
             m["seconds"].append(llm.get("seconds"))
             if key[0] == "scoring" and n_items and llm.get("seconds") is not None:
                 m["per_item"].append(llm["seconds"] / n_items)
@@ -68,13 +69,47 @@ def summarise(runs: list) -> dict:
                      "total_time": _mean((r.get("times") or {}).get("total") for r in rs),
                      "scoring_time": _mean((r.get("times") or {}).get("scoring") for r in rs)}
                     for v, rs in sorted(versions.items())]
-    return {"totals": totals, "models": model_rows, "versions": version_rows}
+    return {"totals": totals, "models": model_rows, "versions": version_rows, "speed": speed_by_day(done)}
+
+
+def speed_by_day(runs: list) -> list:
+    """Speed of each model and pass, day by day, newest first, with what can explain a change: threads, version of
+    the server, context, reasoning, heat. One row per different set of these. Pure: only the records."""
+    rows: dict = {}
+    for r in runs:
+        items = r.get("items") or {}
+        n_items = items.get("articles_analysed", 0) + items.get("videos_analysed", 0)
+        for llm in r.get("llm") or []:
+            key = tuple(llm.get(k) or "" for k in ("pass", "model", "num_thread", "server_version", "context_loaded", "num_ctx", "mode"))
+            d = rows.setdefault(((r.get("started") or "")[:10],) + key, {
+                "date": (r.get("started") or "")[:10], "pass": key[0], "model": key[1], "threads": llm.get("num_thread"),
+                "server": llm.get("server_version"), "context": llm.get("context_loaded") or llm.get("num_ctx"),
+                "mode": llm.get("mode") or "", "runs": 0, "out": 0, "gen": 0.0, "calls": 0, "plain": [], "per_item": [], "temp": [], "slow": []})
+            d["runs"] += 1
+            if llm.get("tokens_out") and llm.get("generation_seconds"):
+                d["out"] += llm["tokens_out"]
+                d["gen"] += llm["generation_seconds"]
+                d["calls"] += llm.get("calls") or 0
+            elif llm.get("tokens_per_second"):   # records written before the generation time was kept
+                d["plain"].append(llm["tokens_per_second"])
+            if key[0] == "scoring" and n_items and llm.get("seconds"):
+                d["per_item"].append(llm["seconds"] / n_items)
+            d["temp"].append(llm.get("cpu_temp_max"))
+            d["slow"].append(llm.get("throttled_seconds"))
+    out = []
+    for _key, d in sorted(rows.items(), key=lambda kv: tuple(str(x) for x in kv[0]), reverse=True):
+        temps = [t for t in d["temp"] if t is not None]
+        slow = [s for s in d["slow"] if s is not None]
+        out.append(dict(d, speed=round(d["out"] / d["gen"], 1) if d["gen"] else _mean(d["plain"]),
+                        out_avg=round(d["out"] / d["calls"]) if d["calls"] else None,
+                        per_item=_mean(d["per_item"]), temp=max(temps) if temps else None, slow=round(sum(slow)) if slow else None))
+    return out
 
 
 CSV_COLUMNS = [
     ("started", lambda r: r.get("started")), ("user", lambda r: r.get("user")), ("variant", lambda r: r.get("variant")),
     ("version", lambda r: r.get("version")), ("result", lambda r: r.get("result")), ("due", lambda r: r.get("due")),
-    ("sent_at", lambda r: r.get("sent_at")), ("delay_minutes", lambda r: r.get("delay_minutes")),
+    ("source", lambda r: r.get("source") or "run"), ("sent_at", lambda r: r.get("sent_at")), ("delay_minutes", lambda r: r.get("delay_minutes")),
 ] + [(f"{g}_{k}", (lambda g, k: lambda r: (r.get(g) or {}).get(k))(g, k)) for g, keys in (
     ("sources", ("rss", "rss_failed", "youtube", "youtube_failed")),
     ("items", ("articles_analysed", "articles_kept", "videos_analysed", "videos_kept", "summaries", "highlights")),
@@ -85,7 +120,12 @@ CSV_COLUMNS = [
                     for p in ("scoring", "summaries", "highlights")
                     for k in ("provider", "server_version", "model", "base_model", "parameter_size", "quantization", "num_ctx",
                               "num_thread", "temperature", "mode", "calls", "failed_calls", "tokens_in", "tokens_out",
-                              "tokens_per_second", "seconds")]
+                              "tokens_per_second", "seconds", "size_gb", "digest", "modified", "num_thread_source", "reasoning_seen",
+                              "tokens_out_avg", "load_seconds", "prompt_seconds", "generation_seconds", "prompt_tokens_per_second",
+                              "memory_gb", "gpu_percent", "context_loaded", "cpu_temp_max", "throttled_seconds")
+] + [(f"environment_{k}", (lambda k: lambda r: (r.get("environment") or {}).get(k))(k))
+     for k in ("cpu", "cores", "cores_allowed", "cpu_mhz", "memory_gb", "memory_available_gb", "swap_free_gb", "load_1", "load_15",
+               "kernel", "boot", "powershell")]
 
 
 def _filters(days: int, user: str):

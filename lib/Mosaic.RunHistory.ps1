@@ -21,10 +21,12 @@ function Get-OllamaVersion {
 }
 
 function Get-LlmModelDetail {
-    <# Base model, family, parameter size, quantisation and context window of an Ollama model (/api/show), cached
-       for the run. Other providers: nothing known, an empty object. Never throws. #>
+    <# Base model, family, parameter size, quantisation, context window and threads of an Ollama model (/api/show),
+       its size on disk, fingerprint and date (/api/tags), cached for the run. Other providers: nothing known, an
+       empty object. Never throws. #>
     param([string]$Provider, [string]$Model)
-    $empty = [pscustomobject]@{ BaseModel = ''; Family = ''; ParameterSize = ''; Quantization = ''; NumCtx = 0 }
+    $empty = [pscustomobject]@{ BaseModel = ''; Family = ''; ParameterSize = ''; Quantization = ''; NumCtx = 0
+                                NumThread = 0; SizeGB = $null; Digest = ''; ModifiedAt = '' }
     if ($Provider -ne 'ollama' -or -not $Model) { return $empty }
     if ($script:ModelDetailCache.ContainsKey($Model)) { return $script:ModelDetailCache[$Model] }
     $detail = $empty
@@ -32,16 +34,51 @@ function Get-LlmModelDetail {
         $body = @{ model = $Model } | ConvertTo-Json
         $r = Invoke-RestMethod -Uri "$($script:OllamaUrlBase)/api/show" -Method POST -TimeoutSec 10 `
             -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8'
-        $ctx = 0
+        $ctx = 0; $threads = 0
         if ("$($r.parameters)" -match '(?m)^\s*num_ctx\s+(\d+)') { $ctx = [int]$Matches[1] }
+        if ("$($r.parameters)" -match '(?m)^\s*num_thread\s+(\d+)') { $threads = [int]$Matches[1] }
         $detail = [pscustomobject]@{
             BaseModel = [string]$r.details.parent_model; Family = [string]$r.details.family
             ParameterSize = [string]$r.details.parameter_size; Quantization = [string]$r.details.quantization_level
-            NumCtx = $ctx
+            NumCtx = $ctx; NumThread = $threads; SizeGB = $null; Digest = ''; ModifiedAt = ''
+        }
+        $names = @($Model, "${Model}:latest")
+        $tag = @((Invoke-RestMethod -Uri "$($script:OllamaUrlBase)/api/tags" -TimeoutSec 10).models | Where-Object { $_ -and $_.name -in $names }) | Select-Object -First 1
+        if ($tag) {
+            $detail.SizeGB = [math]::Round([double]$tag.size / 1e9, 1)
+            $detail.Digest = ([string]$tag.digest) -replace '^(.{12}).*$', '$1'
+            $detail.ModifiedAt = if ($tag.modified_at -is [datetime]) { $tag.modified_at.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) } else { [string]$tag.modified_at }
         }
     } catch { }
     $script:ModelDetailCache[$Model] = $detail
     return $detail
+}
+
+# ─── Machine of the worker ───────────────────────────────────────────────────
+
+function Get-RunEnvironment {
+    <# The machine the worker runs on: processor, cores it may use, memory, load, system kernel and last boot. The
+       server of the models may be another machine: nothing here is asked from it. A value the system does not give
+       is $null. Never a host name nor an address. Never throws. $ProcRoot: another root for the tests. #>
+    param([string]$ProcRoot = '/proc')
+    $read = { param($f) try { [System.IO.File]::ReadAllText("$ProcRoot/$f") } catch { '' } }
+    $cpu = & $read 'cpuinfo'; $mem = & $read 'meminfo'
+    $gb = { param($key) if ($mem -match "(?m)^${key}:\s+(\d+) kB") { [math]::Round([double]$Matches[1] / 1MB, 1) } else { $null } }
+    $mhz = @([regex]::Matches($cpu, '(?m)^cpu MHz\s*:\s*([\d.]+)') | ForEach-Object { [double]::Parse($_.Groups[1].Value, [cultureinfo]::InvariantCulture) })
+    $load = @((& $read 'loadavg') -split '\s+')
+    $boot = $null
+    if ((& $read 'stat') -match '(?m)^btime\s+(\d+)') { $boot = [DateTimeOffset]::FromUnixTimeSeconds([long]$Matches[1]).LocalDateTime.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) }
+    [ordered]@{
+        cpu = $(if ($cpu -match '(?m)^model name\s*:\s*(.+)$') { $Matches[1].Trim() } else { $null })
+        cores = [Environment]::ProcessorCount
+        cores_allowed = $(if ((& $read 'self/status') -match '(?m)^Cpus_allowed_list:\s*(\S+)') { $Matches[1] } else { $null })
+        cpu_mhz = $(if ($mhz.Count) { [int]($mhz | Measure-Object -Average).Average } else { $null })
+        memory_gb = (& $gb 'MemTotal'); memory_available_gb = (& $gb 'MemAvailable'); swap_free_gb = (& $gb 'SwapFree')
+        load_1 = $(if ($load.Count -ge 3) { [double]::Parse($load[0], [cultureinfo]::InvariantCulture) } else { $null })
+        load_15 = $(if ($load.Count -ge 3) { [double]::Parse($load[2], [cultureinfo]::InvariantCulture) } else { $null })
+        kernel = $(if ($k = (& $read 'sys/kernel/osrelease').Trim()) { $k } else { $null }); boot = $boot
+        powershell = [string]$PSVersionTable.PSVersion
+    }
 }
 
 # ─── One record ──────────────────────────────────────────────────────────────
@@ -58,6 +95,19 @@ function Get-LlmPassSummary {
         $gen += [double]$c.GenSeconds
     }
     $seconds = ($mine | Measure-Object -Property Seconds -Sum).Sum
+    # Fields added after issue #29: absent from the calls of a test or of another provider
+    $values = { param($name) foreach ($c in $mine) { if ($c.PSObject.Properties[$name] -and $null -ne $c.$name) { $c.$name } } }
+    $sum = { param($name) [double](@(& $values $name) | Measure-Object -Sum).Sum }
+    $max = { param($name) $v = @(& $values $name); if ($v.Count) { ($v | Measure-Object -Maximum).Maximum } else { $null } }
+    $promptTime = & $sum 'PromptSeconds'
+    $thinking = & $max 'ThinkingChars'
+    $loaded = @(& $values 'Loaded') | Select-Object -Last 1
+    $throttled = @(& $values 'ThrottledMs')
+    $okWithTokens = @($mine | Where-Object { $null -ne $_.TokensOut })
+    $of = { param($name) if ($Detail -and $Detail.PSObject.Properties[$name]) { $Detail.$name } else { $null } }
+    # Threads in force: the setting, else the one written in the model, else 0 (chosen by the server)
+    $threadSource = if ($NumThread -gt 0) { 'setting' } elseif ([int](& $of 'NumThread') -gt 0) { 'model' } else { 'server' }
+    $threads = if ($NumThread -gt 0) { $NumThread } else { [int](& $of 'NumThread') }
     # Generation speed: the time the provider gives for writing (Ollama eval_duration), else the whole call time
     $speedTime = if ($gen -gt 0) { $gen } else { $seconds }
     $mode = if ($PassModel -and $PassModel.Think -is [bool]) { if ($PassModel.Think) { 'reasoning' } else { 'fast' } } else { 'default' }
@@ -67,11 +117,27 @@ function Get-LlmPassSummary {
         model = [string]$mine[0].Model
         base_model = $(if ($Detail) { $Detail.BaseModel } else { '' }); family = $(if ($Detail) { $Detail.Family } else { '' })
         parameter_size = $(if ($Detail) { $Detail.ParameterSize } else { '' }); quantization = $(if ($Detail) { $Detail.Quantization } else { '' })
-        num_ctx = $numCtx; num_thread = $NumThread; temperature = [double]$mine[0].Temperature; mode = $mode
+        size_gb = (& $of 'SizeGB'); digest = [string](& $of 'Digest'); modified = [string](& $of 'ModifiedAt')
+        num_ctx = $numCtx; num_thread = $threads; num_thread_source = $threadSource; temperature = [double]$mine[0].Temperature; mode = $mode
         calls = $mine.Count; failed_calls = @($mine | Where-Object { -not $_.Ok }).Count
         tokens_in = $(if ($hasTokens) { $tokIn } else { $null }); tokens_out = $(if ($hasTokens) { $tokOut } else { $null })
         tokens_per_second = $(if ($hasTokens -and $speedTime -gt 0) { [math]::Round($tokOut / $speedTime, 1) } else { $null })
         seconds = [math]::Round($seconds, 1)
+        reasoning_seen = $(if ($null -ne $thinking) { $thinking -gt 0 } else { $null })
+        tokens_out_avg = $(if ($okWithTokens.Count) { [int][math]::Round($tokOut / $okWithTokens.Count) } else { $null })
+        load_seconds = [math]::Round((& $sum 'LoadSeconds'), 1); prompt_seconds = [math]::Round($promptTime, 1); generation_seconds = [math]::Round($gen, 1)
+        prompt_tokens_per_second = $(if ($promptTime -gt 0 -and $tokIn -gt 0) { [math]::Round($tokIn / $promptTime, 1) } else { $null })
+        memory_gb = $(if ($loaded) { $loaded.MemoryGB } else { $null }); gpu_percent = $(if ($loaded) { $loaded.GpuPercent } else { $null })
+        context_loaded = $(if ($loaded) { $loaded.ContextLength } else { $null })
+        cpu_temp_max = (& $max 'CpuTemp'); throttled_seconds = $(if ($throttled.Count) { [math]::Round(($throttled | Measure-Object -Sum).Sum / 1000, 1) } else { $null })
+        calls_detail = @(foreach ($c in $mine) {
+            $row = [ordered]@{ ok = [bool]$c.Ok; seconds = [math]::Round([double]$c.Seconds, 1); tokens_in = $c.TokensIn; tokens_out = $c.TokensOut
+                               generation_seconds = [math]::Round([double]$c.GenSeconds, 1) }
+            foreach ($p in @(@('prompt_seconds', 'PromptSeconds'), @('load_seconds', 'LoadSeconds'), @('cpu_temp', 'CpuTemp'), @('throttled_ms', 'ThrottledMs'))) {
+                if ($c.PSObject.Properties[$p[1]] -and $null -ne $c.($p[1])) { $row[$p[0]] = [math]::Round([double]$c.($p[1]), 1) }
+            }
+            $row
+        })
     }
 }
 
@@ -84,7 +150,7 @@ function New-RunRecord {
         $SourceStat = $null, [hashtable]$Times = @{},
         [string]$ScoringStatus = '', [int]$Scored = 0, [int]$Expected = 0,
         [int]$Summaries = 0, [int]$Highlights = 0, [int]$HtmlBytes = 0, [int]$TextChars = 0,
-        [object[]]$Llm = @()
+        [object[]]$Llm = @(), $Environment = $null
     )
     $fmt = { param($d) if ($d) { ([datetime]$d).ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) } else { $null } }
     $delay = $null
@@ -114,6 +180,7 @@ function New-RunRecord {
         size = [ordered]@{ html_kb = [math]::Round($HtmlBytes / 1024, 1); text_chars = $TextChars }
         times = $t
         llm = @($Llm | Where-Object { $_ })
+        environment = $Environment
     }
 }
 

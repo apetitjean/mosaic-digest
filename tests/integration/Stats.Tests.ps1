@@ -152,4 +152,23 @@ Describe 'Statistics and report settings (issue #29)' -Skip:$skipUi -Because 'th
             $r.Location | Should-MatchString 'toast_type=danger'
         }
     }
+
+    Context 'Speed of the models and old logs' {
+        It 'shows the speed day by day with the threads, and a newsletter read from an old log' {
+            $at = (Get-Date).AddHours(-20)
+            $record = [ordered]@{
+                source = 'log'; user = 'alice'; variant = 'default'; version = '1.25.1'; result = 'sent'
+                started = $at.ToString('yyyy-MM-ddTHH:mm:ss'); finished = $at.AddMinutes(30).ToString('yyyy-MM-ddTHH:mm:ss')
+                sources = @{}; items = @{ articles_analysed = 100; articles_kept = 9 }; quality = @{ scoring_status = '' }; size = @{}
+                times = @{ collection = 10; scoring = 900; summaries = 60; highlights = 5; render = 0; sending = 1; total = 976 }
+                llm = @([ordered]@{ pass = 'scoring'; provider = 'ollama'; model = 'logged-model'; mode = 'unknown'; seconds = 900; num_thread = 8
+                                    server_version = '0.35.0'; calls = 1; tokens_out = 2600; tokens_out_avg = 2600; generation_seconds = 800; tokens_per_second = 3.3 })
+            }
+            (Invoke-TestStateDb -Root $script:data -Command 'run-import' -Data @{ records = @($record) }).added | Should-Be 1
+            $page = (Get-Page '/stats?days=7').Content
+            $page | Should-MatchString '(?s)id="statsSpeed".*logged-model.*>3\.\d<.*>2600<.*9\.0 s.*>8<.*0\.35\.0'
+            $page | Should-MatchString 'Read from an old log'
+            (Get-Page '/stats?days=7' 'fr').Content | Should-MatchString 'Vitesse des modèles, jour par jour'
+        }
+    }
 }

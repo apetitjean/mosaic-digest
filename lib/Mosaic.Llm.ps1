@@ -87,15 +87,60 @@ $script:LlmPass = ''
 
 function Add-LlmCallStat {
     param([string]$Provider, [string]$Model, [double]$Temperature, [double]$Seconds, [bool]$Ok,
-          $TokensIn = $null, $TokensOut = $null, [double]$GenSeconds = 0)
+          $TokensIn = $null, $TokensOut = $null, [double]$GenSeconds = 0, [double]$PromptSeconds = 0, [double]$LoadSeconds = 0,
+          $ThinkingChars = $null, $Loaded = $null, $CpuTemp = $null, $ThrottledMs = $null)
     if ($null -eq $script:LlmCallLog) { $script:LlmCallLog = [System.Collections.Generic.List[object]]::new() }
     $script:LlmCallLog.Add([pscustomobject]@{
         Pass = [string]$script:LlmPass; Provider = $Provider; Model = $Model; Temperature = $Temperature
         Seconds = $Seconds; Ok = $Ok
         TokensIn = $(if ($null -ne $TokensIn) { [int]$TokensIn } else { $null })
         TokensOut = $(if ($null -ne $TokensOut) { [int]$TokensOut } else { $null })
-        GenSeconds = $GenSeconds
+        GenSeconds = $GenSeconds; PromptSeconds = $PromptSeconds; LoadSeconds = $LoadSeconds
+        ThinkingChars = $ThinkingChars; Loaded = $Loaded; CpuTemp = $CpuTemp; ThrottledMs = $ThrottledMs
     })
+}
+
+# Temperature of the processor and time it spent slowed down by heat since the boot, on the machine that runs the
+# worker (Linux only; $null when the system does not say). It tells something about Ollama only when Ollama runs on
+# the same physical machine. $SysRoot: another root for the tests.
+function Get-CpuHeat {
+    param([string]$SysRoot = '/sys')
+    $temp = $null; $throttled = $null
+    try {
+        foreach ($zone in [System.IO.Directory]::GetDirectories("$SysRoot/class/thermal", 'thermal_zone*')) {
+            $type = [System.IO.File]::ReadAllText("$zone/type").Trim()
+            if ($type -notmatch 'x86_pkg_temp|cpu|soc|k10temp') { continue }
+            $value = [math]::Round([double][System.IO.File]::ReadAllText("$zone/temp").Trim() / 1000)
+            if ($null -eq $temp -or $value -gt $temp) { $temp = $value }
+        }
+    } catch { }
+    try {
+        foreach ($cpu in [System.IO.Directory]::GetDirectories("$SysRoot/devices/system/cpu", 'cpu*')) {
+            $f = "$cpu/thermal_throttle/package_throttle_total_time_ms"
+            if (-not [System.IO.File]::Exists($f)) { continue }
+            $value = [long][System.IO.File]::ReadAllText($f).Trim()
+            if ($null -eq $throttled -or $value -gt $throttled) { $throttled = $value }
+        }
+    } catch { }
+    [pscustomobject]@{ Temperature = $temp; ThrottledMs = $throttled }
+}
+
+# What Ollama really loaded for a model, asked right after a call while it is still in memory (/api/ps): memory
+# used, share on the graphics card, context window in force. Only for the passes of a newsletter; never throws.
+function Get-OllamaLoadedModel {
+    param([string]$Model)
+    if (-not $script:LlmPass) { return $null }
+    try {
+        $r = Invoke-RestMethod -Uri ($script:OllamaUrl -replace '/api/.*$', '/api/ps') -TimeoutSec 5
+        $names = @($Model, "${Model}:latest")
+        $m = @($r.models | Where-Object { $_ -and ($_.name -in $names -or $_.model -in $names) }) | Select-Object -First 1
+        if (-not $m) { return $null }
+        return [pscustomobject]@{
+            MemoryGB = [math]::Round([double]$m.size / 1e9, 1)
+            GpuPercent = $(if ([double]$m.size -gt 0) { [int][math]::Round(100 * [double]$m.size_vram / [double]$m.size) } else { 0 })
+            ContextLength = [int]$m.context_length
+        }
+    } catch { return $null }
 }
 
 # One LLM call, whatever the provider
@@ -112,6 +157,7 @@ function Invoke-LLMCall {
     )
     # Statistics of every call (issue #29): counts and times only, for the run history
     $swCall = [System.Diagnostics.Stopwatch]::StartNew()
+    $heatBefore = Get-CpuHeat
     try {
         if ($Provider -eq 'ollama') {
             $payload = [ordered]@{
@@ -130,8 +176,13 @@ function Invoke-LLMCall {
                 -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) `
                 -ContentType 'application/json; charset=utf-8' `
                 -TimeoutSec $TimeoutSec
-            Add-LlmCallStat -Provider $Provider -Model $Model -Temperature $Temperature -Seconds $swCall.Elapsed.TotalSeconds -Ok $true `
-                -TokensIn $resp.prompt_eval_count -TokensOut $resp.eval_count -GenSeconds $(if ($resp.eval_duration) { [double]$resp.eval_duration / 1e9 } else { 0 })
+            $callSeconds = $swCall.Elapsed.TotalSeconds
+            $heat = Get-CpuHeat
+            Add-LlmCallStat -Provider $Provider -Model $Model -Temperature $Temperature -Seconds $callSeconds -Ok $true `
+                -TokensIn $resp.prompt_eval_count -TokensOut $resp.eval_count -GenSeconds ([double]$resp.eval_duration / 1e9) `
+                -PromptSeconds ([double]$resp.prompt_eval_duration / 1e9) -LoadSeconds ([double]$resp.load_duration / 1e9) `
+                -ThinkingChars ([string]$resp.thinking).Length -Loaded (Get-OllamaLoadedModel -Model $Model) -CpuTemp $heat.Temperature `
+                -ThrottledMs $(if ($null -ne $heat.ThrottledMs -and $null -ne $heatBefore.ThrottledMs) { $heat.ThrottledMs - $heatBefore.ThrottledMs } else { $null })
             return $resp.response
         }
         elseif ($Provider -in 'openrouter', 'openai') {
