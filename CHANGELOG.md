@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.8.0] - 2026-12-23
 
 ### Added
 - Settings › AI settings › Advanced settings: number of articles and videos per scoring call, with its limits and a recommendation for the scoring models in use, and number of new attempts of each pass (failed scoring, missing summaries, missing highlights), 0 to 3 (#50). In `.env`: `SCORING_BATCH_SIZE`, `SCORING_RETRIES`, `SUMMARY_RETRIES`, `HIGHLIGHTS_RETRIES`.
