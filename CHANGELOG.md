@@ -2,9 +2,9 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.7.1] - 2026-12-23
 
-### Added
+### Changed
 - The run history holds what is needed to explain a change of speed. For each LLM pass: size of the model on disk, fingerprint and date, threads in force and where they come from (setting or model), context and memory really loaded, share on the graphics card, reasoning seen or not, tokens written per call, times of loading, prompt reading and writing, both speeds, hottest processor temperature and time slowed down by heat, and the same figures call by call. For each newsletter: processor, cores allowed, memory, load, kernel, last boot and PowerShell version of the machine of the worker (never its name nor address). The Statistics page shows the speed of the models day by day, and the CSV export has every new field.
 
 ### Fixed

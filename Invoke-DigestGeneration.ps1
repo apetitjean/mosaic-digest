@@ -22,7 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ScriptVersion = "1.7.0"
+$ScriptVersion = "1.7.1"
 $BaseDir       = if ($env:MOSAIC_DIR) { $env:MOSAIC_DIR.TrimEnd('/') } else { $PSScriptRoot }
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Mail.ps1')
 . (Join-Path $PSScriptRoot 'lib/Mosaic.I18n.ps1')
