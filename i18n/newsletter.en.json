@@ -173,11 +173,11 @@
   "report.slow.changes": "Changed since: {0}.",
   "report.slow.unchanged": "No change recorded (Ollama, model, threads, machine).",
   "report.slow.heat": "Processor slowed down by heat {0} % of the time, {1} °C at most.",
+  "report.slow.hot": "Processor very hot: up to {0} °C, which may slow it down.",
   "report.change.server": "Ollama {0} → {1}",
   "report.change.digest": "another version of the model",
   "report.change.threads": "CPU threads {0} → {1}",
   "report.change.kernel": "kernel {0} → {1}",
-  "report.change.cores": "cores allowed {0} → {1}",
   "report.change.boot": "machine restarted",
   "report.link": "Statistics in the interface",
   "report.footer": "Mosaic report for the administrator, as chosen in Settings › E-mails. Counts only: no article or feed name."

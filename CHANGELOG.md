@@ -2,6 +2,12 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Fixed
+- Slowdown of a model in the administrator report: the heat of the processor was never mentioned in a Docker install, as Docker hides the time slowed down by heat from the containers. The report now goes by the temperature (90 °C and more) when that time is unknown.
+- The same line no longer names a change of the cores allowed: those recorded are the cores of the worker, not those of Ollama.
+
 ## [1.7.1] - 2026-12-23
 
 ### Changed

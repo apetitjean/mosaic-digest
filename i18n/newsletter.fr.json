@@ -173,11 +173,11 @@
   "report.slow.changes": "Changé depuis : {0}.",
   "report.slow.unchanged": "Aucun changement relevé (Ollama, modèle, fils de calcul, machine).",
   "report.slow.heat": "Processeur ralenti par la chaleur {0} % du temps, {1} °C au plus.",
+  "report.slow.hot": "Processeur très chaud : jusqu'à {0} °C, ce qui peut le ralentir.",
   "report.change.server": "Ollama {0} → {1}",
   "report.change.digest": "autre version du modèle",
   "report.change.threads": "fils de calcul {0} → {1}",
   "report.change.kernel": "noyau {0} → {1}",
-  "report.change.cores": "cœurs autorisés {0} → {1}",
   "report.change.boot": "machine redémarrée",
   "report.link": "Statistiques dans l'interface",
   "report.footer": "Rapport Mosaic pour l'administrateur, choisi dans Réglages › E-mails. Des nombres seulement : aucun nom d'article ni de flux."

@@ -298,6 +298,21 @@ Describe 'Slowdown of the models in the report' {
         $html | Should-NotMatchString 'chaleur'
     }
 
+    It 'goes by the temperature when the system hides the time slowed down by heat (Docker)' {
+        Import-MosaicString -BaseDir (Get-RepoRoot) -Lang 'en'
+        $text = { param($Heat, $Throttled) $now = New-SpeedRecord 7 3 -Pass @{ generation_seconds = 1000; throttled_seconds = $Throttled; cpu_temp_max = $Heat }
+                  (New-RunReportMessage -Records @($now) -History $script:before -From $script:from -To $script:until -Version '1').Html }
+        & $text 92 $null | Should-MatchString 'Processor very hot: up to 92 '
+        & $text 89 $null | Should-NotMatchString 'very hot'
+        & $text 92 0 | Should-NotMatchString 'very hot|slowed down by heat'   # known: it was not slowed down
+    }
+
+    It 'does not name the cores of the worker, which are not those of Ollama' {
+        $slow = @(Get-ModelSlowdown -Records @(New-SpeedRecord 7 3 -Machine @{ cores_allowed = '4,6-7,9' }) -History $script:before)
+        $slow.Count | Should-Be 1
+        @($slow[0].Changes).Count | Should-Be 0
+    }
+
     It 'stays silent: <Name>' -ForEach @(
         @{ Name = 'less than 25 % slower'; Speed = 5.0; Days = 5; Tokens = 3000; Pass = @{} }
         @{ Name = 'fewer than 3 days to compare with'; Speed = 2.0; Days = 2; Tokens = 3000; Pass = @{} }
