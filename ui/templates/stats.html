@@ -92,7 +92,7 @@
     {% for r in runs %}
       <tr>
         <td class="text-nowrap">{{ (r.started or "")[:16]|replace("T", " ") }}</td>
-        <td>{{ r.user }}{% if r.variant and r.variant != "default" %} <span class="text-muted">[{{ r.variant }}]</span>{% endif %}{% if r.source == "log" %} <span class="badge bg-light text-muted border" title="{{ _('Read from an old log: only what the log says') }}">{{ _("log") }}</span>{% endif %}</td>
+        <td>{{ r.user }}{% if r.variant and r.variant != "default" %} <span class="text-muted">[{{ r.variant }}]</span>{% endif %}</td>
         <td>{% if r.result == "failed" %}<span class="badge bg-danger">{{ _("failed") }}</span>{% elif r.result == "sent" %}{{ _("sent") }}{% else %}{{ _(r.result) }}{% endif %}</td>
         <td class="text-nowrap">{{ r.due or "—" }} → {{ (r.sent_at or "—")[11:16] or "—" }}{% if r.delay_minutes is number %} <span class="text-muted">({{ "%+d"|format(r.delay_minutes) }} min)</span>{% endif %}</td>
         <td class="text-end">{% if r["items"].articles_analysed is defined %}{{ r["items"].articles_analysed }} → {{ r["items"].articles_kept }}{% else %}—{% endif %}</td>

@@ -6,7 +6,6 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Added
 - The run history holds what is needed to explain a change of speed. For each LLM pass: size of the model on disk, fingerprint and date, threads in force and where they come from (setting or model), context and memory really loaded, share on the graphics card, reasoning seen or not, tokens written per call, times of loading, prompt reading and writing, both speeds, hottest processor temperature and time slowed down by heat, and the same figures call by call. For each newsletter: processor, cores allowed, memory, load, kernel, last boot and PowerShell version of the machine of the worker (never its name nor address). The Statistics page shows the speed of the models day by day, and the CSV export has every new field.
-- `tools/Import-RunHistory.ps1` adds the newsletters of old logs to the run history (logs of Mosaic, English or French, and optionally the log of Ollama for tokens, speed, threads and version). It can be run again, never touches a newsletter recorded by Mosaic, and `-WhatIf` only counts.
 
 ### Fixed
 - The history gave `0` threads when they are set in the model (`num_thread` of the Modelfile) rather than by `OLLAMA_NUM_THREAD`.

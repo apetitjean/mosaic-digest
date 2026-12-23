@@ -456,29 +456,6 @@ def run_add(conn, record: dict, keep_days: int = 0) -> int:
         return cur.lastrowid
 
 
-def run_import(conn, records) -> dict:
-    """Records read from old logs (source "log"), all in one transaction. A newsletter of the same subscriber and
-    variant that ended within two minutes is the same one: kept when Mosaic recorded it, replaced when imported."""
-    count = {"added": 0, "replaced": 0, "kept": 0}
-    margin = datetime.timedelta(minutes=2)
-    with _Tx(conn):
-        for record in records or []:
-            user, variant = str(record["user"]), str(record.get("variant") or "default")
-            end = datetime.datetime.strptime(record["finished"], "%Y-%m-%dT%H:%M:%S")
-            same = conn.execute("SELECT id, record FROM newsletter_runs WHERE user = ? AND variant = ? AND finished BETWEEN ? AND ?",
-                                (user, variant, (end - margin).isoformat(), (end + margin).isoformat())).fetchall()
-            if any(json.loads(r["record"]).get("source") != "log" for r in same):
-                count["kept"] += 1
-                continue
-            for r in same:
-                conn.execute("DELETE FROM newsletter_runs WHERE id = ?", (r["id"],))
-            conn.execute("INSERT INTO newsletter_runs (user, date, variant, started, finished, result, record) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                         (user, str(record.get("date") or ""), variant, str(record["started"]), record["finished"],
-                          str(record.get("result") or ""), json.dumps(record, ensure_ascii=False)))
-            count["replaced" if same else "added"] += 1
-    return count
-
-
 def runs_between(conn, start: str, end: str, user: str = "") -> list:
     """Records whose start is in [start, end) (ISO texts), oldest first."""
     sql = "SELECT record FROM newsletter_runs WHERE started >= ? AND started < ?"
@@ -558,8 +535,6 @@ def _run(command: str, root: str, args: dict):
             return scoring_history_add(conn, a["user"], a["run"], a.get("variant") or "default", a.get("items") or [], int(a.get("keep_days") or 0))
         if command == "run-add":
             return run_add(conn, a.get("record") or {}, int(a.get("keep_days") or 0))
-        if command == "run-import":
-            return run_import(conn, a.get("records") or [])
         if command == "runs-between":
             return runs_between(conn, a["start"], a["end"], a.get("user") or "")
         if command == "import-all":

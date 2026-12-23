@@ -376,13 +376,6 @@ Each newsletter generated (each variant in compare mode) leaves one record in th
 
 - **Statistics** (`/stats`, administrator only): period and subscriber filters, totals, averages per model and pass and per version (to see what a model or an update changed), one line per newsletter, and a CSV export with every field.
 - **Speed of the models, day by day** (same page): tokens per second, tokens written per call, threads, context, server version, processor temperature and time slowed down by heat, to find when and why the models changed speed. The temperature and the machine recorded are those of the worker: they concern the models only when Ollama runs on the same physical machine.
-- **Newsletters of old logs**: `tools/Import-RunHistory.ps1` adds them to the history, marked *log*, with only what the logs say. `-Utc` when the log is in UTC; `-OllamaLog` for the tokens, the speed and the threads of each pass. It can be run again, and `-WhatIf` only counts:
-
-  ```bash
-  # On the Ollama machine, then copy ollama.log into the Mosaic folder
-  journalctl -u ollama --no-pager -o short-iso > ollama.log
-  docker compose exec worker pwsh tools/Import-RunHistory.ps1 -LogFile /var/log/mosaic/newsletter.log -OllamaLog ollama.log -WhatIf
-  ```
 - **Report by e-mail**: in Settings › E-mails, *Send me a report of the newsletters sent* sends one e-mail to `ADMIN_EMAIL` on the chosen days at the chosen time, in the language of the interface. It covers the time since the previous report day, says how many newsletters are still being generated (they go in the next report), and starts with the problems: failed sending, newsletter without scores or with partial scores, feeds in error, late newsletter. The worker sends it (scheduler), once per report day, even after a restart.
 
 ---

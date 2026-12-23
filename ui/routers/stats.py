@@ -109,7 +109,7 @@ def speed_by_day(runs: list) -> list:
 CSV_COLUMNS = [
     ("started", lambda r: r.get("started")), ("user", lambda r: r.get("user")), ("variant", lambda r: r.get("variant")),
     ("version", lambda r: r.get("version")), ("result", lambda r: r.get("result")), ("due", lambda r: r.get("due")),
-    ("source", lambda r: r.get("source") or "run"), ("sent_at", lambda r: r.get("sent_at")), ("delay_minutes", lambda r: r.get("delay_minutes")),
+    ("sent_at", lambda r: r.get("sent_at")), ("delay_minutes", lambda r: r.get("delay_minutes")),
 ] + [(f"{g}_{k}", (lambda g, k: lambda r: (r.get(g) or {}).get(k))(g, k)) for g, keys in (
     ("sources", ("rss", "rss_failed", "youtube", "youtube_failed")),
     ("items", ("articles_analysed", "articles_kept", "videos_analysed", "videos_kept", "summaries", "highlights")),
