@@ -87,6 +87,8 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "default_min_articles_kept": env_thresholds["DEFAULT_MIN_ARTICLES_KEPT"],
         "users_thresholds": users_thresholds,
         "scoring_models": scoring_models_by_size(users),
+        "users_offsets": [{"name": u.get("name") or u["_dirname"], "offset": u["score_offset"]}
+                          for u in users if isinstance(u.get("score_offset"), int)],
         "s": current_settings(request),
         "version": config.APP_VERSION,
     })
@@ -127,6 +129,18 @@ def save_settings_context(
         msg = t(request, "Saved, but {models} sets no context in its Modelfile: with 0, Ollama will cut the text and the newsletter will degrade. Put back 48000 / 20480.", models=", ".join(dict.fromkeys(risky)))
         return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type=warning#context", status_code=303)
     return RedirectResponse(f"/settings?toast={quote(t(request, 'Context sizes saved.'))}&toast_type=success#context", status_code=303)
+
+
+@router.post("/settings/score-offset")
+def save_settings_score_offset(request: Request, score_offset: int = Form(...), _=Depends(verify)):
+    """Points added to every score, for every subscriber without its own score_offset. Out of the limits: not saved."""
+    _default, low, high = config.SCORE_OFFSET_LIMITS
+    if not low <= score_offset <= high:
+        msg = t(request, "Not saved: the points added to the scores must be between {low} and {high}.", low=low, high=high)
+        return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type=danger#offset", status_code=303)
+    settings_store.set_values({"SCORE_OFFSET": str(score_offset)})
+    msg = t(request, "Points added to the scores saved.")
+    return RedirectResponse(f"/settings?toast={quote(msg)}&toast_type=success#offset", status_code=303)
 
 
 @router.post("/settings/calls")

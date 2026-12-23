@@ -6,6 +6,7 @@ import threading
 from typing import Optional
 import httpx
 from fastapi import Request
+import config
 import settings_store
 from i18n import t
 from core import ollama_url, read_env_value
@@ -314,9 +315,18 @@ def get_available_models() -> list:
 
 
 def fast_mode_updates(scoring: bool, summaries: bool) -> dict:
-    """Fast mode per pass = no reasoning; scoring then gets SCORE_OFFSET=2 (marks about 2 points lower)."""
-    return {"OLLAMA_THINK_SCORING": "false" if scoring else None, "SCORE_OFFSET": "2" if scoring else None,
-            "OLLAMA_THINK_SUMMARIES": "false" if summaries else None}
+    """Fast mode per pass = no reasoning. SCORE_OFFSET moves only when the switch of the scoring changes: turned on
+    with no offset, it gets the suggested value (stricter marks); turned off, only that value is removed. Any other
+    value is the administrator's choice (Settings > Advanced settings) and stays."""
+    updates = {"OLLAMA_THINK_SCORING": "false" if scoring else None,
+               "OLLAMA_THINK_SUMMARIES": "false" if summaries else None}
+    was_on = settings_store.get("OLLAMA_THINK_SCORING", "").lower() == "false"
+    offset = settings_store.get_int("SCORE_OFFSET", 0)
+    if scoring and not was_on and offset == 0:
+        updates["SCORE_OFFSET"] = str(config.SCORE_OFFSET_FAST)
+    elif not scoring and was_on and offset == config.SCORE_OFFSET_FAST:
+        updates["SCORE_OFFSET"] = None
+    return updates
 
 
 def model_size_class(provider: str, model: str) -> str:

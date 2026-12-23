@@ -46,6 +46,10 @@ LLM_CALL_LIMITS = {
     "SUMMARY_RETRIES": (2, 0, 3),
     "HIGHLIGHTS_RETRIES": (1, 0, 3),
 }
+# Points added to every score (SCORE_OFFSET, Settings > Advanced settings): default, minimum, maximum; the value
+# suggested when the fast mode of the scoring is turned on (a model without reasoning is stricter)
+SCORE_OFFSET_LIMITS = (0, -5, 5)
+SCORE_OFFSET_FAST = 2
 # Instance settings (.env at the root of the Mosaic folder): read through settings_store.py
 ENV_FILE    = DATA_DIR / ".env"
 

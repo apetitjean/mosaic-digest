@@ -260,6 +260,20 @@
           <div class="form-text">{{ _("Amount of text the model reads at once. Defaults: 48000 (scoring) and 20480 (summaries). 0 = the model's own setting: only for a custom model whose Modelfile sets num_ctx; otherwise Ollama cuts the text without warning and the newsletter degrades.") }}</div>
         </form>
 
+        <h6 class="fw-bold" id="sec-offset">{{ _("Points added to the scores") }}</h6>
+        <form method="post" action="/settings/score-offset" class="mb-4" id="offsetForm">
+          {% set off = s.score_offset_limits %}
+          <div class="row g-3 align-items-end">
+            <div class="col-md-6 col-lg-4">
+              <label class="form-label small mb-1" for="score_offset">{{ _("Points added to each score, for every subscriber") }}</label>
+              <input type="number" name="score_offset" id="score_offset" class="form-control form-control-sm" min="{{ off[1] }}" max="{{ off[2] }}" step="1" required value="{{ s.score_offset }}" aria-describedby="offsetHelp">
+            </div>
+            <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save") }}</button></div>
+          </div>
+          <div class="form-text" id="offsetHelp">{{ _("Added to the score the model gives to each article and video, before the score threshold; the result stays between 1 and 10. It makes up for a strict model (a small one, or one without reasoning): raise it by 1 when the newsletters come out too thin, lower it when they hold too many articles of little interest. From {low} to {high}, 0 = the scores of the model as they are. Turning on the fast mode of the scoring suggests {fast}.", low=off[1], high=off[2], fast=2) }}</div>
+          {% if users_offsets %}<div class="form-text" id="offsetOwn">{{ _("Not concerned, as their profile has its own value (score_offset):") }} {% for u in users_offsets %}{{ u.name }} ({{ "%+d"|format(u.offset) }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+        </form>
+
         <h6 class="fw-bold" id="sec-calls">{{ _("Scoring batches and new attempts") }}</h6>
         <form method="post" action="/settings/calls" class="mb-4" id="callsForm">
           {% set lim = s.llm_call_limits %}
@@ -365,7 +379,7 @@
 {% block scripts %}
 <script>
 // Opens the tab (and section) named by the anchor: #general, #engine, #mail, #security,
-// #models, #thresholds, #advanced, #context, #calls, #prompts, #scoring, #summaries, #highlights, #digest
+// #models, #thresholds, #advanced, #context, #offset, #calls, #prompts, #scoring, #summaries, #highlights, #digest
 (function() {
   const name = window.location.hash.substring(1);
   if (!name) return;
@@ -374,7 +388,7 @@
   const tab = tabs.indexOf(name) >= 0 ? name : 'engine';
   const btn = document.getElementById('tab-' + tab + '-btn');
   if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
-  if (['advanced', 'context', 'calls', 'prompts'].concat(prompts).indexOf(name) >= 0) {
+  if (['advanced', 'context', 'offset', 'calls', 'prompts'].concat(prompts).indexOf(name) >= 0) {
     bootstrap.Collapse.getOrCreateInstance(document.getElementById('advancedBox'), { toggle: false }).show();
     if (prompts.indexOf(name) >= 0) bootstrap.Tab.getOrCreateInstance(document.getElementById('tab-' + name + '-btn')).show();
   }
