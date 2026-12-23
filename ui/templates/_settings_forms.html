@@ -113,7 +113,7 @@
   <label class="form-check-label small fw-semibold" for="fast_{{ key }}">{{ _("Fast mode, scoring") if key == 'scoring' else _("Fast mode, summaries") }}</label>
 </div>
 <div class="form-text">
-  {% if key == 'scoring' %}{{ _("Scoring about twice as fast, without the model's reasoning. How reliable the marks stay depends on the model: better with some, clearly worse with others. The marks, stricter, are raised by 2 points to compensate. Compare a few newsletters before keeping it.") }}
+  {% if key == 'scoring' %}{{ _("Scoring about twice as fast, without the model's reasoning. How reliable the marks stay depends on the model: better with some, clearly worse with others. The marks are often stricter: turning it on adds 2 points to them, which can be changed in the advanced settings. Compare a few newsletters before keeping it.") }}
   {% else %}{{ _("Summaries about 40 % faster, without the model's reasoning, but a few articles may be left without a summary (only their title is shown).") }}{% endif %}
 </div>
 {% endmacro %}

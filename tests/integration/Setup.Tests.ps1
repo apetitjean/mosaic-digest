@@ -728,6 +728,52 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
             $null = Invoke-Ui POST '/settings/models' @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'))
         }
 
+        It 'shows the points added to the scores in the advanced settings, for every subscriber' {
+            $page = (Invoke-Ui GET '/settings').Content
+            $page | Should-MatchString '(?s)id="advancedBox".*id="sec-offset".*name="score_offset"[^>]*min="-5" max="5"[^>]*value="0"'
+        }
+
+        It 'saves the points added to the scores' {
+            $r = Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', '1'))
+            $r.Location | Should-MatchString 'toast_type=success'
+            $r.Location | Should-BeLikeString '*#offset'
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '1'
+            (Invoke-Ui GET '/settings').Content | Should-MatchString 'name="score_offset"[^>]*value="1"'
+        }
+
+        It 'refuses points outside the limits: <Points>' -ForEach @(@{ Points = '6' }, @{ Points = '-6' }) {
+            (Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', $Points))).Location | Should-MatchString 'toast_type=danger'
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '1'
+        }
+
+        It 'fast mode of the scoring: suggests 2 points when turned on, then leaves the value chosen alone' {
+            $off = @(@('scoring_provider', 'ollama'), @('model_scoring', 'mock-model'), @('summaries_provider', 'ollama'), @('model_summaries', 'mock-model'), @('fast_fields', '1'))
+            $on = $off + , @('fast_scoring', '1')
+            $null = Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', '0'))
+            $null = Invoke-Ui POST '/settings/models' $on
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '2'
+            $null = Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', '0'))
+            $null = Invoke-Ui POST '/settings/models' $on
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '0'
+            $null = Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', '1'))
+            $null = Invoke-Ui POST '/settings/models' $off
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '1'
+            $null = Invoke-Ui POST '/settings/models' $on
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeString '1'
+            $null = Invoke-Ui POST '/settings/score-offset' @(, @('score_offset', '2'))
+            $null = Invoke-Ui POST '/settings/models' $off
+            Get-EnvValue 'SCORE_OFFSET' | Should-BeNull
+        }
+
+        It 'names the subscribers whose profile has its own points' {
+            $dir = Join-Path $script:data 'users/offset_test'
+            $null = New-Item -ItemType Directory $dir -Force
+            '{"name":"Offset Test","email":"","enabled":true,"score_offset":1}' | Set-Content "$dir/profile.json"
+            try { (Invoke-Ui GET '/settings').Content | Should-MatchString '(?s)id="offsetOwn".*Offset Test \(\+1\)' }
+            finally { Remove-Item $dir -Recurse -Force }
+            (Invoke-Ui GET '/settings').Content | Should-NotMatchString 'id="offsetOwn"'
+        }
+
         It 'warns for context 0 on a model without num_ctx' {
             $r = Invoke-Ui POST '/settings/context' @(@('num_ctx_scoring', '0'), @('num_ctx_summaries', '20480'))
             $r.Location | Should-MatchString 'toast_type=warning'

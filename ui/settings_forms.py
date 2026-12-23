@@ -89,6 +89,8 @@ def current_settings(request: Request) -> dict:
         # Items per scoring call and new attempts of each pass (issue #50)
         "llm_calls": {k: settings_store.get_int(k, d) for k, (d, _lo, _hi) in config.LLM_CALL_LIMITS.items()},
         "llm_call_limits": config.LLM_CALL_LIMITS,
+        "score_offset": settings_store.get_int("SCORE_OFFSET", config.SCORE_OFFSET_LIMITS[0]),
+        "score_offset_limits": config.SCORE_OFFSET_LIMITS,
         # Fast mode = no reasoning, one switch per pass (default: reasoning on)
         "fast_scoring": get("OLLAMA_THINK_SCORING").lower() == "false",
         "fast_summaries": get("OLLAMA_THINK_SUMMARIES").lower() == "false",
