@@ -44,7 +44,7 @@
     <thead><tr><th>{{ _("Pass") }}</th><th>{{ _("Model") }}</th><th>{{ _("Mode") }}</th><th class="text-end">{{ _("Newsletters") }}</th><th class="text-end">{{ _("Average time") }}</th><th class="text-end">{{ _("Scoring time per item") }}</th><th class="text-end">{{ _("Tokens per second") }}</th><th class="text-end">{{ _("Calls (failed)") }}</th></tr></thead>
     <tbody>
     {% for m in summary.models %}
-      <tr><td>{{ _(m.pass|capitalize) }}</td><td>{{ m.model }}{% if m.size %} <span class="text-muted">{{ m.size }}</span>{% endif %}</td><td>{{ _(m.mode) }}</td>
+      <tr><td>{{ _(m.pass|capitalize) }}</td><td>{{ m.model }}{% if m.size %} <span class="text-muted">{{ m.size }}</span>{% endif %}{% if m.gb %} <span class="text-muted">· {{ m.gb }} {{ _("GB") }}</span>{% endif %}</td><td>{{ _(m.mode) }}</td>
         <td class="text-end">{{ m.runs }}</td><td class="text-end">{{ secs(m.seconds) }}</td>
         <td class="text-end">{% if m.per_item is none %}—{% else %}{{ m.per_item }} s{% endif %}</td>
         <td class="text-end">{% if m.speed is none %}—{% else %}{{ m.speed }}{% endif %}</td><td class="text-end">{{ m.calls }}{% if m.failed %} ({{ m.failed }}){% endif %}</td></tr>
@@ -53,6 +53,25 @@
   </table>
   </div>
 </div>
+
+<details class="card mb-3" id="statsSpeed" {% if days and days <= 30 %}open{% endif %}>
+  <summary class="card-header"><strong>{{ _("Speed of the models, day by day") }}</strong></summary>
+  <p class="text-muted small px-2 pt-2 mb-1">{{ _("To find when and why the models became slower or faster. The temperature and the time slowed down by heat are those of the machine that runs Mosaic: they concern the models only when Ollama runs on the same machine.") }}</p>
+  <div class="table-responsive" style="max-height:420px">
+  <table class="table table-sm mb-0 small">
+    <thead><tr><th>{{ _("Date") }}</th><th>{{ _("Pass") }}</th><th>{{ _("Model") }}</th><th>{{ _("Mode") }}</th><th class="text-end">{{ _("Tokens per second") }}</th><th class="text-end">{{ _("Tokens written per call") }}</th><th class="text-end">{{ _("Scoring time per item") }}</th><th class="text-end">{{ _("CPU threads") }}</th><th class="text-end">{{ _("Context") }}</th><th>{{ _("Server version") }}</th><th class="text-end">{{ _("Processor (max)") }}</th><th class="text-end">{{ _("Slowed by heat") }}</th></tr></thead>
+    <tbody>
+    {% for d in summary.speed %}
+      <tr><td class="text-nowrap">{{ d.date }}</td><td>{{ _(d.pass|capitalize) }}</td><td>{{ d.model }}</td><td>{{ _(d.mode) if d.mode else "—" }}</td>
+        <td class="text-end">{{ "—" if d.speed is none else d.speed }}</td><td class="text-end">{{ d.out_avg or "—" }}</td>
+        <td class="text-end">{% if d.per_item is none %}—{% else %}{{ d.per_item }} s{% endif %}</td><td class="text-end">{{ d.threads or "—" }}</td>
+        <td class="text-end">{{ d.context or "—" }}</td><td>{{ d.server or "—" }}</td>
+        <td class="text-end">{% if d.temp is none %}—{% else %}{{ d.temp|round|int }} °C{% endif %}</td><td class="text-end">{% if d.slow is none %}—{% else %}{{ d.slow }} s{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
 
 <div class="card mb-3">
   <div class="card-header"><strong>{{ _("Versions") }}</strong></div>
@@ -73,15 +92,15 @@
     {% for r in runs %}
       <tr>
         <td class="text-nowrap">{{ (r.started or "")[:16]|replace("T", " ") }}</td>
-        <td>{{ r.user }}{% if r.variant and r.variant != "default" %} <span class="text-muted">[{{ r.variant }}]</span>{% endif %}</td>
+        <td>{{ r.user }}{% if r.variant and r.variant != "default" %} <span class="text-muted">[{{ r.variant }}]</span>{% endif %}{% if r.source == "log" %} <span class="badge bg-light text-muted border" title="{{ _('Read from an old log: only what the log says') }}">{{ _("log") }}</span>{% endif %}</td>
         <td>{% if r.result == "failed" %}<span class="badge bg-danger">{{ _("failed") }}</span>{% elif r.result == "sent" %}{{ _("sent") }}{% else %}{{ _(r.result) }}{% endif %}</td>
-        <td class="text-nowrap">{{ r.due or "—" }} → {{ (r.sent_at or "—")[11:16] or "—" }}{% if r.delay_minutes is not none %} <span class="text-muted">({{ "%+d"|format(r.delay_minutes) }} min)</span>{% endif %}</td>
-        <td class="text-end">{{ r["items"].articles_analysed }} → {{ r["items"].articles_kept }}</td>
-        <td class="text-end">{{ r["items"].videos_analysed }} → {{ r["items"].videos_kept }}</td>
+        <td class="text-nowrap">{{ r.due or "—" }} → {{ (r.sent_at or "—")[11:16] or "—" }}{% if r.delay_minutes is number %} <span class="text-muted">({{ "%+d"|format(r.delay_minutes) }} min)</span>{% endif %}</td>
+        <td class="text-end">{% if r["items"].articles_analysed is defined %}{{ r["items"].articles_analysed }} → {{ r["items"].articles_kept }}{% else %}—{% endif %}</td>
+        <td class="text-end">{% if r["items"].videos_analysed is defined %}{{ r["items"].videos_analysed }} → {{ r["items"].videos_kept }}{% else %}—{% endif %}</td>
         <td>{% if r.quality.scoring_status in ("Missing", "Partial") %}<span class="badge bg-warning text-dark">{{ r.quality.scoring_status }}{% if r.quality.scoring_status == "Partial" %} {{ r.quality.scored }}/{{ r.quality.expected }}{% endif %}</span>{% else %}{{ r.quality.scoring_status or "—" }}{% endif %}</td>
         <td class="text-end">{{ secs(r.times.collection) }}</td><td class="text-end">{{ secs(r.times.scoring) }}</td>
         <td class="text-end">{{ secs(r.times.summaries) }}</td><td class="text-end">{{ secs(r.times.total) }}</td>
-        <td class="text-end">{{ r.size.html_kb }} KB</td>
+        <td class="text-end">{% if r.size.html_kb is defined %}{{ r.size.html_kb }} KB{% else %}—{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
