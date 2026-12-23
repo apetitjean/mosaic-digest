@@ -112,8 +112,7 @@ function Invoke-LlmSummary {
         [string]$PromptTemplate,
         [PSCustomObject]$Profile,
         [hashtable]$Scores = $null,  # pass 1 scores, injected as metadata
-        $PassModel = $null,          # Resolve-PassModel; by default the reader's main variant
-        [switch]$NoTargetedRetry   # internal: a targeted retry is running, do not start another one
+        $PassModel = $null           # Resolve-PassModel; by default the reader's main variant
     )
 
     # Batching: too many articles are split into batches to avoid retries
@@ -172,39 +171,37 @@ function Invoke-LlmSummary {
     if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Summary }
     $effectiveModel    = $PassModel.Model
     $effectiveProvider = $PassModel.Provider
-    $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -IncludeSourceDate -Scores $Scores
-    $keyMap       = $idx.KeyMap
-    $articleCount = $idx.Count
+    $lang              = Get-LanguageName $Profile.language
+    $itemKey           = { param($a) if ($a.Link) { $a.Link } else { $a.Title } }
 
-    $prompt = $PromptTemplate
-    $prompt = $prompt.Replace('{{ARTICLE_COUNT}}', [string]$articleCount)
-    $lang    = Get-LanguageName $Profile.language
-    # Inject scoring guidance when scores are available
-    $articlesBlock = $idx.Text
-    if ($Scores) {
-        $scoringNote = (Tr 'llm.score_rule') + "`n`n"
-        $articlesBlock = $scoringNote + $articlesBlock
-    }
-    $prompt = $prompt.Replace('{{ARTICLES}}',      $articlesBlock)
-    $prompt = $prompt.Replace('{{MAX_PER_CAT}}',   [string]$Profile.max_per_cat)
-    $prompt = $prompt.Replace('{{USER_NAME}}',     $Profile.name)
-    $prompt = $prompt.Replace('{{LANGUAGE}}',      $lang)
-
-    $maxAttempts          = 3
-    $missingKeysFromPrev  = @()  # Cnn keys missing from the previous attempt
+    # One call, then SUMMARY_RETRIES new attempts at most (issue #50): the missing articles only when part of the
+    # summaries came back (a short call), the same list again when nothing was usable.
+    $maxAttempts      = 1 + $script:SummaryRetries
+    $summaryHt        = @{}
+    $pending          = $ArticlesByCategory
+    $total            = $totalArticles
+    $readable         = $false        # at least one answer was valid JSON
+    $missingShortKeys = @()           # keys to insist on: the previous answer was readable but held none of the summaries
 
     for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-        # Prompt of this attempt (progressively reinforced)
-        $effectivePrompt = $prompt
-        if ($missingKeysFromPrev.Count -gt 0) {
-            $effectivePrompt += "`n`n" + (Tr 'llm.retry_missing' ($missingKeysFromPrev -join ', ') $articleCount)
-        }
-        if ($attempt -eq 3) {
-            $effectivePrompt += "`n`n" + (Tr 'llm.retry_json')
-        }
-        $effectiveTemp = if ($attempt -eq 3 -or $missingKeysFromPrev.Count -gt 0) { 0.1 } else { 0.3 }
+        $lastChance   = $attempt -gt 1 -and $attempt -eq $maxAttempts
+        $idx          = Build-ArticleIndex -ArticlesByCategory $pending -IncludeSourceDate -Scores $Scores
+        $keyMap       = $idx.KeyMap
+        $articleCount = $idx.Count
+        # Inject scoring guidance when scores are available
+        $articlesBlock = if ($Scores) { (Tr 'llm.score_rule') + "`n`n" + $idx.Text } else { $idx.Text }
+        $prompt = $PromptTemplate.Replace('{{ARTICLE_COUNT}}', [string]$articleCount)
+        $prompt = $prompt.Replace('{{ARTICLES}}',      $articlesBlock)
+        $prompt = $prompt.Replace('{{MAX_PER_CAT}}',   [string]$Profile.max_per_cat)
+        $prompt = $prompt.Replace('{{USER_NAME}}',     $Profile.name)
+        $prompt = $prompt.Replace('{{LANGUAGE}}',      $lang)
+        if ($missingShortKeys.Count -gt 0) { $prompt += "`n`n" + (Tr 'llm.retry_missing' ($missingShortKeys -join ', ') $articleCount) }
+        if ($lastChance) { $prompt += "`n`n" + (Tr 'llm.retry_json') }
+        $effectiveTemp = if ($lastChance -or $missingShortKeys.Count -gt 0) { 0.1 } else { 0.3 }
+        $missingShortKeys = @()
+
         Write-Log "LLM summaries call ($effectiveProvider/$effectiveModel, $articleCount articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
-        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $effectivePrompt -Temperature $effectiveTemp -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
+        $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature $effectiveTemp -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
         Write-Log "DEBUG summaries — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
         $raw = $rawOrig
         $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
@@ -217,90 +214,56 @@ function Invoke-LlmSummary {
         Write-Log "LLM OK — $($raw.Length) chars of JSON" -UserName $Profile.name
 
         try {
-            $result    = $raw | ConvertFrom-Json
-            $summaryHt = @{}
-            $providedShortKeys = @()
+            $result = $raw | ConvertFrom-Json
             # "summaries"; "resumes" is the key of the prompts customised before issue #19
             $answered = if ($result.summaries) { $result.summaries } else { $result.resumes }
             if ($answered) {
-                $answered.PSObject.Properties | ForEach-Object {
-                    $providedShortKeys += $_.Name
-                    $matched = $keyMap.Contains($_.Name)
-                    $originalKey = if ($matched) { $keyMap[$_.Name] } else { $_.Name }
-                    $summaryHt[$originalKey] = $_.Value
+                foreach ($p in $answered.PSObject.Properties) {
+                    if ([string]::IsNullOrWhiteSpace([string]$p.Value)) { continue }   # an empty summary is a missing one
+                    $originalKey = if ($keyMap.Contains($p.Name)) { $keyMap[$p.Name] } else { $p.Name }
+                    $summaryHt[$originalKey] = $p.Value
                 }
             }
-            Write-Log "DEBUG summaries — SummaryMap parsed ($($summaryHt.Count) entries)" -Level "DEBUG" -UserName $Profile.name
-
-            # ── VALIDATION: every article must have a summary ─────────────────────
-            $expectedKeys     = @($keyMap.Keys)  # C01, C02, ...
-            $missingShortKeys = @($expectedKeys | Where-Object { $_ -notin $providedShortKeys })
-
-            # Targeted retry: when the model answered for part of the articles only, ask again for the missing
-            # articles alone (a short call) instead of sending the whole batch again. When no summary is usable
-            # (e.g. "summaries" wrapper forgotten), fall back to the full retry below.
-            if ($missingShortKeys.Count -gt 0 -and $missingShortKeys.Count -lt $expectedKeys.Count -and -not $NoTargetedRetry) {
-                $missingOriginal = @($missingShortKeys | ForEach-Object { $keyMap[$_] })
-                Write-Log "Missing summaries: $($missingShortKeys.Count)/$articleCount keys ($($missingShortKeys -join ',')) — targeted retry on these articles only" -Level "WARN" -UserName $Profile.name
-                $subDict = [ordered]@{}
-                foreach ($cat in $ArticlesByCategory.Keys) {
-                    $picked = @($ArticlesByCategory[$cat] | Where-Object { $ak = if ($_.Link) { $_.Link } else { $_.Title }; $missingOriginal -contains $ak })
-                    if ($picked.Count -gt 0) { $subDict[$cat] = $picked }
-                }
-                $sub = Invoke-LlmSummary -ArticlesByCategory $subDict -PromptTemplate $PromptTemplate -Profile $Profile `
-                    -Scores $Scores -PassModel $PassModel -NoTargetedRetry
-                foreach ($kv in $sub.SummaryMap.GetEnumerator()) {
-                    if ($kv.Value) { $summaryHt[$kv.Key] = $kv.Value }
-                }
-                $stillMissing = @($missingOriginal | Where-Object { -not $summaryHt.ContainsKey($_) -or -not $summaryHt[$_] })
-                if ($stillMissing.Count -gt 0) {
-                    Write-Log "Summaries still missing after the targeted retry: $($stillMissing.Count) article(s) — title only" -Level "WARN" -UserName $Profile.name
-                }
-                Write-Log "Summaries received: $($summaryHt.Count)/$articleCount" -UserName $Profile.name
-                return [PSCustomObject]@{
-                    Highlights   = @()
-                    SummaryMap = $summaryHt
-                }
-            }
-            if ($missingShortKeys.Count -gt 0 -and $attempt -lt $maxAttempts) {
-                Write-Log "Missing summaries: $($missingShortKeys.Count)/$articleCount keys ($($missingShortKeys -join ',')) — retrying with a reinforced prompt" -Level "WARN" -UserName $Profile.name
-                $missingKeysFromPrev = $missingShortKeys
-                continue
-            }
-            if ($missingShortKeys.Count -gt 0) {
-                Write-Log "Summaries still missing after $maxAttempts attempts: $($missingShortKeys -join ',')" -Level "WARN" -UserName $Profile.name
-            }
-            Write-Log "Summaries received: $($summaryHt.Count)/$articleCount" -UserName $Profile.name
-
-            return [PSCustomObject]@{
-                Highlights   = @()
-                SummaryMap = $summaryHt
-            }
+            $readable = $true
         } catch {
-            $missingKeysFromPrev = @()  # reset: parsing failure, not a missing-keys case
-            if ($attempt -lt $maxAttempts) {
-                Write-Log "Invalid summaries JSON (attempt $attempt/$maxAttempts): $_ — retrying..." -Level "WARN" -UserName $Profile.name
-                Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
-            } else {
-                Write-Log "Summaries JSON parsing error after $maxAttempts attempts: $_ — falling back to titles only" -Level "WARN" -UserName $Profile.name
-                Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
+            $left = if ($attempt -lt $maxAttempts) { 'retrying...' } else { 'no attempt left' }
+            Write-Log "Invalid summaries JSON (attempt $attempt/$maxAttempts): $_ — $left" -Level "WARN" -UserName $Profile.name
+            Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
+            continue
+        }
+
+        # ── VALIDATION: every article must have a summary (invariant 2) ─────────────────────
+        $missing = @($keyMap.Keys | Where-Object { -not $summaryHt.ContainsKey($keyMap[$_]) })
+        if ($missing.Count -eq 0) { break }
+        if ($attempt -ge $maxAttempts) { continue }
+        if ($missing.Count -lt $articleCount) {
+            Write-Log "Missing summaries: $($missing.Count)/$articleCount keys ($($missing -join ',')) — targeted retry on these articles only" -Level "WARN" -UserName $Profile.name
+            $missingOriginal = @($missing | ForEach-Object { $keyMap[$_] })
+            $subDict = [ordered]@{}
+            foreach ($cat in $pending.Keys) {
+                $picked = @($pending[$cat] | Where-Object { $missingOriginal -contains (& $itemKey $_) })
+                if ($picked.Count -gt 0) { $subDict[$cat] = $picked }
             }
+            $pending = $subDict
+        } else {
+            # No summary usable (e.g. "summaries" wrapper forgotten): the same list again, insisting
+            Write-Log "Missing summaries: $($missing.Count)/$articleCount keys ($($missing -join ',')) — retrying with a reinforced prompt" -Level "WARN" -UserName $Profile.name
+            $missingShortKeys = $missing
         }
     }
 
-    # Fallback: reached only when every attempt failed (invalid JSON)
-    # Returns a map with every input article and no summary.
-    $fallbackMap = @{}
-    foreach ($cat in $ArticlesByCategory.Keys) {
-        foreach ($a in @($ArticlesByCategory[$cat])) {
-            $key = if ($a.Link) { $a.Link } else { $a.Title }
-            $fallbackMap[$key] = ""
-        }
+    if (-not $readable) {
+        # Every attempt failed (invalid JSON): every input article, without a summary
+        Write-Log "Summaries JSON parsing error after $maxAttempts attempt(s) — falling back to titles only" -Level "WARN" -UserName $Profile.name
+        foreach ($cat in $ArticlesByCategory.Keys) { foreach ($a in @($ArticlesByCategory[$cat])) { $summaryHt[(& $itemKey $a)] = "" } }
+        return [PSCustomObject]@{ Highlights = @(); SummaryMap = $summaryHt }
     }
-    return [PSCustomObject]@{
-        Highlights   = @()
-        SummaryMap = $fallbackMap
+    $received = @($ArticlesByCategory.Values | ForEach-Object { $_ } | Where-Object { $summaryHt.ContainsKey((& $itemKey $_)) }).Count
+    if ($received -lt $total) {
+        Write-Log "Summaries still missing after $maxAttempts attempt(s): $($total - $received) article(s) — title only" -Level "WARN" -UserName $Profile.name
     }
+    Write-Log "Summaries received: $received/$total" -UserName $Profile.name
+    return [PSCustomObject]@{ Highlights = @(); SummaryMap = $summaryHt }
 }
 
 # Prompt of the highlights for a list of top articles (all of them, or those left without a sentence).
@@ -330,9 +293,9 @@ function Read-HighlightAnswer {
     return @(@($(if ($result.highlights) { $result.highlights } else { $result.faits })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
 }
 
-# Highlights of the top articles: one sentence per article, in their order. One new attempt at most (issue #30):
-# the whole call again after an empty or unreadable answer, or the articles left without a sentence only when the
-# model wrote fewer sentences than articles (the sentences received are taken as those of the first articles).
+# Highlights of the top articles: one sentence per article, in their order. HIGHLIGHTS_RETRIES new attempts at most
+# (issues #30, #50): the whole call again after an empty or unreadable answer, or the articles left without a
+# sentence only when the model wrote fewer sentences than articles (those received are taken as those of the first ones).
 function Invoke-LlmHighlight {
     param(
         [object[]]$TopArticles,
@@ -349,38 +312,29 @@ function Invoke-LlmHighlight {
     $invoke = { param([string]$Text) Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $Text -Temperature 0.4 -Think $PassModel.Think -NumCtx $PassModel.NumCtx }
 
     $highlights = @()
-    $attemptsMade = 0
-    for ($attempt = 1; $attempt -le 2 -and $highlights.Count -eq 0; $attempt++) {
-        $attemptsMade = $attempt
+    $maxAttempts = 1 + $script:HighlightRetries
+    for ($attempt = 1; $attempt -le $maxAttempts -and $highlights.Count -lt $count; $attempt++) {
+        $got  = $highlights.Count
+        $asked = $prompt
+        if ($got -gt 0) {
+            $missingArticles = @($TopArticles[$got..($count - 1)])
+            Write-Log "Highlights missing: $($missingArticles.Count)/$count — targeted retry" -Level "WARN" -UserName $Profile.name
+            $asked = (New-HighlightPrompt -Articles $missingArticles -SummaryMap $SummaryMap -Profile $Profile) + "`n`n" + (Tr 'llm.highlights.retry' $got $count $missingArticles.Count)
+        }
         try {
-            Write-Log "Highlights ($effectiveProvider/$effectiveModel, $count articles, attempt $attempt/2)..." -UserName $Profile.name
-            $highlights = @(Read-HighlightAnswer (& $invoke $prompt))
+            Write-Log "Highlights ($effectiveProvider/$effectiveModel, $($count - $got) articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
+            $extra = @(Read-HighlightAnswer (& $invoke $asked))
+            $highlights = @(@($highlights) + $extra | Select-Object -First $count)
         } catch {
-            Write-Log "Highlights error, attempt $attempt/2: $_" -Level "WARN" -UserName $Profile.name
+            Write-Log "Highlights error, attempt $attempt/${maxAttempts}: $_" -Level "WARN" -UserName $Profile.name
         }
     }
     if ($highlights.Count -eq 0) {
         Write-Log "Highlights: empty fallback" -Level "WARN" -UserName $Profile.name
         return @()
     }
-    if ($highlights.Count -gt $count) { $highlights = @($highlights[0..($count - 1)]) }
-
-    # Targeted retry, only when the first attempt gave a readable but incomplete answer
-    if ($highlights.Count -lt $count -and $attemptsMade -eq 1) {
-        $got = $highlights.Count
-        $missingArticles = @($TopArticles[$got..($count - 1)])
-        Write-Log "Highlights missing: $($missingArticles.Count)/$count — targeted retry" -Level "WARN" -UserName $Profile.name
-        $retryPrompt = (New-HighlightPrompt -Articles $missingArticles -SummaryMap $SummaryMap -Profile $Profile) + "`n`n" + (Tr 'llm.highlights.retry' $got $count $missingArticles.Count)
-        try {
-            $extra = @(Read-HighlightAnswer (& $invoke $retryPrompt))
-            if ($extra.Count -gt $missingArticles.Count) { $extra = @($extra[0..($missingArticles.Count - 1)]) }
-            $highlights = @($highlights) + @($extra)
-        } catch {
-            Write-Log "Highlights retry error: $_" -Level "WARN" -UserName $Profile.name
-        }
-        if ($highlights.Count -lt $count) {
-            Write-Log "Highlights still missing after the retry: $($count - $highlights.Count)" -Level "WARN" -UserName $Profile.name
-        }
+    if ($highlights.Count -lt $count) {
+        Write-Log "Highlights still missing after $maxAttempts attempt(s): $($count - $highlights.Count)" -Level "WARN" -UserName $Profile.name
     }
     Write-Log "Highlights generated: $($highlights.Count)/$count" -UserName $Profile.name
     return $highlights
@@ -697,7 +651,35 @@ function Read-ScoringAnswer {
     return $result
 }
 
+# Splits the items into even batches of $Size at most, in their order (no lone item in the last call)
+function Split-ScoringBatch {
+    param([System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory, [int]$Size)
+    $flat = @(foreach ($cat in $ArticlesByCategory.Keys) { foreach ($a in @($ArticlesByCategory[$cat])) { if ($a) { [pscustomobject]@{ Cat = $cat; Item = $a } } } })
+    if ($Size -le 0 -or $flat.Count -le $Size) { return , @($ArticlesByCategory) }
+    $number = [int][Math]::Ceiling($flat.Count / $Size)
+    $base = [int][Math]::Floor($flat.Count / $number); $longer = $flat.Count % $number
+    $batches = [System.Collections.Generic.List[object]]::new(); $at = 0
+    for ($n = 0; $n -lt $number; $n++) {
+        $take = $base + $(if ($n -lt $longer) { 1 } else { 0 })
+        $batch = [ordered]@{}
+        foreach ($x in $flat[$at..($at + $take - 1)]) {
+            if (-not $batch.Contains($x.Cat)) { $batch[$x.Cat] = [System.Collections.Generic.List[object]]::new() }
+            $batch[$x.Cat].Add($x.Item)
+        }
+        $batches.Add($batch); $at += $take
+    }
+    return , $batches.ToArray()
+}
+
 function Invoke-LlmScoring {
+    <#
+    .SYNOPSIS
+        Scores every item, in batches of SCORING_BATCH_SIZE (issue #50), and merges the answers.
+    .DESCRIPTION
+        A small model gives nearly the same low score to everything when the list is long. A batch without a usable
+        score, or in error, leaves the others as they are (status Partial); two batches in error in a row stop the
+        scoring (server down). Throws when every call failed, returns $null when no score is usable.
+    #>
     param(
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
         [string]$PromptTemplate,
@@ -722,6 +704,58 @@ function Invoke-LlmScoring {
 
     $script:LastScoringFailure = ''      # why no score is usable, for the report and the alert (issue #28)
     if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Scoring }
+    $scoreOffset = Get-EffectiveScoreOffset $Profile
+    if ($scoreOffset -ne 0) { Write-Log "Scoring: scores shifted by $($scoreOffset.ToString('+0;-0')) (profile setting or SCORE_OFFSET)" -UserName $Profile.name }
+
+    $batches = Split-ScoringBatch -ArticlesByCategory $ArticlesByCategory -Size $script:ScoringBatchSize
+    if ($batches.Count -eq 1) {
+        return Invoke-LlmScoringBatch -ArticlesByCategory $ArticlesByCategory -Profile $Profile -PassModel $PassModel -ScoreOffset $scoreOffset -DetectLanguage:$DetectLanguage
+    }
+
+    $total = @($ArticlesByCategory.Values | ForEach-Object { $_ }).Count
+    Write-Log "Scoring: $total items in $($batches.Count) batches of $($script:ScoringBatchSize) at most" -UserName $Profile.name
+    $scores = @{}; $categories = @{}; $languages = @{}
+    $scored = 0; $retried = $false; $errorsInRow = 0; $lastError = $null
+    for ($n = 0; $n -lt $batches.Count; $n++) {
+        try {
+            $r = Invoke-LlmScoringBatch -ArticlesByCategory $batches[$n] -Profile $Profile -PassModel $PassModel -ScoreOffset $scoreOffset -DetectLanguage:$DetectLanguage
+            $errorsInRow = 0
+        } catch {
+            $lastError = $_; $errorsInRow++
+            Write-Log "Scoring: batch $($n + 1)/$($batches.Count) failed: $_" -Level "WARN" -UserName $Profile.name
+            if ($errorsInRow -ge 2) {
+                Write-Log "Scoring: two batches in error in a row — the rest is not asked" -Level "WARN" -UserName $Profile.name
+                break
+            }
+            continue
+        }
+        if (-not $r) { continue }
+        foreach ($k in $r.Scores.Keys)     { $scores[$k] = $r.Scores[$k] }
+        foreach ($k in $r.Categories.Keys) { $categories[$k] = $r.Categories[$k] }
+        foreach ($k in $r.Languages.Keys)  { $languages[$k] = $r.Languages[$k] }
+        $scored += $r.ScoredCount
+        if ($r.Status -ne 'Complete') { $retried = $true }
+    }
+    if ($scores.Count -eq 0) {
+        if ($lastError) { throw $lastError }
+        return $null                     # the reason is in $script:LastScoringFailure
+    }
+    $script:LastScoringFailure = ''
+    $status = if ($scored -lt $total) { 'Partial' } elseif ($retried) { 'Complete after retry' } else { 'Complete' }
+    Write-Log "Scoring: $scored/$total score(s) received" -Level $(if ($status -eq 'Partial') { 'WARN' } else { 'INFO' }) -UserName $Profile.name
+    return [PSCustomObject]@{ Scores = $scores; Categories = $categories; Languages = $languages; Status = $status
+                              ScoredCount = $scored; ExpectedCount = $total }
+}
+
+# One scoring call and its new attempts (SCORING_RETRIES at most), for the items of one batch
+function Invoke-LlmScoringBatch {
+    param(
+        [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
+        [PSCustomObject]$Profile,
+        $PassModel,
+        [int]$ScoreOffset = 0,
+        [switch]$DetectLanguage
+    )
     $effectiveModel    = $PassModel.Model
     $effectiveProvider = $PassModel.Provider
     $idx          = Build-ArticleIndex -ArticlesByCategory $ArticlesByCategory -MarkUnknownLanguage:$DetectLanguage
@@ -771,12 +805,13 @@ function Invoke-LlmScoring {
         Write-Log "Scoring JSON parsing error: $($answer.Scores.Count)/$articleCount usable score(s) recovered from partial JSON" -Level "WARN" -UserName $Profile.name
         Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
     }
-    # Nothing usable at all (empty, cut before the first score, not JSON): the whole scoring once more, at
-    # temperature 0.1, never a third time (issue #28). A partial answer goes to the targeted retry below instead.
+    # New attempts, SCORING_RETRIES at most in all (issues #28, #50), at temperature 0.1. Nothing usable (empty, cut
+    # before the first score, not JSON): the whole batch again. A partial answer: the missing items only, further down.
+    $retriesLeft = $script:ScoringRetries
     $wholeRetried = $false
-    if ($answer.Scores.Count -eq 0 -and $articleCount -gt 0) {
-        $wholeRetried = $true
-        Write-Log "Scoring: no usable score in the answer ($($rawOrig.Length) chars) — whole scoring asked again once" -Level "WARN" -UserName $Profile.name
+    while ($answer.Scores.Count -eq 0 -and $articleCount -gt 0 -and $retriesLeft -gt 0) {
+        $wholeRetried = $true; $retriesLeft--
+        Write-Log "Scoring: no usable score in the answer ($($rawOrig.Length) chars) — whole scoring asked again" -Level "WARN" -UserName $Profile.name
         try {
             $rawOrig = ([string](Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx -JsonSchema $schema)).Trim()
             $raw = & $cleanAnswer $rawOrig
@@ -786,32 +821,32 @@ function Invoke-LlmScoring {
             }
         }
         catch {
-            Write-Log "Scoring: the second whole scoring failed: $_" -Level "WARN" -UserName $Profile.name
-            $script:LastScoringFailure = "Scoring failed: no usable score, and the second attempt failed: $_"
+            Write-Log "Scoring: the new whole scoring failed: $_" -Level "WARN" -UserName $Profile.name
+            $script:LastScoringFailure = "Scoring failed: no usable score, and the new attempt failed: $_"
+            break
         }
     }
 
     $scoresHt = @{}
+    $addScore = {
+        param($Found)
+        foreach ($entry in $Found.GetEnumerator()) {
+            if ($scoresHt.ContainsKey($entry.Key)) { continue }
+            $scoresHt[$entry.Key] = if ($ScoreOffset -ne 0) { [Math]::Min(10, [Math]::Max(1, [int]$entry.Value + $ScoreOffset)) } else { [int]$entry.Value }
+        }
+    }
     if (@($answer.Invalid).Count -gt 0) {
-        Write-Log "Scores not an integer from 1 to 10: $(@($answer.Invalid) -join ', ') — asked again" -Level "WARN" -UserName $Profile.name
+        Write-Log "Scores not an integer from 1 to 10: $(@($answer.Invalid) -join ', ')" -Level "WARN" -UserName $Profile.name
     }
-    $scoreOffset = Get-EffectiveScoreOffset $Profile
-    if ($scoreOffset -ne 0) { Write-Log "Scoring: scores shifted by $($scoreOffset.ToString('+0;-0')) (profile setting or SCORE_OFFSET)" -UserName $Profile.name }
-    foreach ($entry in $answer.Scores.GetEnumerator()) {
-        $scoresHt[$entry.Key] = if ($scoreOffset -ne 0) {
-            [Math]::Min(10, [Math]::Max(1, [int]$entry.Value + $scoreOffset))
-        } else { [int]$entry.Value }
-    }
+    & $addScore $answer.Scores
 
-    # One targeted retry at most, for items left without a usable score. Never retry when every
-    # score is missing: that is the total-failure fallback below, not a partial answer.
+    # Targeted attempts for the items left without a usable score. Never when every score is missing: that is the
+    # total failure below, not a partial answer.
     $expectedShortKeys = @($keyMap.Keys)
-    $missingShortKeys = @($expectedShortKeys | Where-Object {
-        $originalKey = $keyMap[$_]
-        -not $scoresHt.ContainsKey($originalKey)
-    })
-    $retryAnswer = $null
-    if ($missingShortKeys.Count -gt 0 -and $missingShortKeys.Count -lt $articleCount -and $scoresHt.Count -gt 0) {
+    $missingShortKeys  = @($expectedShortKeys | Where-Object { -not $scoresHt.ContainsKey($keyMap[$_]) })
+    $retryAnswers = [System.Collections.Generic.List[object]]::new()
+    while ($missingShortKeys.Count -gt 0 -and $scoresHt.Count -gt 0 -and $retriesLeft -gt 0) {
+        $retriesLeft--
         $missingOriginal = @($missingShortKeys | ForEach-Object { $keyMap[$_] })
         Write-Log "Scores missing: $($missingShortKeys.Count)/$articleCount ($($missingShortKeys -join ', ')) — targeted retry" -Level "WARN" -UserName $Profile.name
         $subDict = [ordered]@{}
@@ -838,48 +873,47 @@ function Invoke-LlmScoring {
         try {
             $retrySchema = if ($useSchema) { New-ScoringSchema -Keys @($subIndex.KeyMap.Keys) -WithCategories:$hasChoice -WithLanguages:$hasUnknownLang } else { $null }
             $retryRaw = ([string](Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $retryPrompt -Temperature 0.1 -Think $PassModel.Think -NumCtx $PassModel.NumCtx -JsonSchema $retrySchema)).Trim()
-            $retryRaw = $retryRaw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
-            if ($retryRaw -match '(?s)(\{.*\})') { $retryRaw = $Matches[1] }
-            $retryRaw = $retryRaw -replace '(?m)//[^\n]*', ''
-            $retryAnswer = Read-ScoringAnswer -Raw $retryRaw -KeyMap $subIndex.KeyMap
-            foreach ($entry in $retryAnswer.Scores.GetEnumerator()) {
-                if ($scoresHt.ContainsKey($entry.Key)) { continue }
-                $scoresHt[$entry.Key] = if ($scoreOffset -ne 0) {
-                    [Math]::Min(10, [Math]::Max(1, [int]$entry.Value + $scoreOffset))
-                } else { [int]$entry.Value }
-            }
+            $retryAnswer = Read-ScoringAnswer -Raw (& $cleanAnswer $retryRaw) -KeyMap $subIndex.KeyMap
+            $retryAnswers.Add([pscustomobject]@{ Answer = $retryAnswer; KeyMap = $subIndex.KeyMap })
+            & $addScore $retryAnswer.Scores
         }
         catch {
             Write-Log "Scoring targeted retry failed: $_ — keeping recovered scores" -Level "WARN" -UserName $Profile.name
+            break
         }
-        $stillMissing = @($missingOriginal | Where-Object { -not $scoresHt.ContainsKey($_) })
-        if ($stillMissing.Count -gt 0) {
-            Write-Log "Scores still missing after the targeted retry: $($stillMissing.Count) — no second retry" -Level "WARN" -UserName $Profile.name
+        finally {
+            $missingShortKeys = @($expectedShortKeys | Where-Object { -not $scoresHt.ContainsKey($keyMap[$_]) })
         }
+    }
+    if ($missingShortKeys.Count -gt 0 -and $scoresHt.Count -gt 0) {
+        Write-Log "Scores still missing: $($missingShortKeys.Count) — no new attempt left" -Level "WARN" -UserName $Profile.name
     }
 
     if ($scoresHt.Count -eq 0) {
         Write-Log "Scoring failed: no usable score — single-pass fallback" -Level "WARN" -UserName $Profile.name
         if (-not $script:LastScoringFailure) {
-            $script:LastScoringFailure = "Scoring failed: no usable score in two answers ($($rawOrig.Length) characters in the last one)"
+            $script:LastScoringFailure = "Scoring failed: no usable score in $(if ($wholeRetried) { "$(1 + $script:ScoringRetries) answers" } else { "the answer" }) ($($rawOrig.Length) characters in the last one)"
         }
         return $null
     }
 
     $labels = @{}
-    foreach ($c in $ArticlesByCategory.Keys) { $labels[$c] = (Get-CategoryMeta $c).Label }
+    foreach ($c in $ArticlesByCategory.Keys) {       # and the candidates whose own items are in another batch
+        $labels[$c] = (Get-CategoryMeta $c).Label
+        foreach ($a in @($ArticlesByCategory[$c])) { if ($a.PSObject.Properties['Candidates']) { foreach ($o in @($a.Candidates)) { $labels[$o] = (Get-CategoryMeta $o).Label } } }
+    }
     $chosen = Resolve-ChosenCategory -Answer $answer.Categories -KeyMap $keyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
     # Category and language of the retried items, from the retry answer, never over the first answer (issue #32)
-    if ($retryAnswer) {
-        $more = Resolve-ChosenCategory -Answer $retryAnswer.Categories -KeyMap $subIndex.KeyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
+    foreach ($extra in $retryAnswers) {
+        $more = Resolve-ChosenCategory -Answer $extra.Answer.Categories -KeyMap $extra.KeyMap -ArticlesByCategory $ArticlesByCategory -Labels $labels
         foreach ($k in $more.Keys) { if (-not $chosen.ContainsKey($k)) { $chosen[$k] = $more[$k] } }
     }
     if ($hasChoice) { Write-Log "Scoring: category chosen for $($chosen.Count) item(s) found in several categories (others stay in their first one)" -UserName $Profile.name }
     $languages = @{}
     if ($hasUnknownLang) {
         $languages = Resolve-DetectedLanguage -Answer $answer.Languages -KeyMap $keyMap
-        if ($retryAnswer) {
-            $more = Resolve-DetectedLanguage -Answer $retryAnswer.Languages -KeyMap $subIndex.KeyMap
+        foreach ($extra in $retryAnswers) {
+            $more = Resolve-DetectedLanguage -Answer $extra.Answer.Languages -KeyMap $extra.KeyMap
             foreach ($k in $more.Keys) { if (-not $languages.ContainsKey($k)) { $languages[$k] = $more[$k] } }
         }
         Write-Log "Scoring: language given for $($languages.Count) item(s) of unknown language" -UserName $Profile.name

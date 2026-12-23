@@ -82,7 +82,7 @@ Describe 'Invoke-LlmHighlight: one new attempt at most (issue #30)' {
         $result = Invoke-TestHighlight
         $result | Should-BeCollection @('One.', 'Two.')
         $script:Calls.Count | Should-Be 2
-        ($script:Logs -join "`n") | Should-MatchString 'Highlights still missing after the retry: 1'
+        ($script:Logs -join "`n") | Should-MatchString 'Highlights still missing after 2 attempt\(s\): 1'
     }
 
     It 'keeps the first sentences when the retry fails' {

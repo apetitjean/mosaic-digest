@@ -240,7 +240,7 @@
       <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#advancedBox" aria-expanded="false" aria-controls="advancedBox">
         🧪 {{ _("Advanced settings") }} ▾
       </button>
-      <span class="text-muted small ms-2">{{ _("Prompts and context sizes") }}</span>
+      <span class="text-muted small ms-2">{{ _("Context sizes, scoring batches, new attempts and prompts") }}</span>
       <div class="collapse mt-3" id="advancedBox">
         <div class="alert alert-warning small">⚠️ {{ _("For experienced users: a change here can degrade every newsletter. Change these values only if you know what they do.") }}</div>
 
@@ -257,7 +257,53 @@
             </div>
             <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save") }}</button></div>
           </div>
-          <div class="form-text">{{ _("Amount of text the model reads at once. Defaults: 48000 (scoring, every article of the day in one call) and 20480 (summaries). 0 = the model's own setting: only for a custom model whose Modelfile sets num_ctx; otherwise Ollama cuts the text without warning and the newsletter degrades.") }}</div>
+          <div class="form-text">{{ _("Amount of text the model reads at once. Defaults: 48000 (scoring) and 20480 (summaries). 0 = the model's own setting: only for a custom model whose Modelfile sets num_ctx; otherwise Ollama cuts the text without warning and the newsletter degrades.") }}</div>
+        </form>
+
+        <h6 class="fw-bold" id="sec-calls">{{ _("Scoring batches and new attempts") }}</h6>
+        <form method="post" action="/settings/calls" class="mb-4" id="callsForm">
+          {% set lim = s.llm_call_limits %}
+          <div class="row g-3">
+            <div class="col-md-6 col-lg-4">
+              <label class="form-label small mb-1" for="scoring_batch_size">{{ _("Articles and videos per scoring call") }}</label>
+              <input type="number" name="scoring_batch_size" id="scoring_batch_size" class="form-control form-control-sm" min="0" max="{{ lim.SCORING_BATCH_SIZE[2] }}" required value="{{ s.llm_calls.SCORING_BATCH_SIZE }}" aria-describedby="batchHelp">
+            </div>
+          </div>
+          <div class="form-text" id="batchHelp">{{ _("The new articles and videos are scored in batches of this size at most, then put together before the selection. From {low} to {high}, or 0 to score everything in one call. Default: {default}.", low=lim.SCORING_BATCH_SIZE[1], high=lim.SCORING_BATCH_SIZE[2], default=lim.SCORING_BATCH_SIZE[0]) }}</div>
+          <div class="table-responsive mt-2">
+            <table class="table table-sm small mb-1" id="batchAdvice">
+              <thead><tr><th>{{ _("Scoring model") }}</th><th>{{ _("Recommended") }}</th><th>{{ _("Why") }}</th></tr></thead>
+              <tbody>
+                {% for size, label, advice, why in [
+                  ("small", _("Small: up to about 3 B (Gemma 4 E2B, Nemotron 3.5 E2B…)"), _("20 to 40, never 0"), _("In a long list, a small model gives nearly the same low score to everything: the newsletter comes out nearly empty.")),
+                  ("medium", _("Medium: about 4 to 9 B (Gemma 4 E4B, Qwen3 4B…)"), _("40, or 0"), _("Both work with Gemma 4 E4B. After a change, compare the scoring reports of a few days.")),
+                  ("large", _("Large (more than 9 B) or cloud model"), _("40 to 200, or 0"), _("Not measured. Fewer calls send the reader's description fewer times, which costs less with a paid service.")),
+                ] %}
+                <tr {% if scoring_models[size] %}class="table-info"{% endif %}>
+                  <td>{{ label }}{% if scoring_models[size] %}<br><strong>{{ _("In use:") }}</strong> {% for m in scoring_models[size] %}<code>{{ m }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</td>
+                  <td>{{ advice }}</td><td>{{ why }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="form-text mb-3">{{ _("The setting applies to every subscriber: when several scoring models are in use, follow the advice for the smallest one.") }}{% if scoring_models.unknown %} {{ _("Size not given by the name:") }} {% for m in scoring_models.unknown %}<code>{{ m }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. {{ _("Keep 40 if you do not know it.") }}{% endif %} {{ _("A large batch also needs a large enough context size.") }}</div>
+
+          <div class="row g-3">
+            {% for name, key, label in [
+              ("scoring_retries", "SCORING_RETRIES", _("New attempts, failed scoring")),
+              ("summary_retries", "SUMMARY_RETRIES", _("New attempts, missing summaries")),
+              ("highlights_retries", "HIGHLIGHTS_RETRIES", _("New attempts, missing highlights")),
+            ] %}
+            <div class="col-md-4">
+              <label class="form-label small mb-1" for="{{ name }}">{{ label }}</label>
+              <input type="number" name="{{ name }}" id="{{ name }}" class="form-control form-control-sm" min="{{ lim[key][1] }}" max="{{ lim[key][2] }}" required value="{{ s.llm_calls[key] }}">
+              <div class="form-text">{{ _("From {low} to {high}. Default: {default}.", low=lim[key][1], high=lim[key][2], default=lim[key][0]) }}</div>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="form-text mb-2">{{ _("Most new attempts allowed after the first call: for each batch (scoring, summaries) or for the whole newsletter (highlights). Mosaic asks again only for what is missing, or for everything when the answer is unusable. 0 = never. The defaults suit most models; raise them only if the log often reports missing scores or summaries, as each new attempt makes the generation longer.") }}</div>
+          <button type="submit" class="btn btn-primary btn-sm">💾 {{ _("Save") }}</button>
         </form>
 
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1" id="sec-prompts">
@@ -319,7 +365,7 @@
 {% block scripts %}
 <script>
 // Opens the tab (and section) named by the anchor: #general, #engine, #mail, #security,
-// #models, #thresholds, #advanced, #context, #prompts, #scoring, #summaries, #highlights, #digest
+// #models, #thresholds, #advanced, #context, #calls, #prompts, #scoring, #summaries, #highlights, #digest
 (function() {
   const name = window.location.hash.substring(1);
   if (!name) return;
@@ -328,7 +374,7 @@
   const tab = tabs.indexOf(name) >= 0 ? name : 'engine';
   const btn = document.getElementById('tab-' + tab + '-btn');
   if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
-  if (['advanced', 'context', 'prompts'].concat(prompts).indexOf(name) >= 0) {
+  if (['advanced', 'context', 'calls', 'prompts'].concat(prompts).indexOf(name) >= 0) {
     bootstrap.Collapse.getOrCreateInstance(document.getElementById('advancedBox'), { toggle: false }).show();
     if (prompts.indexOf(name) >= 0) bootstrap.Tab.getOrCreateInstance(document.getElementById('tab-' + name + '-btn')).show();
   }
