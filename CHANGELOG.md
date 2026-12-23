@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.8.1] - 2026-12-23
 
 ### Added
 - Settings › AI settings › Advanced settings: points added to every score, for every subscriber, from -5 to 5 (`SCORE_OFFSET`, until now in `.env` only). They make up for a strict model when the newsletters come out too thin. The page names the subscribers whose profile has its own value.
