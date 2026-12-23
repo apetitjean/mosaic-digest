@@ -643,6 +643,7 @@ foreach ($userDir in $userDirs) {
                                -ScoredCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ScoredCount']) { $scoringResult.ScoredCount } else { 0 }) `
                                -ExpectedCount $(if ($scoringResult -and $scoringResult.PSObject.Properties['ExpectedCount']) { $scoringResult.ExpectedCount } else { 0 }) `
                                -SourceStat $sourceStat `
+                               -PassModel (Resolve-PassModel -Profile $profile -Pass Scoring -Variant $variant) `
                                -FailureReason $(if ($null -eq $scoringResult) { [string]$script:LastScoringFailure } else { '' })
         } catch {
             Write-Log "Warning: scoring report not generated: $_" -Level "WARN" -UserName $userName

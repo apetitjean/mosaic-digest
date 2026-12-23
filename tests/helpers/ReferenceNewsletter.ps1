@@ -145,7 +145,7 @@ function Invoke-ReferenceNewsletter {
             ConvertTo-ReferenceYoutubeFeed -Videos @($items.youtube) -Now $now | Set-Content "$Root/cache/youtube/UCreferenceAgentTalks.xml" -Encoding utf8NoBOM
         }
         @(
-            "OLLAMA_URL=$($mock.Url)", 'OLLAMA_MODEL_SCORING=reference-model', 'OLLAMA_MODEL_SUMMARIES=reference-model',
+            "OLLAMA_URL=$($mock.Url)", 'OLLAMA_MODEL_SCORING=other-model', 'OLLAMA_MODEL_SUMMARIES=reference-model',
             'DEFAULT_SCORING_PROVIDER=ollama', 'DEFAULT_SUMMARIES_PROVIDER=ollama', 'TRACKING_URL=', 'TIDES_API_KEY='
         ) | Set-Content "$Root/.env" -Encoding utf8NoBOM
 

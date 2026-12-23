@@ -7,6 +7,7 @@ BeforeAll {
     . "$script:repo/lib/Mosaic.I18n.ps1"
     . "$script:repo/lib/Mosaic.Render.ps1"
     . "$script:repo/lib/Mosaic.Scoring.ps1"
+    . "$script:repo/lib/Mosaic.Llm.ps1"
     Import-MosaicString -BaseDir $script:repo -Lang 'en'
     $script:ScriptVersion = '1.5.2'
     $script:DefaultScoreThreshold = 7
