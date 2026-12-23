@@ -6,6 +6,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Changed
 - The run history holds what is needed to explain a change of speed. For each LLM pass: size of the model on disk, fingerprint and date, threads in force and where they come from (setting or model), context and memory really loaded, share on the graphics card, reasoning seen or not, tokens written per call, times of loading, prompt reading and writing, both speeds, hottest processor temperature and time slowed down by heat, and the same figures call by call. For each newsletter: processor, cores allowed, memory, load, kernel, last boot and PowerShell version of the machine of the worker (never its name nor address). The Statistics page shows the speed of the models day by day, and the CSV export has every new field.
+- The administrator report says when a model is at least 25 % slower than over the 7 days before, what changed since (version of Ollama or of the model, threads, kernel, restart of the machine), and whether the processor was slowed down by heat.
 
 ### Fixed
 - The history gave `0` threads when they are set in the model (`num_thread` of the Modelfile) rather than by `OLLAMA_NUM_THREAD`.

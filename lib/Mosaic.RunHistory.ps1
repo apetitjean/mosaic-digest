@@ -239,10 +239,64 @@ function Format-ReportDuration([double]$Seconds) {
     '{0}m{1:D2}s' -f [int][math]::Floor($s / 60), ($s % 60)
 }
 
+$script:SlowdownMinPercent = 25     # below, the speed moves that much from one day to the next
+$script:SlowdownHistoryDays = 7
+$script:SlowdownMinDays = 3         # days with a measure needed to compare
+$script:SlowdownMinTokens = 500     # fewer tokens say nothing of the speed
+$script:HeatMinPercent = 5          # part of the time slowed down by heat worth a word
+
+function Get-ModelSlowdown {
+    <# Models clearly slower in some records than in the records before them ($History). Compared by model, pass and
+       mode, as each has its own speed; one result per model, for the pass that lost the most. Changes: what differs
+       between the last record before and the latest one. Fields older records lack are left out. Pure. #>
+    param([object[]]$Records, [object[]]$History)
+    $collect = {
+        param($List)
+        $byKey = @{}
+        foreach ($r in @($List | Where-Object { $_ -and $_.finished } | Sort-Object { [datetime]$_.finished })) {
+            foreach ($l in @($r.llm)) {
+                if (-not $l -or -not ([double]$l.tokens_per_second -gt 0) -or -not ([double]$l.tokens_out -gt 0)) { continue }
+                $key = "$($l.model)|$($l.pass)|$($l.mode)"
+                if (-not $byKey.ContainsKey($key)) { $byKey[$key] = @{ Tokens = 0.0; Seconds = 0.0; Busy = 0.0; Slowed = 0.0; Heat = 0; Days = @{} } }
+                $e = $byKey[$key]
+                $e.Tokens += [double]$l.tokens_out; $e.Seconds += [double]$l.tokens_out / [double]$l.tokens_per_second
+                $e.Busy += [double]$l.generation_seconds + [double]$l.prompt_seconds; $e.Slowed += [double]$l.throttled_seconds
+                $e.Heat = [math]::Max($e.Heat, [double]$l.cpu_temp_max)
+                $e.Days[([datetime]$r.finished).ToString('yyyyMMdd')] = $true
+                $e.Last = $l; $e.Machine = $r.environment
+            }
+        }
+        $byKey
+    }
+    $now = & $collect $Records; $before = & $collect $History
+    $found = foreach ($key in $now.Keys) {
+        $n = $now[$key]; $b = $before[$key]
+        if (-not $b -or $b.Days.Count -lt $script:SlowdownMinDays -or $n.Tokens -lt $script:SlowdownMinTokens) { continue }
+        $speed = $n.Tokens / $n.Seconds; $usual = $b.Tokens / $b.Seconds
+        $percent = 100 * (1 - $speed / $usual)
+        if ($percent -lt $script:SlowdownMinPercent) { continue }
+        $changes = [System.Collections.Generic.List[object]]::new()
+        $compare = { param($Name, $Old, $New) if ($Old -and $New -and "$Old" -ne "$New") { $changes.Add([pscustomobject]@{ Name = $Name; Old = "$Old"; New = "$New" }) } }
+        & $compare 'server' $b.Last.server_version $n.Last.server_version
+        & $compare 'digest' $b.Last.digest $n.Last.digest
+        & $compare 'threads' $b.Last.num_thread $n.Last.num_thread
+        & $compare 'kernel' $b.Machine.kernel $n.Machine.kernel
+        & $compare 'cores' $b.Machine.cores_allowed $n.Machine.cores_allowed
+        # The time of the last boot is computed by the system and may move by a few seconds
+        if ($b.Machine.boot -and $n.Machine.boot -and [math]::Abs(([datetime]$n.Machine.boot - [datetime]$b.Machine.boot).TotalMinutes) -gt 5) { & $compare 'boot' $b.Machine.boot $n.Machine.boot }
+        $heat = if ($n.Busy -gt 0) { [math]::Min(100, 100 * $n.Slowed / $n.Busy) } else { 0 }
+        [pscustomobject]@{
+            Model = $n.Last.model; Pass = $n.Last.pass; Speed = $speed; Usual = $usual; Percent = [math]::Round($percent)
+            Changes = @($changes); HeatPercent = $(if ($heat -ge $script:HeatMinPercent) { [math]::Round($heat) } else { 0 }); Temperature = $n.Heat
+        }
+    }
+    @($found | Group-Object Model | ForEach-Object { $_.Group | Sort-Object Percent -Descending | Select-Object -First 1 } | Sort-Object Model)
+}
+
 function New-RunReportMessage {
     <# Subject and HTML of the administrator report for some records, in the language of the strings loaded.
-       Pure: the records, the period, the jobs still running and the address of the interface come in. #>
-    param([object[]]$Records, [datetime]$From, [datetime]$To, [string]$Version, [int]$StillRunning = 0,
+       Pure: the records, those of the days before ($History, to see a slowdown), the period, the jobs still running and the address of the interface come in. #>
+    param([object[]]$Records, [object[]]$History = @(), [datetime]$From, [datetime]$To, [string]$Version, [int]$StillRunning = 0,
           [string]$UiUrl = '', [int]$DelayWarnMinutes = 30)
     $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
     $recs = @(@($Records) | Where-Object { $_ })
@@ -295,6 +349,14 @@ function New-RunReportMessage {
     foreach ($key in $bySources.Keys) {
         $n = $key -split '\|'
         $problems.Add((Tr 'report.problem.sources' ($bySources[$key] -join ', ') $n[0] $n[1]))
+    }
+    foreach ($s in Get-ModelSlowdown -Records $recs -History $History) {
+        $number = { param($x) $x.ToString('0.0', $script:Culture) }
+        $changes = @(foreach ($c in $s.Changes) { Tr "report.change.$($c.Name)" $c.Old $c.New })
+        $text = "$(Tr 'report.problem.slow' $s.Model (& $number $s.Speed) (& $number $s.Usual) $script:SlowdownHistoryDays $s.Percent (Tr "report.pass.$($s.Pass)")) " +
+                $(if ($changes.Count) { Tr 'report.slow.changes' ($changes -join ', ') } else { Tr 'report.slow.unchanged' })
+        if ($s.HeatPercent) { $text += " $(Tr 'report.slow.heat' $s.HeatPercent ([math]::Round($s.Temperature)))" }
+        $problems.Add($text)
     }
     $summary = Tr 'report.summary' $sent $failed (Format-ReportDuration $totalTime) $Version
     $running = if ($StillRunning -gt 0) { "<p><strong>$(& $enc (Tr 'report.running' $StillRunning))</strong></p>" } else { '' }
@@ -352,6 +414,7 @@ function Invoke-RunReportTick {
     if ((Invoke-StateDb -Root $Root -Command 'kv-get' -Data @{ key = 'run_report.last_slot' }) -eq $slotKey) { return $false }
     $iso = { param($d) $d.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) }
     $records = @(Invoke-StateDb -Root $Root -Command 'runs-between' -Data @{ start = (& $iso $window.From); end = (& $iso $window.To) } | ForEach-Object { $_ })
+    $history = @(Invoke-StateDb -Root $Root -Command 'runs-between' -Data @{ start = (& $iso $window.From.AddDays(-$script:SlowdownHistoryDays)); end = (& $iso $window.From) } | ForEach-Object { $_ })
     $lang = ([string]$cfg['UI_LANGUAGE']).Trim().ToLower()
     if (-not $lang) { $lang = 'en' }
     Import-MosaicString -BaseDir (Split-Path $PSScriptRoot -Parent) -Lang $lang   # strings of the code folder
@@ -359,7 +422,7 @@ function Invoke-RunReportTick {
     if ($cfg['RUN_REPORT_DELAY_MINUTES'] -match '^\d+$') { $delayWarn = [int]$cfg['RUN_REPORT_DELAY_MINUTES'] }
     $version = Get-MosaicVersion
     $stillRunning = if ($PendingCount) { [int](& $PendingCount) } else { 0 }   # read only when a report is due
-    $msg = New-RunReportMessage -Records $records -From $window.From -To $window.To -Version $version `
+    $msg = New-RunReportMessage -Records $records -History $history -From $window.From -To $window.To -Version $version `
         -StillRunning $stillRunning -UiUrl ([string]$cfg['UI_URL']) -DelayWarnMinutes $delayWarn
     # Recorded first: a sending that fails is not tried again every minute (one WARN line instead)
     [void](Invoke-StateDb -Root $Root -Command 'kv-set' -Data @{ key = 'run_report.last_slot'; value = $slotKey })

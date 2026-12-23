@@ -259,3 +259,75 @@ Describe 'Invoke-RunReportTick (sending)' {
         ($script:logLines -join "`n") | Should-MatchString '\[WARN\].*Run report not sent: smtp down'
     }
 }
+
+Describe 'Slowdown of the models in the report' {
+    BeforeAll {
+        # One newsletter: day of December, tokens per second of the scoring, then what may have changed
+        function New-SpeedRecord([int]$Day, [double]$Speed, [int]$Tokens = 3000, [hashtable]$Pass = @{}, [hashtable]$Machine = @{}) {
+            $llm = @{ pass = 'scoring'; model = 'big-48k'; mode = 'fast'; tokens_out = $Tokens; tokens_per_second = $Speed; server_version = '0.35.0'; num_thread = 8; digest = 'aaa' }
+            foreach ($k in $Pass.Keys) { $llm[$k] = $Pass[$k] }
+            $environment = @{ kernel = '7.0-32'; boot = '2026-12-01T06:00:00'; cores_allowed = '1,3-9' }
+            foreach ($k in $Machine.Keys) { $environment[$k] = $Machine[$k] }
+            @{ user = 'alice'; variant = 'default'; result = 'sent'; finished = ('2026-12-{0:D2}T06:00:00' -f $Day); times = @{ total = 60 }; items = @{}; sources = @{}
+               quality = @{ scoring_status = 'Complete' }; size = @{ html_kb = 1 }; llm = @($llm); environment = $environment } | ConvertTo-Json -Depth 6 | ConvertFrom-Json
+        }
+        $script:before = @(1..5 | ForEach-Object { New-SpeedRecord $_ 6.5 })
+        $script:from = [datetime]'2026-12-06T07:30'; $script:until = [datetime]'2026-12-07T07:30'
+    }
+
+    It 'names the model, both speeds, what changed and the heat' {
+        Import-MosaicString -BaseDir (Get-RepoRoot) -Lang 'en'
+        $now = New-SpeedRecord 7 3.1 -Pass @{ server_version = '0.40.25'; num_thread = 6; generation_seconds = 1000; prompt_seconds = 0; throttled_seconds = 150; cpu_temp_max = 92 } `
+            -Machine @{ kernel = '7.0-33'; boot = '2026-12-06T10:00:00' }
+        $html = (New-RunReportMessage -Records @($now) -History $script:before -From $script:from -To $script:until -Version '1').Html
+        $html | Should-MatchString 'big-48k: 3\.1 tokens/s, against 6\.5 on average over the 7 days before \(-52 %\)'
+        $html | Should-MatchString 'Ollama 0\.35\.0 → 0\.40\.25'
+        $html | Should-MatchString 'CPU threads 8 → 6'
+        $html | Should-MatchString 'kernel 7\.0-32 → 7\.0-33'
+        $html | Should-MatchString 'machine restarted'
+        $html | Should-NotMatchString 'another version of the model'
+        $html | Should-MatchString 'slowed down by heat 15 % of the time, 92 '
+    }
+
+    It 'says when nothing recorded changed, and nothing about heat below 5 %' {
+        Import-MosaicString -BaseDir (Get-RepoRoot) -Lang 'fr'
+        $now = New-SpeedRecord 7 4 -Pass @{ generation_seconds = 1000; throttled_seconds = 20; cpu_temp_max = 92 }
+        $html = (New-RunReportMessage -Records @($now) -History $script:before -From $script:from -To $script:until -Version '1').Html
+        $html | Should-MatchString '4,0 jetons/s, contre 6,5'
+        $html | Should-MatchString 'Aucun changement relev'
+        $html | Should-NotMatchString 'chaleur'
+    }
+
+    It 'stays silent: <Name>' -ForEach @(
+        @{ Name = 'less than 25 % slower'; Speed = 5.0; Days = 5; Tokens = 3000; Pass = @{} }
+        @{ Name = 'fewer than 3 days to compare with'; Speed = 2.0; Days = 2; Tokens = 3000; Pass = @{} }
+        @{ Name = 'too few tokens to measure'; Speed = 2.0; Days = 5; Tokens = 100; Pass = @{} }
+        @{ Name = 'another mode (fast, then reasoning)'; Speed = 2.0; Days = 5; Tokens = 3000; Pass = @{ mode = 'reasoning' } }
+        @{ Name = 'speed unknown'; Speed = 0; Days = 5; Tokens = 3000; Pass = @{ tokens_per_second = $null } }
+    ) {
+        $now = New-SpeedRecord 7 $Speed -Tokens $Tokens -Pass $Pass
+        @(Get-ModelSlowdown -Records @($now) -History @($script:before | Select-Object -First $Days)).Count | Should-Be 0
+    }
+
+    It 'gives one line per model, for its slowest pass, and accepts records without the newer fields' {
+        $mk = { param($Day, $Scoring, $Summaries) $r = New-SpeedRecord $Day $Scoring; $r.PSObject.Properties.Remove('environment')
+                $r.llm = @($r.llm) + @([pscustomobject]@{ pass = 'summaries'; model = 'big-48k'; mode = 'fast'; tokens_out = 3000; tokens_per_second = $Summaries }); $r }
+        $slow = @(Get-ModelSlowdown -Records @(& $mk 7 4 2) -History @(1..4 | ForEach-Object { & $mk $_ 6 8 }))
+        $slow.Count | Should-Be 1
+        $slow[0].Pass | Should-BeString 'summaries'
+        $slow[0].Percent | Should-Be 75
+    }
+
+    It 'the scheduler compares with the 7 days before the period' {
+        $root = Join-Path $TestDrive 'slow'; New-Item -ItemType Directory $root -Force | Out-Null
+        "RUN_REPORT=true`nRUN_REPORT_TIME=07:30`nADMIN_EMAIL=admin@example.invalid`nUI_LANGUAGE=en" | Set-Content "$root/.env"
+        foreach ($r in $script:before + @(New-SpeedRecord 7 3)) {
+            $r | Add-Member -NotePropertyName started -NotePropertyValue $(if ($r.finished -is [datetime]) { $r.finished.ToString('yyyy-MM-ddTHH:mm:ss') } else { $r.finished }) -Force
+            $r.finished = $r.started
+            $null = Invoke-TestStateDb -Root $root -Command 'run-add' -Data @{ record = $r }
+        }
+        $script:got = ''
+        Invoke-RunReportTick -Root $root -Now ([datetime]'2026-12-07T07:30') -Sender { param($to, $subject, $html) $script:got = $html } | Should-BeTrue
+        $script:got | Should-MatchString 'big-48k: 3\.0 tokens/s, against 6\.5'
+    }
+}
