@@ -66,7 +66,7 @@ Describe 'Statistics and report settings (issue #29)' -Skip:$skipUi -Because 'th
             Add-TestRun 'alice' 'sent' 30 'old-model'
             $page = (Get-Page '/stats?days=7').Content
             $page | Should-MatchString '(?s)id="statsTotals".*Newsletters</div><div class="fs-5">3<'
-            $page | Should-MatchString '(?s)id="statsModels".*gemma4-4b-48k.*4\.5B · Q4_K_M.*2\.0 s.*12\.5'
+            $page | Should-MatchString '(?s)id="statsModels".*title="gemma4-4b-48k">Gemma 4 4B · without reasoning<.*4\.5B · Q4_K_M.*2\.0 s.*12\.5'
             $page | Should-MatchString '(?s)id="statsRuns".*alice.*bob'
             $page | Should-MatchString 'badge bg-danger'
         }
