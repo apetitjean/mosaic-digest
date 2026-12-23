@@ -37,6 +37,27 @@ BeforeAll {
     }
 }
 
+Describe 'Readable name of a model' {
+    BeforeAll { Import-MosaicString (Get-RepoRoot) 'en' }
+
+    It '<Model> in mode <Mode> is shown as <Label>' -ForEach @(
+        @{ Model = 'gemma4-e4b-9.6gb'; Size = 9.6; Mode = 'fast'; Label = 'Gemma 4 E4B · 9.6 GB · without reasoning' }
+        @{ Model = 'gemma4:e4b-it-qat'; Size = 6.1; Mode = 'reasoning'; Label = 'Gemma 4 E4B QAT · 6.1 GB · with reasoning' }
+        @{ Model = 'qwen3.5-4b-48k'; Size = $null; Mode = 'default'; Label = 'Qwen 3.5 4B · reasoning not specified' }
+        @{ Model = 'hf.co/unsloth/Qwen3-4B-GGUF:Q4_K_M'; Size = 2.5; Mode = 'fast'; Label = 'Qwen 3 4B · 2.5 GB · without reasoning' }
+        @{ Model = 'anthropic/claude-haiku-4.5'; Size = $null; Mode = 'default'; Label = 'Claude Haiku 4.5 · reasoning not specified' }
+        @{ Model = 'gpt-oss:20b'; Size = 14; Mode = ''; Label = 'GPT OSS 20B · 14 GB' }
+    ) {
+        Get-ModelDisplayName -Model $Model -SizeGb $Size -Mode $Mode | Should-BeString $Label
+    }
+
+    It 'writes the size and the mode in the language of the report' {
+        Import-MosaicString (Get-RepoRoot) 'fr'
+        try { Get-ModelDisplayName -Model 'gemma4-e4b-9.6gb' -SizeGb 9.6 -Mode 'fast' | Should-BeString 'Gemma 4 E4B · 9,6 Go · sans réflexion' }
+        finally { Import-MosaicString (Get-RepoRoot) 'en' }
+    }
+}
+
 Describe 'Statistics of the LLM calls' {
     BeforeEach { $script:LlmCallLog.Clear(); $script:OllamaUrl = 'http://ollama.invalid/api/generate'; $script:OllamaNumThread = 0 }
 
@@ -280,7 +301,7 @@ Describe 'Slowdown of the models in the report' {
         $now = New-SpeedRecord 7 3.1 -Pass @{ server_version = '0.40.25'; num_thread = 6; generation_seconds = 1000; prompt_seconds = 0; throttled_seconds = 150; cpu_temp_max = 92 } `
             -Machine @{ kernel = '7.0-33'; boot = '2026-12-06T10:00:00' }
         $html = (New-RunReportMessage -Records @($now) -History $script:before -From $script:from -To $script:until -Version '1').Html
-        $html | Should-MatchString 'big-48k: 3\.1 tokens/s, against 6\.5 on average over the 7 days before \(-52 %\)'
+        $html | Should-MatchString 'Big &#183; without reasoning: 3\.1 tokens/s, against 6\.5 on average over the 7 days before \(-52 %\)'
         $html | Should-MatchString 'Ollama 0\.35\.0 → 0\.40\.25'
         $html | Should-MatchString 'CPU threads 8 → 6'
         $html | Should-MatchString 'kernel 7\.0-32 → 7\.0-33'
@@ -343,6 +364,6 @@ Describe 'Slowdown of the models in the report' {
         }
         $script:got = ''
         Invoke-RunReportTick -Root $root -Now ([datetime]'2026-12-07T07:30') -Sender { param($to, $subject, $html) $script:got = $html } | Should-BeTrue
-        $script:got | Should-MatchString 'big-48k: 3\.0 tokens/s, against 6\.5'
+        $script:got | Should-MatchString 'Big &#183; without reasoning: 3\.0 tokens/s, against 6\.5'
     }
 }

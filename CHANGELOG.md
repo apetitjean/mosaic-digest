@@ -4,6 +4,9 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+### Changed
+- Readable model names on the Statistics page and in the administrator report, for example "Gemma 4 E4B · 9.6 GB · without reasoning": name, size on disk, and the reasoning setting really sent (with, without, or not specified: the model decides). The exact name of the model stays in the tooltip of the page and in the CSV export.
+
 ### Fixed
 - Slowdown of a model in the administrator report: the heat of the processor was never mentioned in a Docker install, as Docker hides the time slowed down by heat from the containers. The report now goes by the temperature (90 °C and more) when that time is unknown.
 - The same line no longer names a change of the cores allowed: those recorded are the cores of the worker, not those of Ollama.

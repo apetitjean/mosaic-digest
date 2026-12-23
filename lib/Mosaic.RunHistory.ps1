@@ -287,12 +287,30 @@ function Get-ModelSlowdown {
         if ($b.Machine.boot -and $n.Machine.boot -and [math]::Abs(([datetime]$n.Machine.boot - [datetime]$b.Machine.boot).TotalMinutes) -gt 5) { & $compare 'boot' $b.Machine.boot $n.Machine.boot }
         $heat = if ($n.Busy -gt 0) { [math]::Min(100, 100 * $n.Slowed / $n.Busy) } else { 0 }
         [pscustomobject]@{
-            Model = $n.Last.model; Pass = $n.Last.pass; Speed = $speed; Usual = $usual; Percent = [math]::Round($percent)
+            Model = $n.Last.model; SizeGb = $n.Last.size_gb; Mode = $n.Last.mode; Pass = $n.Last.pass; Speed = $speed; Usual = $usual; Percent = [math]::Round($percent)
             Changes = @($changes); HeatPercent = $(if ($heat -ge $script:HeatMinPercent) { [math]::Round($heat) } else { 0 }); Temperature = $n.Heat
             VeryHot = (-not $n.SlowedKnown -and $n.Heat -ge $script:HeatMinTemperature)
         }
     }
     @($found | Group-Object Model | ForEach-Object { $_.Group | Sort-Object Percent -Descending | Select-Object -First 1 } | Sort-Object Model)
+}
+
+function Get-ModelDisplayName {
+    <# Readable name of a model, "Gemma 4 E4B · 9.6 GB · without reasoning": the name without its size, context and
+       quantization, then the size on disk and the reasoning setting really sent. Same rules as model_name in
+       ui/routers/stats.py. #>
+    param([string]$Model, $SizeGb, [string]$Mode)
+    $name = ($Model -split '/')[-1] -replace '[-_:.](q\d\w*|fp16|bf16)$', ''
+    $words = foreach ($w in ($name -split '[-_:\s]+')) {
+        if (-not $w -or $w -match '^(\d+(\.\d+)?gb|\d+k|no-?think|think|it|latest|gguf)$') { continue }
+        if ($w -in 'gpt', 'oss', 'qat', 'glm', 'vl' -or $w -match '^(e?\d+(\.\d+)?[bm]|[a-z]\d+)$') { $w.ToUpperInvariant(); continue }
+        $w = $w -replace '^([a-z]{3,})(\d+(\.\d+)?)$', '$1 $2'
+        $w.Substring(0, 1).ToUpperInvariant() + $w.Substring(1)
+    }
+    $parts = @($(if ($words) { $words -join ' ' } else { $Model }))
+    if ($SizeGb) { $parts += Tr 'report.size_gb' ([double]$SizeGb).ToString('0.#', $script:Culture) }
+    if ($Mode) { $parts += Tr "report.mode.$Mode" }
+    return $parts -join ' · '
 }
 
 function New-RunReportMessage {
@@ -323,7 +341,7 @@ function New-RunReportMessage {
             (Tr 'report.time.total' (Format-ReportDuration $r.times.total))
         ) -join ' · '
         $models = @(foreach ($l in @($r.llm)) {
-            $parts = @($l.model) + @(@($l.parameter_size, $l.quantization) | Where-Object { $_ }) + @(Tr "report.mode.$($l.mode)")
+            $parts = @(Get-ModelDisplayName -Model $l.model -SizeGb $l.size_gb -Mode $l.mode) + @(@($l.parameter_size, $l.quantization) | Where-Object { $_ })
             $speed = if ($null -ne $l.tokens_per_second) { " · $($l.tokens_per_second) tok/s" } else { '' }
             "$(Tr "report.pass.$($l.pass)") : $(& $enc ($parts -join ' · '))$speed"
         }) -join '<br>'
@@ -355,7 +373,7 @@ function New-RunReportMessage {
     foreach ($s in Get-ModelSlowdown -Records $recs -History $History) {
         $number = { param($x) $x.ToString('0.0', $script:Culture) }
         $changes = @(foreach ($c in $s.Changes) { Tr "report.change.$($c.Name)" $c.Old $c.New })
-        $text = "$(Tr 'report.problem.slow' $s.Model (& $number $s.Speed) (& $number $s.Usual) $script:SlowdownHistoryDays $s.Percent (Tr "report.pass.$($s.Pass)")) " +
+        $text = "$(Tr 'report.problem.slow' (Get-ModelDisplayName -Model $s.Model -SizeGb $s.SizeGb -Mode $s.Mode) (& $number $s.Speed) (& $number $s.Usual) $script:SlowdownHistoryDays $s.Percent (Tr "report.pass.$($s.Pass)")) " +
                 $(if ($changes.Count) { Tr 'report.slow.changes' ($changes -join ', ') } else { Tr 'report.slow.unchanged' })
         if ($s.HeatPercent) { $text += " $(Tr 'report.slow.heat' $s.HeatPercent ([math]::Round($s.Temperature)))" }
         elseif ($s.VeryHot) { $text += " $(Tr 'report.slow.hot' ([math]::Round($s.Temperature)))" }

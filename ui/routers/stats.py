@@ -4,6 +4,7 @@ no article, video, feed or channel name."""
 import csv
 import datetime
 import io
+import re
 from typing import Optional
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
@@ -22,6 +23,24 @@ def _runs(days: int, user: str) -> list:
     start = (datetime.datetime.now() - datetime.timedelta(days=days)).isoformat(timespec="seconds") if days else "0000"
     with state() as conn:
         return state_db.runs_between(conn, start, end, user)
+
+
+def model_name(name: str) -> str:
+    """Readable name of a model, without its size, context and quantization: "gemma4-e4b-9.6gb" gives "Gemma 4 E4B".
+    Same rules as Get-ModelDisplayName in lib/Mosaic.RunHistory.ps1."""
+    words = []
+    for w in re.split(r"[-_:\s]+", re.sub(r"(?i)[-_:.](q\d\w*|fp16|bf16)$", "", (name or "").split("/")[-1])):
+        if not w or re.fullmatch(r"(?i)\d+(\.\d+)?gb|\d+k|no-?think|think|it|latest|gguf", w):
+            continue
+        if w.lower() in ("gpt", "oss", "qat", "glm", "vl") or re.fullmatch(r"(?i)e?\d+(\.\d+)?[bm]|[a-z]\d+", w):
+            words.append(w.upper())
+        else:
+            w = re.sub(r"(?i)^([a-z]{3,})(\d+(\.\d+)?)$", r"\1 \2", w)
+            words.append(w[0].upper() + w[1:])
+    return " ".join(words) or name
+
+
+templates.env.filters["model_name"] = model_name
 
 
 def _mean(values) -> Optional[float]:
@@ -84,7 +103,7 @@ def speed_by_day(runs: list) -> list:
             d = rows.setdefault(((r.get("started") or "")[:10],) + key, {
                 "date": (r.get("started") or "")[:10], "pass": key[0], "model": key[1], "threads": llm.get("num_thread"),
                 "server": llm.get("server_version"), "context": llm.get("context_loaded") or llm.get("num_ctx"),
-                "mode": llm.get("mode") or "", "runs": 0, "out": 0, "gen": 0.0, "calls": 0, "plain": [], "per_item": [], "temp": [], "slow": []})
+                "mode": llm.get("mode") or "", "gb": llm.get("size_gb"), "runs": 0, "out": 0, "gen": 0.0, "calls": 0, "plain": [], "per_item": [], "temp": [], "slow": []})
             d["runs"] += 1
             if llm.get("tokens_out") and llm.get("generation_seconds"):
                 d["out"] += llm["tokens_out"]
