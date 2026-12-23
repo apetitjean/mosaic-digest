@@ -244,6 +244,7 @@ $script:SlowdownHistoryDays = 7
 $script:SlowdownMinDays = 3         # days with a measure needed to compare
 $script:SlowdownMinTokens = 500     # fewer tokens say nothing of the speed
 $script:HeatMinPercent = 5          # part of the time slowed down by heat worth a word
+$script:HeatMinTemperature = 90     # °C worth a word when that time is unknown (Docker hides it from the containers)
 
 function Get-ModelSlowdown {
     <# Models clearly slower in some records than in the records before them ($History). Compared by model, pass and
@@ -257,10 +258,11 @@ function Get-ModelSlowdown {
             foreach ($l in @($r.llm)) {
                 if (-not $l -or -not ([double]$l.tokens_per_second -gt 0) -or -not ([double]$l.tokens_out -gt 0)) { continue }
                 $key = "$($l.model)|$($l.pass)|$($l.mode)"
-                if (-not $byKey.ContainsKey($key)) { $byKey[$key] = @{ Tokens = 0.0; Seconds = 0.0; Busy = 0.0; Slowed = 0.0; Heat = 0; Days = @{} } }
+                if (-not $byKey.ContainsKey($key)) { $byKey[$key] = @{ Tokens = 0.0; Seconds = 0.0; Busy = 0.0; Slowed = 0.0; SlowedKnown = $false; Heat = 0; Days = @{} } }
                 $e = $byKey[$key]
                 $e.Tokens += [double]$l.tokens_out; $e.Seconds += [double]$l.tokens_out / [double]$l.tokens_per_second
                 $e.Busy += [double]$l.generation_seconds + [double]$l.prompt_seconds; $e.Slowed += [double]$l.throttled_seconds
+                if ($null -ne $l.throttled_seconds) { $e.SlowedKnown = $true }
                 $e.Heat = [math]::Max($e.Heat, [double]$l.cpu_temp_max)
                 $e.Days[([datetime]$r.finished).ToString('yyyyMMdd')] = $true
                 $e.Last = $l; $e.Machine = $r.environment
@@ -281,13 +283,13 @@ function Get-ModelSlowdown {
         & $compare 'digest' $b.Last.digest $n.Last.digest
         & $compare 'threads' $b.Last.num_thread $n.Last.num_thread
         & $compare 'kernel' $b.Machine.kernel $n.Machine.kernel
-        & $compare 'cores' $b.Machine.cores_allowed $n.Machine.cores_allowed
         # The time of the last boot is computed by the system and may move by a few seconds
         if ($b.Machine.boot -and $n.Machine.boot -and [math]::Abs(([datetime]$n.Machine.boot - [datetime]$b.Machine.boot).TotalMinutes) -gt 5) { & $compare 'boot' $b.Machine.boot $n.Machine.boot }
         $heat = if ($n.Busy -gt 0) { [math]::Min(100, 100 * $n.Slowed / $n.Busy) } else { 0 }
         [pscustomobject]@{
             Model = $n.Last.model; Pass = $n.Last.pass; Speed = $speed; Usual = $usual; Percent = [math]::Round($percent)
             Changes = @($changes); HeatPercent = $(if ($heat -ge $script:HeatMinPercent) { [math]::Round($heat) } else { 0 }); Temperature = $n.Heat
+            VeryHot = (-not $n.SlowedKnown -and $n.Heat -ge $script:HeatMinTemperature)
         }
     }
     @($found | Group-Object Model | ForEach-Object { $_.Group | Sort-Object Percent -Descending | Select-Object -First 1 } | Sort-Object Model)
@@ -356,6 +358,7 @@ function New-RunReportMessage {
         $text = "$(Tr 'report.problem.slow' $s.Model (& $number $s.Speed) (& $number $s.Usual) $script:SlowdownHistoryDays $s.Percent (Tr "report.pass.$($s.Pass)")) " +
                 $(if ($changes.Count) { Tr 'report.slow.changes' ($changes -join ', ') } else { Tr 'report.slow.unchanged' })
         if ($s.HeatPercent) { $text += " $(Tr 'report.slow.heat' $s.HeatPercent ([math]::Round($s.Temperature)))" }
+        elseif ($s.VeryHot) { $text += " $(Tr 'report.slow.hot' ([math]::Round($s.Temperature)))" }
         $problems.Add($text)
     }
     $summary = Tr 'report.summary' $sent $failed (Format-ReportDuration $totalTime) $Version
