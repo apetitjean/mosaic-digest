@@ -64,6 +64,11 @@ Describe 'Reference newsletter (issue #19)' {
         $script:out.Report | Should-MatchString '\*\*Videos analysed / kept\*\* \| 3 / 2'
     }
 
+    It 'names the model that scored, not the global one, in the generation report' {
+        # The reader has a scoring model of their own; .env names another one (other-model)
+        $script:out.Report | Should-MatchString '\*\*Scoring model\*\* \| `reference-model` \(reasoning not specified\) \|'
+    }
+
     It 'gives the newsletter <_> as recorded' -ForEach @('expected.html', 'expected.md', 'expected-prompts.txt') {
         if ($script:updating) { Set-ItResult -Skipped -Because 'MOSAIC_UPDATE_REFERENCE=1: the reference was rewritten, review the diff' }
         $expected = Get-Content "$script:fixtures/$_" -Raw

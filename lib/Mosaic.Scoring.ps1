@@ -402,8 +402,10 @@ function Save-ScoringReport {
         [int]$ScoredCount = 0,                 # with ExpectedCount: shown after a Partial status (issue #32)
         [int]$ExpectedCount = 0,
         [PSCustomObject]$SourceStat = $null,
-        [string]$FailureReason = ''            # why the scores are missing (issue #28), shown at the top
+        [string]$FailureReason = '',           # why the scores are missing (issue #28), shown at the top
+        $PassModel = $null                     # Resolve-PassModel of the scoring; by default the reader's main variant
     )
+    if (-not $PassModel) { $PassModel = Resolve-PassModel -Profile $Profile -Pass Scoring }
     # "found in A, B → B" for an item reached through several categories (issue #6)
     $catNote = {
         param($a, $key)
@@ -451,7 +453,8 @@ function Save-ScoringReport {
     }
     [void]$sb.AppendLine("| | |")
     [void]$sb.AppendLine("|---|---|")
-    [void]$sb.AppendLine("| **Scoring model** | ``$($script:OllamaModelScoring)`` |")
+    $reasoning = if ($PassModel.Provider -ne 'ollama') { '' } elseif ($null -eq $PassModel.Think) { ' (reasoning not specified)' } elseif ($PassModel.Think) { ' (with reasoning)' } else { ' (without reasoning)' }
+    [void]$sb.AppendLine("| **Scoring model** | ``$($PassModel.Model)``$reasoning |")
     $statusText = if ($ScoringStatus -eq 'Partial' -and $ExpectedCount -gt 0) { "Partial ($ScoredCount/$ExpectedCount)" } else { $ScoringStatus }
     [void]$sb.AppendLine("| **Scoring status** | $statusText |")
     [void]$sb.AppendLine("| **Score threshold** | $threshold / 10 |")

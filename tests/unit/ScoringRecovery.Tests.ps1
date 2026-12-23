@@ -290,6 +290,18 @@ Describe 'Save-ScoringReport scoring status (issue #28)' {
         $report | Should-MatchString '\*\*Scoring status\*\* \| Partial'
     }
 
+    It 'names the model that scored and its reasoning setting: <Text>' -ForEach @(
+        @{ Provider = 'ollama'; Think = $false; Text = '`small-model` (without reasoning)' }
+        @{ Provider = 'ollama'; Think = $true; Text = '`small-model` (with reasoning)' }
+        @{ Provider = 'ollama'; Think = $null; Text = '`small-model` (reasoning not specified)' }
+        @{ Provider = 'openrouter'; Think = $null; Text = '`small-model`' }
+    ) {
+        Save-ScoringReport -UserPath $script:dir -Profile ([pscustomobject]@{ name = 'Test' }) -UserArticles (New-ScoringArticle) `
+            -Scores @{} -SummaryMap @{} -TopVideos $null -Timestamp 'model' `
+            -PassModel ([pscustomobject]@{ Provider = $Provider; Model = 'small-model'; Think = $Think; NumCtx = 0 })
+        Get-Content "$script:dir/reports/scoring-model.md" -Raw | Should-MatchString ([regex]::Escape("| **Scoring model** | $Text |"))
+    }
+
     It 'marks missing scores in the administrator report' {
         $articles = New-ScoringArticle
         Save-ScoringReport -UserPath $script:dir `
