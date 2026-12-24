@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.8.3] - 2026-12-24
 
 ### Added
 - The description of the YouTube videos is given to the model, like the excerpt of an article: until now a video was scored and summarized from its title only (#20). Links, sponsors, calls to subscribe, keywords and time codes are left out, and the first meaningful text is kept, up to `DESC_MAX_LEN` characters.

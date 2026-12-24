@@ -31,7 +31,7 @@ OTHER_SOURCE_LANGUAGES = {
     "pl": "Polski", "ro": "Română", "sv": "Svenska", "tr": "Türkçe", "uk": "Українська",
 }
 
-APP_VERSION = "1.8.2"
+APP_VERSION = "1.8.3"
 # Maximum length of the user description (characters): enforced by the page AND by the server
 PROFILE_DESCRIPTION_MAX = 4000
 # Newsletter highlights: default and bounds (the generation script applies the same default)
