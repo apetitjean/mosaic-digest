@@ -247,7 +247,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `lib/Mosaic.RunHistory.ps1` | Run history and administrator report (issue #29): LLM pass summaries (`Get-LlmPassSummary`, model details from Ollama), `New-RunRecord` / `Save-RunRecord`, report window, message and sending (`Invoke-RunReportTick`) |
 | `lib/Mosaic.Storage.ps1` | `Write-TextAtomic`: atomic writes of the configuration files (invariant 9); log rotation and archive retention (issue #25: `Get-RotationSetting`, `Invoke-LogRotation`, `Remove-OldArchive`) |
 | `tools/Invoke-MosaicRotation.ps1` | The same rotation and retention by hand, `-WhatIf` to list what would go |
-| `lib/Mosaic.YouTube.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache |
+| `lib/Mosaic.YouTube.ps1` / `Update-YoutubeCache.ps1` | YouTube feeds and their cache; `ConvertTo-VideoExcerpt` keeps the meaningful text of a video description (issue #20: `$VideoPromoPattern` is always promotion, `$VideoLinkPattern` only next to a link) |
 | `lib/Mosaic.Config.ps1`, `tools/Update-MosaicConfig.ps1` | Renamed settings (issue #19): tables old → new name (same as `ui/config.py`, a test checks it), old names read in memory (`Rename-SettingKey`, `Rename-ProfileKey`), migration of `.env`, `ui/.env` and the profiles (`Invoke-ConfigMigration`, run by the worker at startup, `-WhatIf`) |
 | `i18n/newsletter.<lang>.json` | Newsletter texts |
 | `prompts/<lang>/scoring.txt` | Scoring prompt |

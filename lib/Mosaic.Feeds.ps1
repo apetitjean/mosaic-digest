@@ -105,6 +105,11 @@ function Get-FeedItem {
             $descNode = $entry.SelectSingleNode(
                 "*[local-name()='description' or local-name()='summary' or local-name()='content']")
             $desc = if ($descNode) { Remove-HtmlTag $descNode.InnerText } else { "" }
+            if ($FeedType -eq 'YouTube') {
+                # The description of a video is in media:group (issue #20), under links and promotion
+                $videoNode = $entry.SelectSingleNode("*[local-name()='group']/*[local-name()='description']")
+                $desc = if ($videoNode) { Remove-HtmlTag (ConvertTo-VideoExcerpt -Description $videoNode.InnerText -Title $title) } else { "" }
+            }
             if ($desc.Length -gt $script:DescMaxLen) { $desc = $desc.Substring(0, $script:DescMaxLen) + "…" }
 
             $items.Add([PSCustomObject]@{
