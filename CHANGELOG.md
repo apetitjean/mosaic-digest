@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Changed
+- A feed of releases (GitHub, GitLab, Gitea…) gives at most one item per newsletter, "<project> <latest version>", made from the notes of every version the reader has not received yet, instead of one item per version (#10). Pre-releases are skipped unless the feed has `"include_prereleases": true` in `feeds.json`; `"kind": "articles"` brings back one item per version. An old version whose date was changed on GitHub no longer comes back as news.
+
 ## [1.8.3] - 2026-12-24
 
 ### Added

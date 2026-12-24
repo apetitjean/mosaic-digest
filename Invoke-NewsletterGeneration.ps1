@@ -239,7 +239,8 @@ foreach ($category in $feedsConfig.categories) {
         $feedHours = if ($isYt) { $HoursBackYoutube } else { $HoursBack }
         $fetchErrorsBefore = $script:FetchErrorCount
         $items = Get-FeedItem -Url $feed.url -FeedName $feed.name `
-                               -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType -Language "$($feed.language)"
+                               -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType -Language "$($feed.language)" `
+                               -Kind "$($feed.kind)" -IncludePrerelease:($feed.include_prereleases -eq $true)
         [void]$sourceResults.Add([pscustomobject]@{
             Url = [string]$feed.url; Type = $feedType; Category = [string]$category.name
             Failed = $script:FetchErrorCount -gt $fetchErrorsBefore

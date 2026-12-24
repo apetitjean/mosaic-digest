@@ -344,6 +344,11 @@ A list of categories, each with a name, an emoji, an optional `color` (hex, used
 
 A feed may sit in several categories. An item found in more than one of a reader's categories is scored and sent once, in the category the scoring model finds best among them (the first one if it gives no valid answer).
 
+A **feed of releases** (`https://github.com/<owner>/<repo>/releases.atom`, or the same page of GitLab, Gitea…) gives at most one item per newsletter: the project name (the feed name, without "Releases"), its latest version, and the notes of the versions the reader has not received yet. Pre-releases (alpha, beta, rc, preview, nightly…) are skipped, and so is an old version whose date was only changed. Two options in `feeds.json`, per feed:
+
+- `"include_prereleases": true` keeps the pre-releases;
+- `"kind": "releases"` groups the releases of a feed whose address is not recognized; `"kind": "articles"` reads a feed of releases as ordinary articles, one per version.
+
 Each feed can declare its language: `"language": "de"` (an ISO 639-1 code), `"auto"`, or nothing. The Feeds page shows it in a list for each feed, and fills it from the RSS `<language>` element when a feed is detected. Readers who choose the languages of their sources (`source_languages`, reader page) only receive items in those languages:
 
 - an item of a feed with a declared language, or whose feed gives one (RSS `<language>`, Atom `xml:lang`), and not in the reader's languages, is dropped **before scoring**, at no cost for the model;

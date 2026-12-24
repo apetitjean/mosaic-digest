@@ -17,7 +17,11 @@ function Get-UserSeenUrl([string]$UserPath) {
 function Save-UserSeenUrl([string]$UserPath, [System.Collections.Specialized.OrderedDictionary]$Articles) {
     $urls = [System.Collections.Generic.List[string]]::new()
     foreach ($cat in $Articles.Keys) {
-        foreach ($a in $Articles[$cat]) { if ($a.Link) { $urls.Add([string]$a.Link) } }
+        foreach ($a in $Articles[$cat]) {
+            if ($a.Link) { $urls.Add([string]$a.Link) }
+            # The other releases grouped in the item (issue #10), so that none comes back alone
+            if ($a.PSObject.Properties['Releases']) { foreach ($r in $a.Releases) { if ($r.Link -and $r.Link -ne $a.Link) { $urls.Add([string]$r.Link) } } }
+        }
     }
     [void](Invoke-StateDb -Root (Get-StateRoot $UserPath) -Command 'seen-add' -Data @{
         user = (Split-Path $UserPath -Leaf); urls = @($urls); days = 7; legacy = (Join-Path $UserPath 'seen_articles.json') })
@@ -50,7 +54,8 @@ function Get-ShortErrorText {
 }
 
 function Get-FeedItem {
-    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '')
+    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '',
+          [string]$Kind = '', [switch]$IncludePrerelease)
 
     $items = [System.Collections.Generic.List[PSCustomObject]]::new()
     try {
@@ -79,6 +84,13 @@ function Get-FeedItem {
         $itemLang = Get-FeedLanguage -Declared $Language -FeedLanguage $feedLang
 
         $cutoff = (Get-Date).ToUniversalTime().AddHours(-$HoursBack)
+
+        # The releases of a project make one item (issue #10)
+        if ($FeedType -ne 'YouTube' -and (Test-ReleaseFeed -Url $Url -Kind $Kind)) {
+            $releases = @(Get-FeedRelease -Entries $entries -Cutoff $cutoff -IncludePrerelease:$IncludePrerelease)
+            if ($releases.Count) { $items.Add((New-ReleaseItem -Releases $releases -FeedName $FeedName -FeedUrl $Url -Language $itemLang)) }
+            $entries = @()
+        }
 
         foreach ($entry in $entries) {
             if ($items.Count -ge $MaxItems) { break }
@@ -125,6 +137,119 @@ function Get-FeedItem {
     catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $(Get-ShortErrorText $_.Exception.Message)" -Level "WARN" }
 
     return ,$items
+}
+
+# ── Release feeds (issue #10): the releases of a project make one item, without the pre-releases ──
+
+# A feed of releases: <host>/<owner>/<repo>/releases.atom (GitHub, GitLab, Gitea…), or "kind": "releases" in
+# feeds.json. Any other kind reads such a feed as ordinary articles.
+function Test-ReleaseFeed([string]$Url, [string]$Kind) {
+    if ($Kind) { return $Kind -ieq 'releases' }
+    $Url -match '(?i)^https?://[^/]+/[^/?]+/[^?]*[^/?]+/releases\.(atom|rss)(\?|$)'
+}
+
+# Version of a tag or of a title: name to show, branch (7.6 for 7.6.11), key to sort by, stable or not
+function ConvertTo-ReleaseVersion([string]$Text) {
+    $m = [regex]::Match("$Text".Trim(), '(?i)^(?<before>.*?)(?<!\d)v?(?<number>\d+(?:\.\d+)*)(?<after>.*)$')
+    $before = if ($m.Success) { $m.Groups['before'].Value } else { "$Text" }
+    $after  = $m.Groups['after'].Value
+    $label  = [regex]::Match($after, '(?i)^[\s._(-]*(?:(?<name>alpha|beta|rc|dev|pre-?release|preview|pre|nightly|canary|snapshot|insiders?|edge|next)(?![a-z])|(?<name>[abcm])(?=\d))[\s._-]*(?<n>\d*)')
+    $pre = $label.Success -or $before -match '(?i)(^|[^a-z])(alpha|beta|preview|nightly|canary|snapshot|insiders?)([^a-z]|$)'
+    $parts = @(if ($m.Success) { $m.Groups['number'].Value -split '\.' })
+    $branch = if ($parts.Count -ge 3) { $parts[0..1] -join '.' } elseif ($parts.Count -eq 2) { $parts[0] } else { '' }
+    $key = (0..5 | ForEach-Object { "$(if ($_ -lt $parts.Count) { $parts[$_] })".PadLeft(15, '0') }) -join ''
+    $key += if ($label.Success) { $label.Groups['name'].Value.ToLowerInvariant().PadRight(12, '0') + $label.Groups['n'].Value.PadLeft(12, '0') } else { 'z' * 24 }
+    [PSCustomObject]@{
+        Name         = if ($m.Success) { $m.Groups['number'].Value + [regex]::Match($after, '^[-.+_]\S+|^[a-z]+\d*(?=\s|$)').Value } else { "$Text".Trim() }
+        Package      = ($before -replace '(?i)(^|[^a-z])(releases?|versions?|ver)([^a-z]|$)', '').Trim(' ', '@', '-', '_', '/', '.')
+        Branch       = "$($before.ToLowerInvariant())|$branch"
+        SortKey      = $key
+        IsPrerelease = $pre
+    }
+}
+
+# Release notes (HTML) → what changes, as "Section: change; change". Authors, issue numbers, links, hashes and
+# the titles every release has say nothing to a reader; updates of dependencies are kept only when alone.
+function ConvertTo-ReleaseNote([string]$Html) {
+    if (-not $Html) { return '' }
+    $text = $Html -replace '(?i)</h\d>|</summary>', ":`n" -replace '(?i)</(li|p|tr|div|pre|ul|ol)>|<br\s*/?>|<(li|h\d|ul|ol)[^>]*>', "`n"
+    $kept = [System.Collections.Generic.List[string]]::new(); $minor = [System.Collections.Generic.List[string]]::new()
+    foreach ($raw in $text -split "`n") {
+        $line = Remove-HtmlTag $raw
+        if ($line -match '(?i)^(full changelog|(sha-?\d* ?)?hash(es)?\b)|[0-9a-f]{40}|made their first contribution|^these release notes describe') { continue }
+        $line = $line -replace '(?i)\s+by\s+[^;]{1,60}?\s+in\s+(https?://\S+|#\s?\d+)\s*$', '' -replace 'https?://\S+', '' -replace '(?<!\w)([\w./-]*#\d+|[#!@][\w-]+)', '' `
+                      -replace '(?i)\(\s*([0-9a-f]{7,12}|dependency|[\w.-]+ docs|[-,;&\s]*)\s*\)', '' -replace '\s+([,;:.)])(?!\w)', '$1' -replace '\s+', ' ' -replace '(?i)\s+by\s*$', ''
+        $line = $line.Trim(' ', '-', '–', '—', '*', '•', ',', ';', '.')
+        if ($line -match '(?i)^(what.?s (changed|new)|new contributors|changelog|assets|contributors|merged pr \d+|v?\d+(\.\d+)+\S*)?:?$') { continue }
+        if ($line.EndsWith(':') -and $kept.Count -and $kept[-1].EndsWith(':')) { $kept.RemoveAt($kept.Count - 1) }     # empty section
+        if ($line -match '(?i)^bump\s|^(deps|chore|ci)(\([^)]*\))?:|^localized file check-in|update .*dependenc') { $minor.Add($line); continue }
+        $kept.Add($line)
+    }
+    if ($kept.Count -and $kept[-1].EndsWith(':')) { $kept.RemoveAt($kept.Count - 1) }
+    if (-not $kept.Count) { $kept = $minor }     # maintenance only: still better than nothing
+    ($kept -join '; ') -replace ':; ', ': '
+}
+
+# Releases of a feed published since $Cutoff, the highest version first. An old version whose date was
+# changed is not news: a higher version of the same branch is older than it.
+function Get-FeedRelease {
+    param([object[]]$Entries, [datetime]$Cutoff, [switch]$IncludePrerelease)
+    $all = foreach ($entry in $Entries) {
+        $date = [datetime]::MinValue
+        $node = $entry.SelectSingleNode("*[local-name()='published' or local-name()='pubDate']")
+        if (-not $node) { $node = $entry.SelectSingleNode("*[local-name()='updated' or local-name()='date']") }
+        if ($node) { try { $date = [System.DateTimeOffset]::Parse($node.InnerText).UtcDateTime } catch { } }
+        $link = ''
+        foreach ($ln in $entry.SelectNodes("*[local-name()='link']")) {
+            $link = @($ln.GetAttribute('href'), $ln.InnerText.Trim()) | Where-Object { $_ -match '^https?://' } | Select-Object -First 1
+            if ($link) { break }
+        }
+        $titleNode = $entry.SelectSingleNode("*[local-name()='title']")
+        $title = if ($titleNode) { Remove-HtmlTag $titleNode.InnerText } else { '' }
+        $tag = if ($link -match '/releases/(?:tag/)?([^?#]+)$') { [uri]::UnescapeDataString($Matches[1]) } else { '' }
+        $version = ConvertTo-ReleaseVersion $(if ($tag) { $tag } else { $title })
+        if (-not $IncludePrerelease -and ($version.IsPrerelease -or (ConvertTo-ReleaseVersion $title).IsPrerelease)) { continue }
+        $noteNode = $entry.SelectSingleNode("*[local-name()='content' or local-name()='description' or local-name()='summary']")
+        # A repository may publish several packages ("plugin-legacy@8.2.7"): its own versions come first
+        $package = if (-not $tag -or $link -match "(?i)/$([regex]::Escape($version.Package))/(-/)?releases/") { '' } else { $version.Package }
+        [PSCustomObject]@{ Link = "$link"; Package = $package; Version = "$package $($version.Name)".Trim(); Branch = $version.Branch; SortKey = $version.SortKey; Date = $date
+                           Notes = if ($noteNode) { ConvertTo-ReleaseNote $noteNode.InnerText } else { '' } }
+    }
+    @($all) | Where-Object {
+        $r = $_
+        $r -and $r.Date -ge $Cutoff -and
+        -not @($all | Where-Object { $_.Branch -eq $r.Branch -and $_.Date -lt $r.Date -and [string]::CompareOrdinal($_.SortKey, $r.SortKey) -gt 0 }).Count
+    } | Sort-Object @{ Expression = { $_.Package -ne '' } }, @{ Expression = 'SortKey'; Descending = $true }
+}
+
+# One item for several releases ($Releases: highest version first): "<project> <latest version>", with the notes of
+# the latest one, then the start of the notes of the three next ones, in 3 × DESC_MAX_LEN characters
+function New-ReleaseItem {
+    param([object[]]$Releases, [string]$FeedName, [string]$FeedUrl, [string]$Language)
+    $project = ($FeedName -replace '(?i)[\s:–—-]*\b(git(hub|lab|ea)\s+)?releases?\s*$', '').Trim()
+    if (-not $project) { $project = $FeedName }
+    $cut = { param($Text, $Max) if ($Text.Length -gt $Max) { $Text.Substring(0, $Max).TrimEnd() + '…' } else { $Text } }
+    $label = { param($Release, $Notes) if ($Notes) { "$($Release.Version): $Notes" } else { $Release.Version } }
+    $room = 3 * $script:DescMaxLen
+    $others = foreach ($r in $Releases | Select-Object -Skip 1 -First 3) {
+        $notes = & $cut $r.Notes ([int]($script:DescMaxLen * 0.6))
+        $room -= $notes.Length
+        & $label $r $notes
+    }
+    $texts = @(& $label $Releases[0] (& $cut $Releases[0].Notes $room)) + @($others | Where-Object { $_ })
+    [PSCustomObject]@{
+        Feed = $FeedName; FeedUrl = $FeedUrl; Title = "$project $($Releases[0].Version)"; Link = $Releases[0].Link
+        Date = ($Releases.Date | Measure-Object -Maximum).Maximum; Summary = $texts -join ' — '
+        IsVideo = $false; Language = $Language; Releases = @($Releases)
+    }
+}
+
+# The item without the releases this reader already received; nothing when all of them were
+function Select-UnseenRelease {
+    param([PSCustomObject]$Item, [System.Collections.Generic.HashSet[string]]$SeenUrls)
+    $new = @($Item.Releases | Where-Object { $null -eq $SeenUrls -or -not $_.Link -or -not $SeenUrls.Contains($_.Link) })
+    if ($new.Count -eq $Item.Releases.Count) { return $Item }
+    if ($new.Count) { New-ReleaseItem -Releases $new -FeedName $Item.Feed -FeedUrl $Item.FeedUrl -Language $Item.Language }
 }
 
 # Language code of a feed or of an answer: "fr-FR", "en_GB", "zh-Hans" → "fr", "en", "zh".

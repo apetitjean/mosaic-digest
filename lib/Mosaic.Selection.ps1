@@ -124,7 +124,9 @@ function Get-UserArticle {
         }
 
         $catItems = $AllArticles[$catName]
-        $filtered = @($catItems | Where-Object {
+        $filtered = @($catItems | ForEach-Object {
+            if ($_.PSObject.Properties['Releases']) { Select-UnseenRelease -Item $_ -SeenUrls $SeenUrls } else { $_ }     # issue #10
+        } | Where-Object {
             (-not $_.Link -or ($null -eq $SeenUrls) -or -not $SeenUrls.Contains($_.Link)) -and
             (-not $enabledFeedUrls -or $_.FeedUrl -in $enabledFeedUrls)
         } | Sort-Object Date -Descending)
