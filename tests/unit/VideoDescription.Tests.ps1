@@ -33,6 +33,18 @@ Describe 'ConvertTo-VideoExcerpt (issue #20)' {
         ConvertTo-VideoExcerpt -Description $text -Title 'VLAD, prince de Valachie' | Should-BeString 'Vlad III régna trois fois sur la Valachie.'
     }
 
+    It 'skips an advertisement worded like a subject, when its line holds a link' {
+        $text = "Which bank should a company choose to grow its cash? https://bank.example/a`nThe complete programme to master the stock market! https://course.example/b`n`n00:00 Starting a company while employed`n03:10 The right legal status"
+        ConvertTo-VideoExcerpt -Description $text -Title 'Starting a company: rich or poor?' |
+            Should-BeString 'Starting a company while employed The right legal status'
+    }
+
+    It 'judges a long paragraph sentence by sentence, even with a link at its end' {
+        $text = 'The probe reached Mercury after eight years and nine flybys of three planets. Its two orbiters separate in January to map the surface and the magnetic field. Subscribe: https://example.org/s'
+        ConvertTo-VideoExcerpt -Description $text -Title 'We are there' |
+            Should-BeString 'The probe reached Mercury after eight years and nine flybys of three planets. Its two orbiters separate in January to map the surface and the magnetic field.'
+    }
+
     It 'without promotion at the start, keeps the first sentence even when it shares no word with the title' {
         ConvertTo-VideoExcerpt -Description "Une école a remplacé ses enseignants.`nLes profs ont disparu." -Title 'Plus de profs !' |
             Should-BeString 'Une école a remplacé ses enseignants. Les profs ont disparu.'

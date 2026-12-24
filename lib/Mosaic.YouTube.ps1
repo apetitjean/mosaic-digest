@@ -100,6 +100,7 @@ $script:VideoPromoPattern = '(?i)(?<![\p{L}\p{N}])(' + (@(
     'télécharge[rz]? (gratuitement|mon|ma|notre|votre|ton|l.app\w*|revolut)', 'suivez[- ](nous|moi)', 'suis[- ]moi', 'follow (us|me|our)'
     'réseaux sociaux', 'social media', 'contactez[- ](nous|moi)', 'contact us', 'business inquiries', 'pouce bleu', 'cloche', "n.hésite[zr]? pas", 'trouve l.historique'
     "merci d.avoir regardé", 'thanks for watching', 'licensed under', 'creative commons', 'en description', 'in the description'
+    'en aucun cas', 'ne constituent? (pas|en rien)', 'à caractère général', 'disclaimer', 'financial advice'
 ) -join '|') + ')(?![\p{L}\p{N}])'
 $script:VideoLinkPattern = '(?i)(?<![\p{L}\p{N}])(liens?|links?|réductions?|remise|offerte?s?|offres?|bonus|prime|gratuit\w*|free|amazon|boutique|shop|store|formations?|coaching|download|télécharge\w*|' +
     'partenaires?|partner\w*|instagram|facebook|twitter|tiktok|linkedin|discord|telegram|twitch|whatsapp|threads|snapchat|contact|crédits?|credits?|music|musiques?|click|clique[zr]?|' +
@@ -119,12 +120,18 @@ function ConvertTo-VideoExcerpt {
     $titleWords = @(& $words $Title)
     $kept = [System.Collections.Generic.List[string]]::new()
     $promoFirst = $false
-    foreach ($raw in "$Description" -split '\r?\n|(?<=[.!?…])\s+(?=\S)') {
-        $hasLink = $raw -match '(?i)https?://|www\.|\S+@\S+\.\w'
-        $text = $raw -replace '<[^>]+>', ' ' -replace '(?i)(https?://|www\.)\S+|\S+@\S+\.\w+|(?<!\w)#[\p{L}\p{N}_]+', ' ' -replace '^\W*\d{1,2}:\d{2}(:\d{2})?\W*', ''   # links, keywords, time code of a chapter
+    $link = '(?i)(https?://|www\.)\S+|\S+@\S+\.\w+'
+    # A short line with a link is there for the link; a long one is a paragraph, judged sentence by sentence
+    $parts = foreach ($line in "$Description" -split '\r?\n') {
+        if ($line -match $link -and ($line -replace $link, '').Trim().Length -lt 120) { $line }
+        else { $line -split '(?<=[.!?…])\s+(?=\S)' }
+    }
+    foreach ($raw in $parts) {
+        $hasLink = $raw -match $link
+        $text = $raw -replace '<[^>]+>', ' ' -replace "$link|(?<!\w)#[\p{L}\p{N}_]+", ' ' -replace '^\W*\d{1,2}:\d{2}(:\d{2})?\W*', ''   # links, keywords, time code of a chapter
         $text = $text -replace '[^\p{L}\p{N}\p{P}\p{Sc}+=%°\s]|[\uFE0F\u200D]', ' '                    # emojis
         $text = ($text -replace '\s+', ' ').Trim(' ', '-', '–', '—', '_', '=', '*', '•', '|', '>')
-        if ($text -match $script:VideoPromoPattern -or ($hasLink -and $text.Length -lt 60) -or
+        if ($text -match $script:VideoPromoPattern -or ($hasLink -and $text.Length -lt 120) -or
             (($hasLink -or $text.Length -lt 30) -and $text -match $script:VideoLinkPattern)) {
             if ($kept.Count -eq 0) { $promoFirst = $true }
             continue
