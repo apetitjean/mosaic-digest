@@ -40,7 +40,6 @@ Get-Content $EnvFile | Where-Object { $_ -match '^\s*[^#]' -and $_ -match '=' } 
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Config.ps1')
 $null = Rename-SettingKey -Setting $cfg
 
-$MailFrom      = if ($cfg["MAIL_FROM"])     { $cfg["MAIL_FROM"] }     else { "mosaic@localhost" }
 # Digest content (issue #7): no cap by default; the optional caps drop the lowest scores
 $DigestMaxArticles = if ($cfg["DIGEST_MAX_ARTICLES"] -match '^\d+$') { [int]$cfg["DIGEST_MAX_ARTICLES"] } else { 0 }
 $DigestMaxPerCat   = if ($cfg["DIGEST_MAX_PER_CAT"]  -match '^\d+$') { [int]$cfg["DIGEST_MAX_PER_CAT"] }  else { 0 }
@@ -51,7 +50,6 @@ $DigestEditorial   = $cfg["DIGEST_EDITORIAL"] -ne 'false'
 $script:DigestEditorialTimeoutSec = if ($cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] -match '^\d+$') { [int]$cfg["DIGEST_EDITORIAL_TIMEOUT_SEC"] } else { 300 }
 $DefaultScoreThreshold = if ($cfg["DEFAULT_SCORE_THRESHOLD"] -match '^\d+$') { [int]$cfg["DEFAULT_SCORE_THRESHOLD"] } else { 7 }
 Import-LlmSetting -Config $cfg
-$MailFromName  = if ($cfg["MAIL_FROM_NAME"]) { $cfg["MAIL_FROM_NAME"] } else { "" }
 $TrackingUrl   = if ($cfg["TRACKING_URL"])  { $cfg["TRACKING_URL"].TrimEnd("/") } else { "" }
 
 $UsersDir = "$BaseDir/users"
@@ -431,8 +429,6 @@ $weekLabel   = Tr 'digest.week_label' $cache.week $monday.ToString($dayMonth, $C
 function Send-DigestEmail {
     param([string]$HtmlContent, [PSCustomObject]$Profile, [string]$Subject)
 
-    $tmpHtml = "/tmp/digest-$($Profile.name.ToLower())-$(Get-Date -Format 'yyyyMMddHHmm').html"
-
     # Tracking pixel
     if ($script:TrackingUrl) {
         $raw   = [System.Text.Encoding]::UTF8.GetBytes("$($Profile.name.ToLower()):$(Get-Date -Format 'yyyy-MM-dd')-digest")
@@ -441,19 +437,8 @@ function Send-DigestEmail {
         $HtmlContent = $HtmlContent -replace '(?i)</body>', "$pixel</body>"
     }
 
-    [System.IO.File]::WriteAllText($tmpHtml, $HtmlContent, [System.Text.Encoding]::UTF8)
-
-    $env:MOSAIC_HTML_FILE      = $tmpHtml
-    $env:MOSAIC_MAIL_FROM      = $script:MailFrom
-    $env:MOSAIC_MAIL_FROM_NAME = $script:MailFromName
-    $env:MOSAIC_MAIL_TO        = $Profile.email
-    $env:MOSAIC_SUBJECT    = $Subject
-
-    # Same transport as the normal newsletter (lib/Mosaic.Mail.ps1): direct SMTP or msmtp
-    Set-MailTransportEnv -Config $script:cfg
-    $result = $script:SendMailPy | python3 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Digest e-mail sending failed: $result" }
-    Remove-Item $tmpHtml -Force -ErrorAction SilentlyContinue
+    # Same sending as the normal newsletter (lib/Mosaic.Mail.ps1): direct SMTP or msmtp
+    Send-HtmlMail -To $Profile.email -Subject $Subject -Html $HtmlContent -Config $script:cfg
     Write-Log "Digest e-mail sent → $($Profile.email)" -UserName $Profile.name
 }
 

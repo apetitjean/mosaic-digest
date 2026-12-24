@@ -2,6 +2,15 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Fixed
+- Administrator report: it was never sent. The scheduler did not pass the sender of the e-mails (`MAIL_FROM`) to the sending code, which stopped with an error visible in the log only. The sender is now always read from the settings.
+- An e-mail accepted by the server is no longer reported as failed when the server answers an error at the end of the connection.
+
+### Changed
+- An e-mail is tried again when the server does not answer, drops the connection or asks to try later: 3 attempts in all, 30 then 60 seconds apart, for the newsletters, the Sunday digest and the alerts. A refusal (wrong password, unknown address) is still reported at once. The administrator report is tried again 3 and 6 minutes later, without delaying the newsletters.
+
 ## [1.8.1] - 2026-12-23
 
 ### Added

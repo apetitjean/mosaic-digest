@@ -271,13 +271,22 @@ Describe 'Invoke-RunReportTick (sending)' {
         ($script:logLines -join "`n") | Should-MatchString '\[WARN\].*ADMIN_EMAIL'
     }
 
-    It 'a failed sending is a warning, and is not tried again every minute' {
+    It 'a failed sending is a warning, tried again 3 and 6 minutes later, not every minute' {
         Set-TestEnv @('ADMIN_EMAIL=admin@example.invalid', 'RUN_REPORT=true', 'RUN_REPORT_TIME=07:30')
         $failing = { param($To, $Subject, $Html, $Cfg) $script:sent.Add('try'); throw 'smtp down' }
-        Invoke-RunReportTick -Root $script:root -Now ([datetime]'2026-12-22T07:30') -Sender $failing | Should-BeFalse
-        Invoke-RunReportTick -Root $script:root -Now ([datetime]'2026-12-22T07:30') -Sender $failing | Should-BeFalse
-        $script:sent.Count | Should-Be 1
+        foreach ($minute in 30..45) {
+            Invoke-RunReportTick -Root $script:root -Now ([datetime]"2026-12-22T07:$minute") -Sender $failing | Should-BeFalse
+        }
+        $script:sent.Count | Should-Be 3
         ($script:logLines -join "`n") | Should-MatchString '\[WARN\].*Run report not sent: smtp down'
+    }
+
+    It 'a minute missed by the scheduler does not lose the report, nor changes its period' {
+        Set-TestEnv @('ADMIN_EMAIL=admin@example.invalid', 'RUN_REPORT=true', 'RUN_REPORT_TIME=07:30')
+        Invoke-RunReportTick -Root $script:root -Now ([datetime]'2026-12-22T07:33') -Sender $script:sender | Should-BeTrue
+        Invoke-RunReportTick -Root $script:root -Now ([datetime]'2026-12-22T07:36') -Sender $script:sender | Should-BeFalse
+        $script:sent.Count | Should-Be 1
+        $script:sent[0].Html | Should-NotMatchString '07:33'
     }
 }
 
