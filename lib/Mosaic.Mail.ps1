@@ -10,8 +10,8 @@
 # The message is built in Python (standard library). Every value goes through environment
 # variables of the child process: nothing is interpolated into the Python code, and the
 # password never appears on a command line.
-# Variables expected from the caller: MOSAIC_HTML_FILE, MOSAIC_MAIL_FROM, MOSAIC_MAIL_FROM_NAME,
-# MOSAIC_MAIL_TO, MOSAIC_SUBJECT.
+# Every e-mail goes through Send-HtmlMail, which takes the sender (MAIL_FROM, MAIL_FROM_NAME) and the transport
+# from the settings it is given: the calling script has no variable to set.
 
 function Set-MailTransportEnv {
     param([hashtable]$Config)
@@ -42,20 +42,32 @@ function Send-HtmlMail {
     <#
     .SYNOPSIS
         Sends one HTML e-mail with the transport of .env (direct SMTP or msmtp). Throws when sending fails.
-        Used for the newsletters and for the administrator e-mails (issue #28).
+        Used for the newsletters, the Sunday digest and the administrator e-mails (issue #28).
+    .DESCRIPTION
+        A temporary failure (server that does not answer, connection lost, 4xx answer) is tried again, up to
+        MaxAttempts in all, after RetryDelaySec seconds; a refusal (5xx, wrong password, certificate) is not.
+        Every attempt sends the same message, with the same Message-ID. The scheduler asks for one attempt: it
+        must not wait, as it would miss the start time of a newsletter.
     #>
-    param([string]$To, [string]$Subject, [string]$Html, [hashtable]$Config)
+    param([string]$To, [string]$Subject, [string]$Html, [hashtable]$Config,
+          [int]$MaxAttempts = 3, [int[]]$RetryDelaySec = @(30, 60), [int]$TimeoutSec = 60)
+    if (-not $Config) { $Config = @{} }
     $tmpHtml = Join-Path ([System.IO.Path]::GetTempPath()) "mosaic-mail-$PID-$([guid]::NewGuid().ToString('N')).html"
     [System.IO.File]::WriteAllText($tmpHtml, $Html, [System.Text.Encoding]::UTF8)
     try {
         $env:MOSAIC_HTML_FILE      = $tmpHtml
-        $env:MOSAIC_MAIL_FROM      = $script:MailFrom
-        $env:MOSAIC_MAIL_FROM_NAME = $script:MailFromName
+        $env:MOSAIC_MAIL_FROM      = $(if ($Config['MAIL_FROM']) { [string]$Config['MAIL_FROM'] } else { 'mosaic@localhost' })
+        $env:MOSAIC_MAIL_FROM_NAME = [string]$Config['MAIL_FROM_NAME']
         $env:MOSAIC_MAIL_TO        = $To
         $env:MOSAIC_SUBJECT        = $Subject
+        $env:MOSAIC_MAIL_TIMEOUT   = [string]$TimeoutSec
+        $env:MOSAIC_MAIL_ATTEMPTS  = [string]$MaxAttempts
+        $env:MOSAIC_MAIL_DELAYS    = $RetryDelaySec -join ','
         Set-MailTransportEnv -Config $Config
         $result = $script:SendMailPy | python3 2>&1
         if ($LASTEXITCODE -ne 0) { throw "E-mail sending failed: $result" }
+        # Sent, but not at the first attempt
+        foreach ($line in @($result)) { if ("$line".Trim()) { Write-StorageLog "$line" 'WARN' } }
     }
     finally {
         Remove-Item $tmpHtml -Force -ErrorAction SilentlyContinue
@@ -75,8 +87,8 @@ function Save-DeliveryStatus {
     }
 }
 
-$SendMailPy = @'
-import os, smtplib, ssl, subprocess, sys
+$script:SendMailPy = @'
+import os, smtplib, ssl, subprocess, sys, time
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.header import Header
@@ -103,35 +115,72 @@ msg["Precedence"] = "bulk"
 msg["List-Unsubscribe"] = "<mailto:" + mail_from + "?subject=unsubscribe>"
 msg.attach(MIMEText(html, "html", "utf-8"))
 
-host = env.get("MOSAIC_SMTP_HOST", "")
-if host:
+class Temporary(Exception):
+    """A failure worth another attempt."""
+
+def is_temporary(e):
+    if isinstance(e, (ssl.SSLCertVerificationError, smtplib.SMTPNotSupportedError)):
+        return False
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return all(code < 500 for code, _ in e.recipients.values())
+    if isinstance(e, smtplib.SMTPResponseException):
+        return e.smtp_code < 500
+    return isinstance(e, OSError)   # time-out, connection refused or lost (smtplib errors included)
+
+def send_smtp():
     port     = int(env.get("MOSAIC_SMTP_PORT") or 587)
     security = (env.get("MOSAIC_SMTP_SECURITY") or "starttls").lower()
     user     = env.get("MOSAIC_SMTP_USER", "")
     password = env.get("MOSAIC_SMTP_PASSWORD", "")
+    timeout  = int(env.get("MOSAIC_MAIL_TIMEOUT") or 60)
+    server = None
     try:
         if security == "ssl":
-            server = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=60)
+            server = smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=timeout)
         else:
-            server = smtplib.SMTP(host, port, timeout=60)
+            server = smtplib.SMTP(host, port, timeout=timeout)
             if security == "starttls":
                 server.starttls(context=ssl.create_default_context())
-        with server:
-            if user:
-                server.login(user, password)
-            server.sendmail(mail_from, [mail_to], msg.as_bytes())
+        if user:
+            server.login(user, password)
+        server.sendmail(mail_from, [mail_to], msg.as_bytes())
     except Exception as e:
-        print("SMTP: " + str(e), file=sys.stderr)
-        sys.exit(1)
-    sys.exit(0)
+        if server is not None:
+            server.close()
+        raise (Temporary if is_temporary(e) else RuntimeError)("SMTP: " + str(e))
+    try:
+        server.quit()
+    except Exception:
+        pass   # the message is accepted: an error while leaving is not a failed sending
 
-cmd = ["msmtp"]
-account = env.get("MOSAIC_MSMTP_ACCOUNT", "")
-if account:
-    cmd.append("--account=" + account)
-cmd.append(mail_to)
-proc = subprocess.run(cmd, input=msg.as_bytes(), capture_output=True)
-if proc.returncode != 0:
-    print(proc.stderr.decode(), file=sys.stderr)
-sys.exit(proc.returncode)
+def send_msmtp():
+    cmd = ["msmtp"]
+    account = env.get("MOSAIC_MSMTP_ACCOUNT", "")
+    if account:
+        cmd.append("--account=" + account)
+    cmd.append(mail_to)
+    proc = subprocess.run(cmd, input=msg.as_bytes(), capture_output=True)
+    if proc.returncode != 0:
+        # sysexits: unknown host, service unavailable, input/output error, temporary failure
+        temporary = proc.returncode in (68, 69, 74, 75)
+        raise (Temporary if temporary else RuntimeError)("msmtp: " + proc.stderr.decode(errors="replace").strip())
+
+host     = env.get("MOSAIC_SMTP_HOST", "")
+attempts = max(1, int(env.get("MOSAIC_MAIL_ATTEMPTS") or 1))
+delays   = [int(d) for d in (env.get("MOSAIC_MAIL_DELAYS") or "0").split(",")]
+for attempt in range(1, attempts + 1):
+    try:
+        send_smtp() if host else send_msmtp()
+        break
+    except Temporary as e:
+        if attempt == attempts:
+            print(e, file=sys.stderr)
+            sys.exit(1)
+        delay = delays[min(attempt, len(delays)) - 1]
+        print(f"E-mail not sent (attempt {attempt}/{attempts}): {e} - trying again in {delay} s")
+        sys.stdout.flush()
+        time.sleep(delay)
+    except RuntimeError as e:
+        print(e, file=sys.stderr)
+        sys.exit(1)
 '@

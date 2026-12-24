@@ -416,23 +416,33 @@ function Read-MosaicEnv([string]$Root) {
     return $cfg
 }
 
+# Minutes after the chosen time at which the report is sent, or tried again after a failure
+$script:ReportAttemptMinutes = @(0, 3, 6)
+
 function Test-RunReportEnabled($Config) {
     ([string]$Config['RUN_REPORT']) -match '^\s*(true|1|yes|on)\s*$'
 }
 
 function Invoke-RunReportTick {
     <# Called by the scheduler every minute with the local time: sends the administrator report when it is due,
-       once per slot, only when RUN_REPORT is on and ADMIN_EMAIL set. Returns $true when a report was sent. #>
+       once per slot, only when RUN_REPORT is on and ADMIN_EMAIL set. A failed sending is tried again by the
+       passes made 3 and 6 minutes later (never by waiting here: the scheduler would miss the start time of a
+       newsletter). Returns $true when a report was sent. #>
     param([string]$Root, [datetime]$Now, [scriptblock]$Sender = $null, [scriptblock]$PendingCount = $null)
     $cfg = Read-MosaicEnv $Root
     if (-not (Test-RunReportEnabled $cfg)) { return $false }
     $time = if ($cfg['RUN_REPORT_TIME']) { $cfg['RUN_REPORT_TIME'] } else { '07:30' }
-    $window = Get-RunReportWindow -Now $Now -Days $cfg['RUN_REPORT_DAYS'] -Time $time
+    $window = $null
+    foreach ($late in $script:ReportAttemptMinutes) {
+        $window = Get-RunReportWindow -Now $Now.AddMinutes(-$late) -Days $cfg['RUN_REPORT_DAYS'] -Time $time
+        if ($window) { break }
+    }
     if (-not $window) { return $false }
     $to = ([string]$cfg['ADMIN_EMAIL']).Trim()
     if (-not $to) { Write-StorageLog 'Run report not sent: ADMIN_EMAIL is not set (Settings › E-mails)' 'WARN'; return $false }
     $slotKey = $window.Slot.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
-    if ((Invoke-StateDb -Root $Root -Command 'kv-get' -Data @{ key = 'run_report.last_slot' }) -eq $slotKey) { return $false }
+    $lastSlot = Invoke-StateDb -Root $Root -Command 'kv-get' -Data @{ key = 'run_report.last_slot' }
+    if ($lastSlot -eq $slotKey) { return $false }
     $iso = { param($d) $d.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) }
     $records = @(Invoke-StateDb -Root $Root -Command 'runs-between' -Data @{ start = (& $iso $window.From); end = (& $iso $window.To) } | ForEach-Object { $_ })
     $history = @(Invoke-StateDb -Root $Root -Command 'runs-between' -Data @{ start = (& $iso $window.From.AddDays(-$script:SlowdownHistoryDays)); end = (& $iso $window.From) } | ForEach-Object { $_ })
@@ -445,14 +455,17 @@ function Invoke-RunReportTick {
     $stillRunning = if ($PendingCount) { [int](& $PendingCount) } else { 0 }   # read only when a report is due
     $msg = New-RunReportMessage -Records $records -History $history -From $window.From -To $window.To -Version $version `
         -StillRunning $stillRunning -UiUrl ([string]$cfg['UI_URL']) -DelayWarnMinutes $delayWarn
-    # Recorded first: a sending that fails is not tried again every minute (one WARN line instead)
+    # Recorded first: a crash while sending never sends the report twice. Put back after a failure, so that the
+    # next attempt finds the report still due
     [void](Invoke-StateDb -Root $Root -Command 'kv-set' -Data @{ key = 'run_report.last_slot'; value = $slotKey })
     try {
         if ($Sender) { & $Sender $to $msg.Subject $msg.Html $cfg }
-        else { Send-HtmlMail -To $to -Subject $msg.Subject -Html $msg.Html -Config $cfg }
+        else { Send-HtmlMail -To $to -Subject $msg.Subject -Html $msg.Html -Config $cfg -MaxAttempts 1 -TimeoutSec 20 }
         return $true
     } catch {
-        Write-StorageLog "Run report not sent: $_" 'WARN'
+        $again = $late -ne $script:ReportAttemptMinutes[-1]
+        if ($again) { [void](Invoke-StateDb -Root $Root -Command 'kv-set' -Data @{ key = 'run_report.last_slot'; value = [string]$lastSlot }) }
+        Write-StorageLog "Run report not sent: $_$(if ($again) { ' — tried again in 3 minutes' })" 'WARN'
         return $false
     }
 }

@@ -78,8 +78,6 @@ $ScoreOffset = if ($cfg["SCORE_OFFSET"] -match '^-?\d+$') { [int]$cfg["SCORE_OFF
 $DefaultScoreThreshold  = if ($cfg["DEFAULT_SCORE_THRESHOLD"])  { [int]$cfg["DEFAULT_SCORE_THRESHOLD"] }  else { 7 }
 $DefaultMinArticlesKept = if ($cfg["DEFAULT_MIN_ARTICLES_KEPT"]) { [int]$cfg["DEFAULT_MIN_ARTICLES_KEPT"] } else { 3 }
 
-$MailFrom     = if ($cfg['MAIL_FROM'])     { $cfg['MAIL_FROM'] }     else { "mosaic@localhost" }
-$MailFromName = if ($cfg['MAIL_FROM_NAME']) { $cfg['MAIL_FROM_NAME'] } else { "" }
 # E-mail sending (direct SMTP or msmtp): functions shared with the Sunday digest
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Mail.ps1')
 $HoursBack        = if ($cfg['HOURS_BACK'])         { [int]$cfg['HOURS_BACK'] }         else { 48 }
