@@ -21,13 +21,16 @@ ARTICLES (12):
   CONTEXT: Supply of AI accelerators improves.
 - KEY: C05
   TITLE: Building an agent in 10 minutes
+  CONTEXT: Video refvideo001.
 - KEY: C06
   TITLE: Prompt caching explained
   CONTEXT: How prompt caching cuts costs.
 - KEY: C07
   TITLE: What is a context window?
+  CONTEXT: Video refvideo002.
 - KEY: C08
   TITLE: Live stream replay
+  CONTEXT: Video refvideo003.
 
 ### Tech
 - KEY: C09
@@ -93,10 +96,12 @@ ABSOLUTE SELECTION RULE: every article whose SCORE is ≥ 7 MUST be summarized, 
   TITLE: Building an agent in 10 minutes
   SCORE: 9/10
   SOURCE: Agent Talks | DATE: <SHORTDATE>
+  CONTEXT: Video refvideo001.
 - KEY: C05
   TITLE: Live stream replay
   SCORE: 9/10
   SOURCE: Agent Talks | DATE: <SHORTDATE>
+  CONTEXT: Video refvideo003.
 
 ### Tech
 - KEY: C06

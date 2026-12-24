@@ -86,3 +86,57 @@ function Invoke-YoutubeCacheRefresh {
     }
     return [PSCustomObject]@{ Total = $all.Count; Ok = ($all.Count - $pending.Count); Failed = @($pending) }
 }
+
+# ─── Description of a video ───────────────────────────────────────────────────
+# Promotion around a video (sponsor, shop, subscription, social networks), in French and English. The first list
+# is always promotion; the words of the second one have other meanings (a tax reduction, news about Amazon…) and
+# only count next to a link, or in a few words standing alone ("Product links").
+$script:VideoPromoPattern = '(?i)(?<![\p{L}\p{N}])(' + (@(
+    'sponsor\w*', 'affili(ate|ation|é|ée|és)s?', 'code ?promo\w*', 'code de réduction', 'promo code', 'code\s*:', '(?-i:([Cc]ode|CODE)\s+["«]?\s?[A-Z][A-Z0-9]{4,})'
+    '\d+ ?[%€$] (de )?(réduction\w*|remise|discount|off)', 'coupons?', 'cash ?back', 'giveaway', 'free trial', 'essai gratuit', 'black friday', 'publicité'
+    'recevez', 'obten(ez|iens)', 'profite[zr]?', 'command(ez|e ton|e ta)', 'pré-?command\w+', 'pre-?order\w*', 'récompensez-vous', 'réserve[zr]'
+    'patreon', 'tipeee?', 'utip', 'ko-?fi', 'paypal', 'merch', 'abonne[zr]?', 'abonne-toi', "s.abonner", 'subscribe', 'suscr[ií]bete'
+    'rejoin(s|dre|t|ez)[- ](nous|moi|le|la|les|mon|ma|mes|notre|nos)', 'rejoignez[- ]\w+', 'join (us|me|our|my|the)', 'newsletter'
+    'télécharge[rz]? (gratuitement|mon|ma|notre|votre|ton|l.app\w*|revolut)', 'suivez[- ](nous|moi)', 'suis[- ]moi', 'follow (us|me|our)'
+    'réseaux sociaux', 'social media', 'contactez[- ](nous|moi)', 'contact us', 'business inquiries', 'pouce bleu', 'cloche', "n.hésite[zr]? pas", 'trouve l.historique'
+    "merci d.avoir regardé", 'thanks for watching', 'licensed under', 'creative commons', 'en description', 'in the description'
+) -join '|') + ')(?![\p{L}\p{N}])'
+$script:VideoLinkPattern = '(?i)(?<![\p{L}\p{N}])(liens?|links?|réductions?|remise|offerte?s?|offres?|bonus|prime|gratuit\w*|free|amazon|boutique|shop|store|formations?|coaching|download|télécharge\w*|' +
+    'partenaires?|partner\w*|instagram|facebook|twitter|tiktok|linkedin|discord|telegram|twitch|whatsapp|threads|snapchat|contact|crédits?|credits?|music|musiques?|click|clique[zr]?|' +
+    'site|website|learn more|en savoir plus|more info\w*|disponible|available|acheter|buy)(?![\p{L}\p{N}])'
+
+function ConvertTo-VideoExcerpt {
+    <#
+    .SYNOPSIS
+        Meaningful text of a YouTube description, on one line; '' when there is none.
+    .DESCRIPTION
+        Leaves out, sentence by sentence, the links, promotion, keywords (#…), separators and a copy of the title.
+        Descriptions often open on a sponsor: when promotion was found before the text, the text starts at the first
+        sentence that shares a word with the title, if there is one.
+    #>
+    param([string]$Description, [string]$Title = '')
+    $words = { param($s) @([regex]::Matches([regex]::Replace("$s".Normalize('FormD'), '\p{M}', '').ToLowerInvariant(), '[\p{L}\p{N}]{4,}') | ForEach-Object Value) }
+    $titleWords = @(& $words $Title)
+    $kept = [System.Collections.Generic.List[string]]::new()
+    $promoFirst = $false
+    foreach ($raw in "$Description" -split '\r?\n|(?<=[.!?…])\s+(?=\S)') {
+        $hasLink = $raw -match '(?i)https?://|www\.|\S+@\S+\.\w'
+        $text = $raw -replace '<[^>]+>', ' ' -replace '(?i)(https?://|www\.)\S+|\S+@\S+\.\w+|(?<!\w)#[\p{L}\p{N}_]+', ' ' -replace '^\W*\d{1,2}:\d{2}(:\d{2})?\W*', ''   # links, keywords, time code of a chapter
+        $text = $text -replace '[^\p{L}\p{N}\p{P}\p{Sc}+=%°\s]|[\uFE0F\u200D]', ' '                    # emojis
+        $text = ($text -replace '\s+', ' ').Trim(' ', '-', '–', '—', '_', '=', '*', '•', '|', '>')
+        if ($text -match $script:VideoPromoPattern -or ($hasLink -and $text.Length -lt 60) -or
+            (($hasLink -or $text.Length -lt 30) -and $text -match $script:VideoLinkPattern)) {
+            if ($kept.Count -eq 0) { $promoFirst = $true }
+            continue
+        }
+        if ($text -notmatch '\p{L}{3}' -or $text.EndsWith(':') -or ($kept.Count -eq 0 -and $text.Length -lt 15)) { continue }
+        if ($titleWords.Count -and ((& $words $text) -join ' ') -eq ($titleWords -join ' ')) { continue }
+        $kept.Add($text)
+    }
+    if ($promoFirst) {
+        for ($i = 0; $i -lt $kept.Count; $i++) {
+            if (@(& $words $kept[$i] | Where-Object { $_ -in $titleWords }).Count) { $kept.RemoveRange(0, $i); break }
+        }
+    }
+    $kept -join ' '
+}
