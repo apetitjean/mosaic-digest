@@ -130,9 +130,9 @@ function Get-FeedItem {
     return ,$items
 }
 
-# Feed of releases (GitHub, GitLab, Gitea…), issue #10: of the versions a project publishes the same day (UTC),
-# keeps the latest: a stable one before a pre-release, then the highest number (7.7.1 before 7.6.11, whichever
-# came out last). The packages of one repository ("plugin@8.2.7") are kept apart.
+# Feed of releases (GitHub, GitLab, Gitea…), issue #10: of the versions of one branch (7.6.x) published the
+# same day (UTC), keeps the latest: a stable one before a pre-release, then the highest number, whichever came out
+# last. Two branches are two items: a project may maintain an LTS (7.6.x) next to its current one (7.7.x). The packages of one repository ("plugin@8.2.7") are kept apart.
 function Select-LatestDailyRelease([object[]]$Entries) {
     $best = @{}; $order = [System.Collections.Generic.List[string]]::new()
     foreach ($entry in $Entries) {
@@ -144,10 +144,12 @@ function Select-LatestDailyRelease([object[]]$Entries) {
         $day   = ''
         if ($date) { try { $day = [System.DateTimeOffset]::Parse($date.InnerText).UtcDateTime.ToString('yyyy-MM-dd') } catch { } }
         $m = [regex]::Match($tag, '(?i)^(?<package>.*?)v?(?<number>\d+(\.\d+)*)(?<rest>.*)$')
+        $parts = @($m.Groups['number'].Value -split '\.')
+        $branch = ($parts | Select-Object -First ([math]::Min(2, $parts.Count - 1))) -join '.'
         # No date or no number: nothing to compare, the entry is kept
-        $group = if ($day -and $m.Success) { "$day|$($m.Groups['package'].Value.ToLowerInvariant())" } else { "entry $($order.Count)" }
+        $group = if ($day -and $m.Success) { "$day|$($m.Groups['package'].Value.ToLowerInvariant())|$branch" } else { "entry $($order.Count)" }
         $pre = [regex]::Match($m.Groups['rest'].Value, '(?i)^[._-]*(alpha|beta|rc|dev|preview|pre|nightly|canary|snapshot|[abm](?=\d))[._-]*(\d*)')
-        $key = (@($m.Groups['number'].Value -split '\.') + @('') * 6 | Select-Object -First 6 | ForEach-Object { $_.PadLeft(15, '0') }) -join ''
+        $key = ($parts + @('') * 6 | Select-Object -First 6 | ForEach-Object { $_.PadLeft(15, '0') }) -join ''
         $key = if ($pre.Success) { "0$key$($pre.Groups[1].Value.ToLowerInvariant().PadRight(10, '0'))$($pre.Groups[2].Value.PadLeft(10, '0'))" } else { "1$key" }
         if (-not $best.ContainsKey($group)) { $order.Add($group) }
         elseif ([string]::CompareOrdinal($key, $best[$group].Key) -le 0) { continue }
