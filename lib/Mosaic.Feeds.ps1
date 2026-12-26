@@ -78,6 +78,9 @@ function Get-FeedItem {
         $feedLang = if ($langNode) { $langNode.InnerText } elseif ($xml.DocumentElement) { $xml.DocumentElement.GetAttribute('xml:lang') } else { '' }
         $itemLang = Get-FeedLanguage -Declared $Language -FeedLanguage $feedLang
 
+        # Before the cutoff: at its edge, the older of two versions would come back alone
+        if ($Url -match '(?i)/releases\.(atom|rss)(\?|$)') { $entries = @(Select-LatestDailyRelease $entries) }
+
         $cutoff = (Get-Date).ToUniversalTime().AddHours(-$HoursBack)
 
         foreach ($entry in $entries) {
@@ -125,6 +128,34 @@ function Get-FeedItem {
     catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $(Get-ShortErrorText $_.Exception.Message)" -Level "WARN" }
 
     return ,$items
+}
+
+# Feed of releases (GitHub, GitLab, Gitea…), issue #10: of the versions of one branch (7.6.x) published the
+# same day (UTC), keeps the latest: a stable one before a pre-release, then the highest number, whichever came out
+# last. Two branches are two items: a project may maintain an LTS (7.6.x) next to its current one (7.7.x). The packages of one repository ("plugin@8.2.7") are kept apart.
+function Select-LatestDailyRelease([object[]]$Entries) {
+    $best = @{}; $order = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in $Entries) {
+        $link  = $entry.SelectSingleNode("*[local-name()='link']")
+        $href  = if ($link) { "$($link.GetAttribute('href'))$($link.InnerText)" } else { '' }
+        $title = $entry.SelectSingleNode("*[local-name()='title']")
+        $tag   = if ($href -match '/releases/(?:tag/)?([^/?#]+)$') { [uri]::UnescapeDataString($Matches[1]) } elseif ($title) { $title.InnerText } else { '' }
+        $date  = $entry.SelectSingleNode("*[local-name()='pubDate' or local-name()='updated' or local-name()='published']")
+        $day   = ''
+        if ($date) { try { $day = [System.DateTimeOffset]::Parse($date.InnerText).UtcDateTime.ToString('yyyy-MM-dd') } catch { } }
+        $m = [regex]::Match($tag, '(?i)^(?<package>.*?)v?(?<number>\d+(\.\d+)*)(?<rest>.*)$')
+        $parts = @($m.Groups['number'].Value -split '\.')
+        $branch = ($parts | Select-Object -First ([math]::Min(2, $parts.Count - 1))) -join '.'
+        # No date or no number: nothing to compare, the entry is kept
+        $group = if ($day -and $m.Success) { "$day|$($m.Groups['package'].Value.ToLowerInvariant())|$branch" } else { "entry $($order.Count)" }
+        $pre = [regex]::Match($m.Groups['rest'].Value, '(?i)^[._-]*(alpha|beta|rc|dev|preview|pre|nightly|canary|snapshot|[abm](?=\d))[._-]*(\d*)')
+        $key = ($parts + @('') * 6 | Select-Object -First 6 | ForEach-Object { $_.PadLeft(15, '0') }) -join ''
+        $key = if ($pre.Success) { "0$key$($pre.Groups[1].Value.ToLowerInvariant().PadRight(10, '0'))$($pre.Groups[2].Value.PadLeft(10, '0'))" } else { "1$key" }
+        if (-not $best.ContainsKey($group)) { $order.Add($group) }
+        elseif ([string]::CompareOrdinal($key, $best[$group].Key) -le 0) { continue }
+        $best[$group] = @{ Key = $key; Entry = $entry }
+    }
+    foreach ($group in $order) { $best[$group].Entry }
 }
 
 # Language code of a feed or of an answer: "fr-FR", "en_GB", "zh-Hans" → "fr", "en", "zh".
