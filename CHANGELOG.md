@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.8.4] - 2026-12-27
 
 ### Changed
 - Newsletters: the YouTube icon of the videos was loaded from Google each time the e-mail was opened. It is now part of the e-mail itself, with nothing to download, and looks the same on a phone and on a computer (#61).
