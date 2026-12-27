@@ -67,6 +67,30 @@ Describe 'Send-HtmlMail' {
         $script:server.State.Messages.Count | Should-Be 1
     }
 
+    It 'turns an image written in the HTML into one inline part, whatever the number of times it is shown' {
+        $script:server = Start-MockSmtpServer
+        $png = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes("$script:repo/lib/youtube-mark.png"))
+        $img = "<img class=`"x`" src=`"data:image/png;base64,$png`" width=`"16`">"
+        Send-HtmlMail -To 'reader@example.invalid' -Subject 'Hello' -Html "<p>$img A</p><p>$img B</p>" -Config (Get-TestConfig)
+        $raw = $script:server.State.Messages[0]
+        $raw | Should-MatchString '(?m)^Content-Type: multipart/related'
+        [regex]::Matches($raw, '(?m)^Content-Type: image/png').Count | Should-Be 1
+        [regex]::Matches($raw, '(?m)^Content-Disposition: inline').Count | Should-Be 1
+        $cid = [regex]::Match($raw, '(?m)^Content-ID: <([^>]+)>').Groups[1].Value
+        $body = [regex]::Match($raw, '(?s)Content-Type: text/html.*?\r?\n\r?\n(.*?)\r?\n--').Groups[1].Value
+        $html = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($body -replace '\s')))
+        [regex]::Matches($html, [regex]::Escape("src=`"cid:$cid`"")).Count | Should-Be 2
+        $html | Should-NotMatchString 'data:image'
+        ($raw -replace '\s') | Should-MatchString ([regex]::Escape($png))
+    }
+
+    It 'without an image, the message has no other part' {
+        $script:server = Start-MockSmtpServer
+        Send-TestMail
+        $script:server.State.Messages[0] | Should-MatchString '(?m)^Content-Type: multipart/alternative'
+        $script:server.State.Messages[0] | Should-NotMatchString 'Content-ID'
+    }
+
     It 'makes one attempt only when asked' {
         $script:server = Start-MockSmtpServer 'busy'
         { Send-TestMail -More @{ MaxAttempts = 1 } } | Should-Throw

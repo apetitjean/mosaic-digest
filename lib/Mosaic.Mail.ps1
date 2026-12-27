@@ -88,7 +88,8 @@ function Save-DeliveryStatus {
 }
 
 $script:SendMailPy = @'
-import os, smtplib, ssl, subprocess, sys, time
+import base64, os, re, smtplib, ssl, subprocess, sys, time
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.header import Header
@@ -105,7 +106,15 @@ with open(html_file, "r", encoding="utf-8") as f:
     html = f.read()
 
 domain = mail_from.rsplit("@", 1)[-1] if "@" in mail_from else "localhost"
-msg = MIMEMultipart("alternative")
+
+# Images written in the HTML (data:) become inline parts of the message, once each: Gmail does not show data: images
+images = {}
+def to_inline_part(m):
+    cid = images.setdefault((m.group(2), m.group(3)), make_msgid(domain=domain))
+    return m.group(1) + "cid:" + cid[1:-1] + '"'
+html = re.sub(r'(<img\b[^>]*?\ssrc=")data:image/(png|jpeg|gif);base64,([A-Za-z0-9+/=]+)"', to_inline_part, html)
+
+msg = MIMEMultipart("related" if images else "alternative")
 msg["From"]       = formataddr((mail_from_name, mail_from)) if mail_from_name else mail_from
 msg["To"]         = mail_to
 msg["Subject"]    = Header(subject, "utf-8")
@@ -114,6 +123,11 @@ msg["Message-ID"] = make_msgid(domain=domain)
 msg["Precedence"] = "bulk"
 msg["List-Unsubscribe"] = "<mailto:" + mail_from + "?subject=unsubscribe>"
 msg.attach(MIMEText(html, "html", "utf-8"))
+for (kind, data), cid in images.items():
+    part = MIMEImage(base64.b64decode(data), kind)
+    part["Content-ID"] = cid
+    part["Content-Disposition"] = "inline"
+    msg.attach(part)
 
 class Temporary(Exception):
     """A failure worth another attempt."""

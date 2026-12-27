@@ -165,6 +165,10 @@ State data (article memory, delivery statuses, digest cache, scheduler queue, sc
 
 **Why**: a file rewritten in place is empty or cut if the container stops during the write, and two writes that read-modify-write the same file erase each other (issues #15, #22).
 
+### 10. No resource from another server, no page waiting for the Internet
+
+A page of the interface or a newsletter loads no script, style sheet, font or image from another host (issue #61): files of other projects go in `ui/static/`, a small image of the newsletter is written in its HTML as a `data:` image, which `Send-HtmlMail` turns into an inline part of the e-mail (Gmail shows neither inline SVG nor `data:` images, and a text character changes with the fonts of the phone). Exceptions: the optional tracking pixel and the thumbnails of the Sunday digest (`i.ytimg.com`). In the interface, a request made to display a page goes through `net.within` or `net.together`; feeds are downloaded with httpx (`_fetch_feed`), never by `feedparser.parse(url)`, which has no time limit and stops every page. Tests: `tests/unit/LocalResources.Tests.ps1`, `tests/integration/Offline.Tests.ps1`, `tests/browser/test_offline_pages.py`.
+
 ## UI (FastAPI + Jinja2, Docker)
 
 The pages as the administrator sees them: README, *Admin interface*. Implementation:
@@ -262,6 +266,9 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/settings_store.py`, `ui/config.py` | `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
+| `ui/net.py` | Requests to other servers made for a page (issue #61): `within` / `together` (longest wait, DNS included), `CLICK_TIMEOUT`, `error_text` |
+| `ui/open_tracking.py` | Opens read from Cloudflare KV (`all_opens`, `user_opens`; `None` = Cloudflare cannot be read, `{}` = nothing or not set up) |
+| `ui/static/bootstrap-5.3.3/` | Bootstrap as published, with its license. To update: put the `dist/` files of the new version and its `LICENSE` in a folder named after the version, change the two paths of `base.html` and the hashes of `tests/unit/LocalResources.Tests.ps1` (published by jsDelivr or npm), remove the old folder |
 | `ui/feedback.py` | *Give feedback*: details added to the pre-filled GitHub issue (Ollama `/api/ps` for CPU or GPU), issue address, dashboard invitation (delivery statuses) |
 | `ui/manage.py` | Password commands (`set-password`, `hash-password`) |
 | `ui/storage.py` | Atomic writes and damaged JSON files of the interface (invariant 9) |

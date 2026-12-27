@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import HTMLResponse, RedirectResponse
 import config
 import git_utils
+import net
 import storage
 from i18n import t
 from web import templates, verify
@@ -363,7 +364,7 @@ async def _yt_channel_info(url: str, request: Request = None) -> dict:
         fetch_url = f"https://www.youtube.com/channel/{channel_id}"
 
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=net.CLICK_TIMEOUT) as client:
             resp = await client.get(fetch_url, headers=headers)
             html = resp.text
 
@@ -398,7 +399,7 @@ async def _yt_channel_info(url: str, request: Request = None) -> dict:
         return {"ok": True, "rss_url": rss_url, "name": name or channel_id}
 
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": net.error_text(request, e, fetch_url)}
 
 
 @router.post("/feeds/youtube-info")
@@ -427,18 +428,13 @@ async def test_feed(request: Request, _=Depends(verify)):
             return {"ok": True, "titles": [], "feed_title": f"YouTube channel {m.group(1)}"}
         return {"ok": False, "error": t(request, "Invalid YouTube URL (no channel_id)")}
     try:
-        parsed = feedparser.parse(url)
-        if not parsed.entries:
-            # Retry with a browser User-Agent
-            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
-                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0 Newsletter-Bot/1.0"})
-                parsed = feedparser.parse(resp.content)
+        parsed = await _fetch_feed(url)
         if not parsed.entries:
             return {"ok": False, "error": t(request, "Invalid or unreachable feed")}
         titles = [e.get("title", "(sans titre)") for e in parsed.entries[:3]]
         return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url), "language": language_code(parsed.feed.get("language", ""))}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": net.error_text(request, e, url)}
 
 
 class _LinkParser(HTMLParser):
@@ -459,16 +455,16 @@ class _LinkParser(HTMLParser):
                 self.feeds.append({"url": href, "name": d.get("title", "").strip()})
 
 
-async def _fetch_feed(url: str):
-    """Fetch and parse RSS/Atom feed, retrying with browser UA if no entries found."""
-    parsed = feedparser.parse(url)
-    if not parsed.entries:
-        try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=15) as client:
-                resp = await client.get(url, headers={"User-Agent": "Mozilla/5.0 Newsletter-Bot/1.0"})
-                parsed = feedparser.parse(resp.content)
-        except Exception:
-            pass
+async def _fetch_feed(url: str, retry: bool = True):
+    """Fetches and parses a feed; when it has no entry, tries again as a browser. Raises when the site does not answer.
+    feedparser never downloads by itself: it has no time limit and would stop the whole interface (issue #61)."""
+    parsed = None
+    async with httpx.AsyncClient(follow_redirects=True, timeout=net.CLICK_TIMEOUT) as client:
+        for agent in (feedparser.USER_AGENT, "Mozilla/5.0 Newsletter-Bot/1.0")[:2 if retry else 1]:
+            resp = await client.get(url, headers={"User-Agent": agent, "Accept": feedparser.http.ACCEPT_HEADER})
+            parsed = feedparser.parse(resp.content, response_headers=dict(resp.headers))
+            if parsed.entries:
+                break
     return parsed
 
 
@@ -480,18 +476,21 @@ async def detect_feed(request: Request, _=Depends(verify)):
         return {"ok": False, "error": t(request, "Missing URL")}
 
     # Step 1: the URL may already be a valid RSS feed (with a fallback User-Agent)
-    parsed = await _fetch_feed(url)
+    try:
+        parsed = await _fetch_feed(url)
+    except Exception as e:
+        return {"ok": False, "error": net.error_text(request, e, url)}
     if parsed.entries:
         return {"ok": True, "feeds": [{"url": url, "name": parsed.feed.get("title", ""), "language": language_code(parsed.feed.get("language", ""))}]}
 
     # Step 2: fetch the HTML page and look for <link rel="alternate">
     headers = {"User-Agent": "Mozilla/5.0 (compatible; NewsletterDetector/1.0)"}
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10) as client:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=net.CLICK_TIMEOUT) as client:
             resp = await client.get(url, headers=headers)
             html_content = resp.text
     except Exception as e:
-        return {"ok": False, "error": t(request, "Cannot reach the site: {e}", e=e)}
+        return {"ok": False, "error": net.error_text(request, e, url)}
 
     link_parser = _LinkParser()
     try:
@@ -502,7 +501,10 @@ async def detect_feed(request: Request, _=Depends(verify)):
     feeds = []
     for f in link_parser.feeds:
         abs_url = urljoin(url, f["url"])
-        p = feedparser.parse(abs_url)
+        try:
+            p = await _fetch_feed(abs_url, retry=False)
+        except Exception:
+            p = feedparser.parse(b"")   # listed with the name given by the page
         name = f["name"] or p.feed.get("title", "") if not p.bozo else f["name"]
         feeds.append({"url": abs_url, "name": name or abs_url, "language": language_code(p.feed.get("language", ""))})
 
@@ -514,7 +516,12 @@ async def detect_feed(request: Request, _=Depends(verify)):
     for path in ["/feed", "/rss", "/feed.xml", "/rss.xml", "/atom.xml",
                  "/feeds/posts/default", "/feed/rss2"]:
         candidate = base_url + path
-        p = feedparser.parse(candidate)
+        try:
+            p = await _fetch_feed(candidate, retry=False)
+        except httpx.TransportError:
+            break                       # the site no longer answers
+        except Exception:
+            continue
         if not p.bozo and p.entries:
             feeds.append({"url": candidate, "name": p.feed.get("title", candidate), "language": language_code(p.feed.get("language", ""))})
             break

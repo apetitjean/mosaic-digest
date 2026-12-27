@@ -226,7 +226,7 @@ def test_llm_connection(request: Request, provider: str, model: str, url: str = 
             headers["X-Title"] = "Mosaic"
         body = {"model": model, "messages": [{"role": "user", "content": "Reply with the single word OK."}],
                 "max_tokens": 16, "temperature": 0}
-        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=120)
+        r = httpx.post(f"{base}/chat/completions", json=body, headers=headers, timeout=httpx.Timeout(120, connect=10))
         if r.status_code >= 400:
             return {"ok": False, "message": t(request, "{url} refused the request: {detail}", url=base, detail=_error_detail(r))}
         r.json()["choices"][0]

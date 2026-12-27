@@ -132,7 +132,7 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
         context = browser.new_context(extra_http_headers={"Authorization": AUTH})
         page = context.new_page()
         page.add_init_script(BOOTSTRAP_STUB)
-        page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(
+        page.route("**/static/bootstrap-*/**", lambda route: route.fulfill(
             status=200, content_type="application/javascript", body="",
         ))
 
@@ -267,7 +267,7 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
         page.close()
         page = context.new_page()
         page.add_init_script(BOOTSTRAP_STUB)
-        page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(
+        page.route("**/static/bootstrap-*/**", lambda route: route.fulfill(
             status=200, content_type="application/javascript", body="",
         ))
 
@@ -290,9 +290,9 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
             os.environ["MOSAIC_LOG_FILE"] = str(log_path)
             os.environ["UPDATE_CHECK"] = "false"
             import main
-            from routers import logs
+            import open_tracking
             today = dt.date.today().isoformat()
-            logs._fetch_tracking_data = lambda days=30: {"alice": {today: {
+            open_tracking.all_opens = lambda days=30: {"alice": {today: {
                 "count": 1, "first": "10:00 UTC", "times": [MARKUP],
             }}}
             previous_directory = Path.cwd()
@@ -319,7 +319,7 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
             threading.Thread(target=tracking_server.serve_forever, daemon=True).start()
             tracking_page = context.new_page()
             tracking_page.add_init_script(BOOTSTRAP_STUB)
-            tracking_page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(
+            tracking_page.route("**/static/bootstrap-*/**", lambda route: route.fulfill(
                 status=200, content_type="application/javascript", body="",
             ))
             tracking_page.goto(f"http://127.0.0.1:{tracking_server.server_port}/tracking", wait_until="domcontentloaded")

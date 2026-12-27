@@ -115,8 +115,11 @@ $DefaultLanguage = if ($cfg['DEFAULT_LANGUAGE']) { $cfg['DEFAULT_LANGUAGE'].ToLo
 Import-MosaicString -BaseDir $BaseDir -Lang $DefaultLanguage
 Import-CategoryMeta -FeedsFile $FeedsFile
 
-# YouTube icon — official logo through the Google favicon service (PNG, works in Gmail)
-$YtIcon = '<img src="https://www.google.com/s2/favicons?domain=youtube.com&amp;sz=32" width="16" height="16" alt="YouTube" style="vertical-align:middle;margin-right:5px;">'
+# Mark of the videos (issue #61): the image is inside the newsletter, so there is nothing to download. Send-HtmlMail turns
+# it into an inline part of the e-mail, as Gmail does not show data: images. A real image looks the same everywhere: a
+# "▶" character depends on the fonts of the phone. Shown at 16 x 11, drawn 4 times larger for the screens of phones.
+$YtIcon = '<img class="nl-yt-mark" src="data:image/png;base64,{0}" width="16" height="11" alt="YouTube" style="vertical-align:middle;margin-right:5px;">' -f
+    [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'lib/youtube-mark.png')))
 
 
 # ─── WMO weather codes → emoji (labels: i18n keys "wmo.<code>") ────────────────
