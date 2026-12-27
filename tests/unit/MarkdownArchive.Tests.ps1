@@ -35,6 +35,12 @@ over two lines.</p>
         $script:md = Save-TestArchive $script:html
     }
 
+    It 'leaves out the mark of the videos (issue #61)' {
+        $md = Save-TestArchive '<html><body><span class="nl-yt-mark" role="img">&nbsp;&#9658;&nbsp;</span><a href="https://www.youtube.com/watch?v=x">Video</a></body></html>'
+        $md | Should-MatchString '(?m)^\[Video\]\(https://www\.youtube\.com/watch\?v=x\)'
+        $md | Should-NotMatchString '9658|►|&nbsp;'
+    }
+
     It 'keeps the summary of each article' {
         $script:md | Should-MatchString 'Summary of the article,\s+over two lines\.'
     }

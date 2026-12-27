@@ -115,8 +115,9 @@ $DefaultLanguage = if ($cfg['DEFAULT_LANGUAGE']) { $cfg['DEFAULT_LANGUAGE'].ToLo
 Import-MosaicString -BaseDir $BaseDir -Lang $DefaultLanguage
 Import-CategoryMeta -FeedsFile $FeedsFile
 
-# YouTube icon — official logo through the Google favicon service (PNG, works in Gmail)
-$YtIcon = '<img src="https://www.google.com/s2/favicons?domain=youtube.com&amp;sz=32" width="16" height="16" alt="YouTube" style="vertical-align:middle;margin-right:5px;">'
+# Mark of the videos: text on a red background, nothing to download (issue #61). Gmail shows neither inline SVG nor
+# data: images, and "▶" would become an emoji on phones; the spaces make the margins (Outlook ignores the padding).
+$YtIcon = '<span class="nl-yt-mark" role="img" aria-label="YouTube" title="YouTube" style="display:inline-block;background-color:#e62117;color:#ffffff;font-size:9px;line-height:13px;border-radius:3px;margin-right:6px;vertical-align:middle;">&nbsp;&#9658;&nbsp;</span>'
 
 
 # ─── WMO weather codes → emoji (labels: i18n keys "wmo.<code>") ────────────────
