@@ -116,8 +116,9 @@ Import-MosaicString -BaseDir $BaseDir -Lang $DefaultLanguage
 Import-CategoryMeta -FeedsFile $FeedsFile
 
 # Mark of the videos: text on a red background, nothing to download (issue #61). Gmail shows neither inline SVG nor
-# data: images, and "▶" would become an emoji on phones; the spaces make the margins (Outlook ignores the padding).
-$YtIcon = '<span class="nl-yt-mark" role="img" aria-label="YouTube" title="YouTube" style="display:inline-block;background-color:#e62117;color:#ffffff;font-size:9px;line-height:13px;border-radius:3px;margin-right:6px;vertical-align:middle;">&nbsp;&#9658;&nbsp;</span>'
+# data: images, and "▶" would become an emoji on phones; the spaces make the margins in Outlook, which ignores the width.
+# Same size (16 x 11), red and triangle as the icon of YouTube, so that readers recognize it.
+$YtIcon = '<span class="nl-yt-mark" role="img" aria-label="YouTube" title="YouTube" style="display:inline-block;width:16px;height:11px;overflow:hidden;white-space:nowrap;text-align:center;background-color:#ff0033;color:#ffffff;font-family:Arial,sans-serif;font-size:7px;line-height:11px;border-radius:3px;margin-right:5px;vertical-align:middle;">&nbsp;&nbsp;&#9658;&nbsp;&nbsp;</span>'
 
 
 # ─── WMO weather codes → emoji (labels: i18n keys "wmo.<code>") ────────────────
