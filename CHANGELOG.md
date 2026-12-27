@@ -5,7 +5,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ## [Unreleased]
 
 ### Changed
-- Newsletters: the YouTube icon of the videos was loaded from Google each time the e-mail was opened. It is now a red mark drawn in the e-mail itself, with nothing to download (#61).
+- Newsletters: the YouTube icon of the videos was loaded from Google each time the e-mail was opened. It is now part of the e-mail itself, with nothing to download, and looks the same on a phone and on a computer (#61).
 - Web interface: Bootstrap ships with Mosaic instead of being loaded from jsDelivr. The pages load nothing from another server and work without Internet access (#61).
 - Feeds of releases (GitHub, GitLab, Gitea…): when a project publishes several versions of the same branch (7.6.10 and 7.6.11) the same day, only the latest is kept, a stable version rather than a pre-release, then the highest number (#10). Two branches, such as an LTS and a current one, stay two items.
 

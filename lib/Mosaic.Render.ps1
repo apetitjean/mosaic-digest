@@ -278,7 +278,6 @@ function Save-MarkdownArchive {
 
     $md = $HtmlContent
     $md = [regex]::Replace($md, '(?si)<head>.*?</head>', '')
-    $md = [regex]::Replace($md, '(?si)<span class="nl-yt-mark"[^>]*>.*?</span>', '')   # drawn mark of the videos
     $md = [regex]::Replace($md, '(?si)<h1[^>]*>(.*?)</h1>',  '# $1')
     $md = [regex]::Replace($md, '(?si)<h2[^>]*>(.*?)</h2>',  '## $1')
     $md = [regex]::Replace($md, '(?si)<a\s[^>]*?\bhref="([^"]*)"[^>]*>(.*?)</a>', '[$2]($1)')   # href may follow other attributes

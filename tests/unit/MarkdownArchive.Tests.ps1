@@ -36,9 +36,9 @@ over two lines.</p>
     }
 
     It 'leaves out the mark of the videos (issue #61)' {
-        $md = Save-TestArchive '<html><body><span class="nl-yt-mark" role="img">&nbsp;&#9658;&nbsp;</span><a href="https://www.youtube.com/watch?v=x">Video</a></body></html>'
+        $md = Save-TestArchive '<html><body><img class="nl-yt-mark" src="data:image/png;base64,iVBORw0KGgo=" alt="YouTube"><a href="https://www.youtube.com/watch?v=x">Video</a></body></html>'
         $md | Should-MatchString '(?m)^\[Video\]\(https://www\.youtube\.com/watch\?v=x\)'
-        $md | Should-NotMatchString '9658|►|&nbsp;'
+        $md | Should-NotMatchString 'iVBOR|base64|<img'
     }
 
     It 'keeps the summary of each article' {

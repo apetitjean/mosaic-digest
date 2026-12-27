@@ -74,9 +74,9 @@ Describe 'Newsletters without third-party resource' {
         @(Get-RemoteResource $html) -join ', ' | Should-BeString ''
     }
 
-    It 'marks each video without an image' {
+    It 'marks each video with an image that is inside the newsletter' {
         $html = Get-Content "$script:repo/tests/fixtures/reference/expected.html" -Raw
-        [regex]::Matches($html, '<span class="nl-yt-mark"[^>]*aria-label="YouTube"').Count | Should-Be ([regex]::Matches($html, 'class="nl-yt-link"').Count)
+        [regex]::Matches($html, '<img class="nl-yt-mark" src="data:image/png;base64,[^"]+"[^>]*alt="YouTube"').Count | Should-Be ([regex]::Matches($html, 'class="nl-yt-link"').Count)
     }
 
     It 'has no remote image in the code, apart from the thumbnails of the Sunday digest' {

@@ -115,10 +115,11 @@ $DefaultLanguage = if ($cfg['DEFAULT_LANGUAGE']) { $cfg['DEFAULT_LANGUAGE'].ToLo
 Import-MosaicString -BaseDir $BaseDir -Lang $DefaultLanguage
 Import-CategoryMeta -FeedsFile $FeedsFile
 
-# Mark of the videos: text on a red background, nothing to download (issue #61). Gmail shows neither inline SVG nor
-# data: images, and "▶" would become an emoji on phones; the spaces make the margins in Outlook, which ignores the width.
-# Same size (16 x 11), red and triangle as the icon of YouTube, so that readers recognize it.
-$YtIcon = '<span class="nl-yt-mark" role="img" aria-label="YouTube" title="YouTube" style="display:inline-block;width:16px;height:11px;overflow:hidden;white-space:nowrap;text-align:center;background-color:#ff0033;color:#ffffff;font-family:Arial,sans-serif;font-size:7px;line-height:11px;border-radius:3px;margin-right:5px;vertical-align:middle;">&nbsp;&nbsp;&#9658;&nbsp;&nbsp;</span>'
+# Mark of the videos (issue #61): the image is inside the newsletter, so there is nothing to download. Send-HtmlMail turns
+# it into an inline part of the e-mail, as Gmail does not show data: images. A real image looks the same everywhere: a
+# "▶" character depends on the fonts of the phone. Shown at 16 x 11, drawn 4 times larger for the screens of phones.
+$YtIcon = '<img class="nl-yt-mark" src="data:image/png;base64,{0}" width="16" height="11" alt="YouTube" style="vertical-align:middle;margin-right:5px;">' -f
+    [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'lib/youtube-mark.png')))
 
 
 # ─── WMO weather codes → emoji (labels: i18n keys "wmo.<code>") ────────────────

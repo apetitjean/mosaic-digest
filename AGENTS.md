@@ -167,7 +167,7 @@ State data (article memory, delivery statuses, digest cache, scheduler queue, sc
 
 ### 10. No resource from another server, no page waiting for the Internet
 
-A page of the interface or a newsletter loads no script, style sheet, font or image from another host (issue #61): files of other projects go in `ui/static/`, marks are drawn in HTML and inline CSS (Gmail shows neither inline SVG nor `data:` images). Exceptions: the optional tracking pixel and the thumbnails of the Sunday digest (`i.ytimg.com`). In the interface, a request made to display a page goes through `net.within` or `net.together`; feeds are downloaded with httpx (`_fetch_feed`), never by `feedparser.parse(url)`, which has no time limit and stops every page. Tests: `tests/unit/LocalResources.Tests.ps1`, `tests/integration/Offline.Tests.ps1`, `tests/browser/test_offline_pages.py`.
+A page of the interface or a newsletter loads no script, style sheet, font or image from another host (issue #61): files of other projects go in `ui/static/`, a small image of the newsletter is written in its HTML as a `data:` image, which `Send-HtmlMail` turns into an inline part of the e-mail (Gmail shows neither inline SVG nor `data:` images, and a text character changes with the fonts of the phone). Exceptions: the optional tracking pixel and the thumbnails of the Sunday digest (`i.ytimg.com`). In the interface, a request made to display a page goes through `net.within` or `net.together`; feeds are downloaded with httpx (`_fetch_feed`), never by `feedparser.parse(url)`, which has no time limit and stops every page. Tests: `tests/unit/LocalResources.Tests.ps1`, `tests/integration/Offline.Tests.ps1`, `tests/browser/test_offline_pages.py`.
 
 ## UI (FastAPI + Jinja2, Docker)
 
