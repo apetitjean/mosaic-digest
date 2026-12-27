@@ -115,7 +115,7 @@ def main() -> int:
                     )
                     page = browser.new_page()
                     page.add_init_script(BOOTSTRAP_STUB)
-                    page.route("https://cdn.jsdelivr.net/**", lambda route: route.fulfill(
+                    page.route("**/static/bootstrap-*/**", lambda route: route.fulfill(
                         status=200, content_type="application/javascript", body="",
                     ))
 

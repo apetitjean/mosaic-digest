@@ -4,6 +4,7 @@ import json
 from fastapi import Request
 import config
 import i18n
+import net
 import settings_store
 import update_check
 from i18n import t
@@ -51,13 +52,21 @@ def timezone_groups(request: Request, current: str) -> list:
     return result + [(t(request, "Other"), other)]
 
 
-def current_settings(request: Request) -> dict:
-    """Everything the shared settings forms show (secrets: only whether they are set)."""
+def saved_server_models() -> list:
+    """Models offered by the saved server (empty when unreachable)."""
+    provider = load_env_models()["DEFAULT_SCORING_PROVIDER"]
+    return server_model_options(provider) if provider in LLM_PROVIDERS else []
+
+
+def current_settings(request: Request, server_models: list | None = None) -> dict:
+    """Everything the shared settings forms show (secrets: only whether they are set). `server_models`: the result of
+    `saved_server_models()` when the caller already has it."""
     import zoneinfo
     get = settings_store.get
     models = load_env_models()
     provider = models["DEFAULT_SCORING_PROVIDER"]
-    server_models = server_model_options(provider) if provider in LLM_PROVIDERS else []
+    if server_models is None:
+        server_models = net.within(saved_server_models, default=[])
     ui_lang = i18n.lang_of(request)
     example = _example_feeds()
     feeds = load_feeds() if (config.FEEDS_FILE.exists() or (config.DATA_DIR / "feeds.example.json").exists()) else {"categories": []}

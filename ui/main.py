@@ -1,9 +1,11 @@
 import asyncio
 from contextlib import asynccontextmanager
 from html import escape as html_escape
+from pathlib import Path
 from urllib.parse import urlparse
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 import config
 import config_check
 import storage
@@ -83,6 +85,9 @@ async def same_origin_writes(request: Request, call_next):
                 return PlainTextResponse("Cross-site request refused", status_code=403)
     return await call_next(request)
 
+
+# Bootstrap, shipped with Mosaic (issue #61); no sign-in: the first-run page needs it, and the files are public
+app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
 
 for _router in (dashboard, feeds, users, settings, setup, logs, stats):
     app.include_router(_router.router)

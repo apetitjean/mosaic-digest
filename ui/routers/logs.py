@@ -1,10 +1,9 @@
 """Logs and open tracking pages, and their APIs."""
 import datetime
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 import config
-import settings_store
+import open_tracking
 from web import templates, verify
 from core import LOG_FILE, list_users
 
@@ -51,46 +50,6 @@ def _read_log_lines(n: int = 200):
 
 
 # ── Page Logs ─────────────────────────────────────────────────────────────────
-def _fetch_tracking_data(days: int = 30) -> dict:
-    """Reads the opens of the last N days from Cloudflare Workers KV."""
-    if not settings_store.get("CF_API_TOKEN") or not settings_store.get("CF_KV_NAMESPACE_ID"):
-        return {}
-    headers = {"Authorization": f"Bearer {settings_store.get('CF_API_TOKEN')}"}
-    base = (f"https://api.cloudflare.com/client/v4/accounts/{settings_store.get('CF_ACCOUNT_ID')}"
-            f"/storage/kv/namespaces/{settings_store.get('CF_KV_NAMESPACE_ID')}")
-    today = datetime.date.today()
-    date_set = {(today - datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)}
-    try:
-        r = httpx.get(f"{base}/keys", headers=headers, timeout=5)
-        all_keys = [k["name"] for k in r.json().get("result", [])]
-    except Exception:
-        return {}
-    relevant = [k for k in all_keys if ":" in k and k.split(":", 1)[1] in date_set]
-    if not relevant:
-        return {}
-    from concurrent.futures import ThreadPoolExecutor
-
-    def _get(key):
-        try:
-            rr = httpx.get(f"{base}/values/{key}", headers=headers, timeout=3)
-            return key, rr.json() if rr.status_code == 200 else []
-        except Exception:
-            return key, []
-
-    data: dict = {}
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        for key, entries in ex.map(_get, relevant):
-            if not entries:
-                continue
-            username, date = key.split(":", 1)
-            data.setdefault(username, {})[date] = {
-                "count": len(entries),
-                "first": entries[0]["opened_at"][:16].replace("T", " ") + " UTC",
-                "times": [e["opened_at"][:16].replace("T", " ") + " UTC" for e in entries],
-            }
-    return data
-
-
 _PALETTE = ["#4361ee", "#7209b7", "#f72585", "#4cc9f0", "#06d6a0", "#fb8500"]
 
 
@@ -100,7 +59,8 @@ _DOW_NAMES = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
 @router.get("/tracking", response_class=HTMLResponse)
 def tracking_page(request: Request, days: int = 30, _=Depends(verify)):
     users = list_users()
-    tracking = _fetch_tracking_data(days)
+    opens = open_tracking.all_opens(days)
+    tracking = opens or {}
     today = datetime.date.today()
     date_list = []
     for i in range(days):
@@ -125,6 +85,7 @@ def tracking_page(request: Request, days: int = 30, _=Depends(verify)):
         "version": config.APP_VERSION,
         "users": users,
         "tracking": tracking,
+        "tracking_unavailable": opens is None,
         "date_list": date_list,
         "days": days,
     })
@@ -132,7 +93,7 @@ def tracking_page(request: Request, days: int = 30, _=Depends(verify)):
 
 @router.get("/api/tracking")
 def api_tracking(days: int = 30, _=Depends(verify)):
-    return _fetch_tracking_data(days)
+    return open_tracking.all_opens(days) or {}
 
 
 @router.get("/logs", response_class=HTMLResponse)

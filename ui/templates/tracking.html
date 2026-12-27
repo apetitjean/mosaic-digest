@@ -69,6 +69,10 @@
   </div>
 </div>
 
+{% if tracking_unavailable %}
+  <div class="alert alert-warning">{{ _("The opens cannot be read: no answer from Cloudflare. The newsletters are not affected.") }}</div>
+{% endif %}
+
 {# ── Summary cards ────────────────────────────────────────────────────────── #}
 {% if not users %}
   <div class="alert alert-info">{{ _("No user set up.") }}</div>

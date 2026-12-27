@@ -186,7 +186,9 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): each time the interface writes it, the file becomes readable by its owner only (`0600`), even if it was readable by others before, and `.gitignore` keeps it out of git.
-- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off.
+- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off. Its pages load nothing from another server: the style sheet and the script ([Bootstrap](https://getbootstrap.com), MIT license) ship with Mosaic.
+- **Without Internet access the interface stays usable.** What needs another server (feed detection, cloud models, opens read from Cloudflare) gives up after a few seconds and says so.
+- The newsletters load no image from another server. Two exceptions: the tracking pixel, if you turn it on (`TRACKING_URL`), and the video thumbnails of the Sunday digest, served by YouTube.
 
 ---
 
@@ -326,12 +328,12 @@ pwsh ./Invoke-NewsletterGeneration.ps1 -User alice -TestMode
 
 With Docker, prefix with `docker compose run --rm worker` (e.g. `docker compose run --rm worker pwsh Invoke-NewsletterGeneration.ps1 -User alice -MockAI`). The unit tests and the continuous integration are described in [`AGENTS.md`](AGENTS.md) (*Checks before committing*).
 
-The toast rendering browser test starts a real local Uvicorn server with temporary data and replaces the external Bootstrap script with a test double. It needs the UI requirements, Playwright and Chromium, but no account, external service or e-mail:
+The browser tests start a real local Uvicorn server with temporary data; one of them opens every page in a browser that reaches nothing but Mosaic. They need the UI requirements, Playwright and Chromium, but no account, external service or e-mail:
 
 ```bash
 python -m pip install -r ui/requirements.txt playwright==1.58.0
 python -m playwright install --with-deps chromium
-python tests/browser/test_toast_rendering.py
+python tests/browser/run_tests.py
 ```
 
 `MOSAIC_TEST_CHROMIUM` can point to an existing Chrome/Chromium executable.

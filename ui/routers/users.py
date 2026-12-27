@@ -5,7 +5,6 @@ import re
 import shutil
 from pathlib import Path
 from typing import Optional
-import httpx
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -13,6 +12,7 @@ import config
 import cron_utils
 import git_utils
 import storage
+import open_tracking
 import settings_store
 from i18n import t
 from web import templates, verify
@@ -333,25 +333,7 @@ def user_page(username: str, request: Request, _=Depends(verify)):
     except Exception as exc:
         storage._log(f"Article memory of {dirname} unreadable: {exc}")
 
-    opens_stats: dict = {}
-    if settings_store.get("CF_API_TOKEN") and settings_store.get("CF_KV_NAMESPACE_ID"):
-        today = datetime.date.today()
-        kv_base = (f"https://api.cloudflare.com/client/v4/accounts/{settings_store.get('CF_ACCOUNT_ID')}"
-                   f"/storage/kv/namespaces/{settings_store.get('CF_KV_NAMESPACE_ID')}/values")
-        headers = {"Authorization": f"Bearer {settings_store.get('CF_API_TOKEN')}"}
-        for i in range(7):
-            date = (today - datetime.timedelta(days=i)).strftime("%Y-%m-%d")
-            try:
-                r = httpx.get(f"{kv_base}/{username}:{date}", headers=headers, timeout=3)
-                if r.status_code == 200:
-                    entries = r.json()
-                    if entries:
-                        opens_stats[date] = {
-                            "count": len(entries),
-                            "first": entries[0]["opened_at"][:16].replace("T", " "),
-                        }
-            except Exception:
-                pass
+    opens_stats = open_tracking.user_opens(username)
 
     return templates.TemplateResponse(request, "user.html", {
         "request": request,
@@ -374,7 +356,8 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "seen_today_count": seen_today_count,
         "seen_total_count": seen_total_count,
         "today_str": today_str,
-        "opens_stats": opens_stats,
+        "opens_stats": opens_stats or {},
+        "opens_unavailable": opens_stats is None,
         "or_scoring_model": profile.get("or_scoring_model", ""),
         "or_summaries_model": profile.get("or_summaries_model", ""),
         "or_enabled": profile.get("or_enabled", False),

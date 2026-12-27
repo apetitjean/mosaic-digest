@@ -1,0 +1,2 @@
+# Files of other projects, shipped as published: no line ending conversion, no diff
+ui/static/bootstrap-*/** -text -diff linguist-vendored

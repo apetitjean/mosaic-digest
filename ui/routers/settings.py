@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 import config
 import git_utils
+import net
 import storage
 import i18n
 import settings_store
@@ -59,6 +60,8 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         plang = ui if ui in langs else langs[0]
     env_models = load_env_models()
     env_thresholds = load_env_thresholds()
+    available_models, openai_models, server_models = net.together(
+        get_available_models, get_openai_models, settings_forms.saved_server_models, default=[])
     users = list_users()
     users_thresholds = [
         {
@@ -80,8 +83,8 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "model_scoring": env_models["OLLAMA_MODEL_SCORING"],
         "summaries_provider": env_models["DEFAULT_SUMMARIES_PROVIDER"],
         "model_summaries": env_models["OLLAMA_MODEL_SUMMARIES"],
-        "available_models": get_available_models(),
-        "openai_models": get_openai_models(),
+        "available_models": available_models,
+        "openai_models": openai_models,
         "openai_base_url": read_env_value("OPENAI_BASE_URL", ""),
         "default_score_threshold": env_thresholds["DEFAULT_SCORE_THRESHOLD"],
         "default_min_articles_kept": env_thresholds["DEFAULT_MIN_ARTICLES_KEPT"],
@@ -89,7 +92,7 @@ def settings_page(request: Request, plang: str = "", _=Depends(verify)):
         "scoring_models": scoring_models_by_size(users),
         "users_offsets": [{"name": u.get("name") or u["_dirname"], "offset": u["score_offset"]}
                           for u in users if isinstance(u.get("score_offset"), int)],
-        "s": current_settings(request),
+        "s": current_settings(request, server_models),
         "version": config.APP_VERSION,
     })
 
