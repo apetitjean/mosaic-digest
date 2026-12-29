@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.0: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.1: see CHANGELOG.md of the gh-pages branch -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -62,6 +62,7 @@
     <div class="stat"><a href="#performance"><b>~20–30 min</b><span>per newsletter on a home CPU, no&nbsp;GPU</span></a></div>
     <div class="stat"><a href="#cost"><b>~15 s</b><span>with a cloud model</span></a></div>
   </div>
+  <p class="wrap note strip-note">Figures from the author's own installation, not independently verified. <a href="#performance">Period and hardware</a></p>
 </div>
 
 <!-- 1. PERSONAL WATCH -->
@@ -137,7 +138,7 @@
       <div class="card"><span class="icon">👤</span><h3>A profile each</h3><p>Their description, categories, number of articles and videos, score threshold, and even their own AI model, local or cloud.</p></div>
       <div class="card"><span class="icon">🌍</span><h3>Their language</h3><p>The newsletter can be written in any language: English, French, German, Spanish, Italian…</p></div>
       <div class="card"><span class="icon">⏰</span><h3>Their time</h3><p>Daily with a Sunday digest, or weekly on the day they choose. Generation starts ahead so it lands on time.</p></div>
-      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Mosaic remembers what it already sent them: never the same article or video twice.</p></div>
+      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Mosaic remembers for 7 days what it sent them, so as not to send the same article or video again.</p></div>
     </div>
   </div>
 </section>
@@ -149,7 +150,7 @@
     <h2>Five steps, two AI passes</h2>
     <p class="lead">A plain, readable pipeline: the AI does what it is good at (judging relevance, writing), the code does what must be reliable (thresholds, caps, de-duplication, delivery).</p>
     <div class="pipe">
-      <div class="card code"><b>📥 Collect</b><small>New items since the last newsletter, never the same one twice</small></div>
+      <div class="card code"><b>📥 Collect</b><small>Recent items, without those sent in the last 7 days</small></div>
       <div class="card llm"><b>⚖️ Score</b><small>AI pass 1: 1–10 against the profile</small></div>
       <div class="card code"><b>🧹 Filter</b><small>Threshold and cap per category, in code</small></div>
       <div class="card llm"><b>✍️ Summarise</b><small>AI pass 2: summaries + highlights</small></div>
@@ -207,7 +208,7 @@
       <div class="bar-row"><span class="lbl">Default · 100 items</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>39 min</span></div>
       <div class="bar-row"><span class="lbl">Fast · 100 items</span><div class="track"><div class="fill b" style="width:27%"></div></div><span>16 min</span></div>
     </div>
-    <p class="note">Computed for 100 items from the per-item times measured on 116 newsletters (17 November – 17 December 2026); on the real newsletters of 90 to 110 items: 35 min in default mode, 18 min in fast mode. Collecting the feeds takes under a minute, and a server busy with other work can make a run longer. The six-month totals cover 23 June to 19 December 2026.</p>
+    <p class="note">Computed for 100 items from the per-item times measured on 116 newsletters (17 November – 17 December 2026); on the real newsletters of 90 to 110 items: 35 min in default mode, 18 min in fast mode. Collecting the feeds takes under a minute, and a server busy with other work can make a run longer. The six-month totals cover 23 June to 19 December 2026. All these figures come from the author's own installation and have not been independently verified.</p>
 
     <ul class="rules">
       <li><b>More items, more time.</b> Every article and video is read and scored by the model: the time grows with the number of feeds, categories and videos of the reader. In fast mode, count about one minute of scoring per 10 items.</li>
@@ -322,7 +323,20 @@ docker compose up -d
       </details>
       <details>
         <summary>Does my data leave my network?</summary>
-        <p>Run locally, your interests and your newsletters stay at home. Mosaic only goes out to read your feeds, get the day's weather (Open-Meteo) and send the e-mail through the mail server you chose. With a cloud model, the provider also receives the items to score and the reader's description.</p>
+        <p>With a local model, your readers' descriptions are not sent to anyone, and there are no usage statistics. The newsletters leave only by e-mail, through the mail server you chose. Mosaic connects to the outside to:</p>
+        <ul>
+          <li><b>read your feeds</b>: the sites you follow, and YouTube for its channels;</li>
+          <li><b>send the newsletters</b>, through your mail server;</li>
+          <li><b>check for a new version</b>, once a day, on GitHub. Nothing about your installation is sent, but GitHub sees its IP address, as any site does. <code>UPDATE_CHECK=false</code>, or a box in the settings, turns it off.</li>
+        </ul>
+        <p>And, only if you use them:</p>
+        <ul>
+          <li><b>weather and tides</b>: Open-Meteo receives the town of the reader, api-maree.fr the nearest port;</li>
+          <li><b>a cloud model</b>: the provider receives the items to score and summarise, and the reader's description;</li>
+          <li><b>installing a model</b> from the interface: its size is read from the Ollama library, then Ollama downloads it;</li>
+          <li><b>open tracking</b>, off by default: an invisible image tells your own Cloudflare account that a newsletter was opened.</li>
+        </ul>
+        <p>In the Sunday digest, the video thumbnails are loaded from YouTube when the e-mail is opened.</p>
       </details>
       <details>
         <summary>Which sources can I follow?</summary>

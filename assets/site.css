@@ -60,6 +60,7 @@ nav ul a{color:var(--muted)} nav ul a:hover{color:var(--text);text-decoration:no
 /* proof strip */
 .strip{padding:28px 0;border-top:1px solid var(--line)}
 .strip .grid{text-align:center}
+.strip-note{text-align:center;margin-top:18px;margin-bottom:0}
 .stat b{display:block;font-size:clamp(1.3rem,2.3vw,1.7rem);background:linear-gradient(135deg,var(--blue),var(--teal));-webkit-background-clip:text;background-clip:text;color:transparent}
 .stat span{color:var(--muted);font-size:.9rem;text-wrap:balance;display:block}
 .stat a{display:block;color:inherit} .stat a:hover{text-decoration:none} .stat a:hover span{color:var(--text)}
@@ -197,3 +198,6 @@ body.lb-on{overflow:hidden}
 .faq summary::after{content:"+";position:absolute;right:0;top:50%;transform:translateY(-50%);color:var(--violet);font-size:1.4rem;font-weight:400}
 .faq details[open] summary::after{content:"−"}
 .faq details p{color:var(--muted);margin:0 0 18px}
+.faq details ul{color:var(--muted);margin:-8px 0 18px;padding-left:20px}
+.faq details li{margin:0 0 6px}
+.faq details li b{color:var(--text)}
