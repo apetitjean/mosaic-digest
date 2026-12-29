@@ -31,6 +31,11 @@ Describe 'Mosaic selection (feeds.catalog.json)' {
         @($script:catalog.categories | Where-Object { -not $_.labels.fr }).Count | Should-Be 0
     }
 
+    It 'offers French sources in every topic except PowerShell' {
+        $without = @($script:catalog.categories | Where-Object { 'fr' -notin $_.feeds.language })
+        ($without.name -join ', ') | Should-BeString 'PowerShell & DSC v3'
+    }
+
     It 'contains every source of the starting list, in the same topic' {
         $missing = foreach ($c in $script:example.categories) {
             $topic = $script:catalog.categories | Where-Object name -EQ $c.name

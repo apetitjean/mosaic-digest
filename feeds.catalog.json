@@ -19,7 +19,10 @@
         {"name": "Eugene Yan", "url": "https://eugeneyan.com/rss/", "language": "en"},
         {"name": "Two Minute Papers", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbfYPyITQ-7l4upoX8nvctg", "language": "en"},
         {"name": "Google DeepMind Blog", "url": "https://deepmind.google/blog/rss.xml", "language": "en"},
-        {"name": "Latent Space", "url": "https://www.latent.space/feed", "language": "en"}
+        {"name": "Latent Space", "url": "https://www.latent.space/feed", "language": "en"},
+        {"name": "ActuIA", "url": "https://www.actuia.com/feed/", "language": "fr"},
+        {"name": "Le Monde - Intelligence artificielle", "url": "https://www.lemonde.fr/intelligence-artificielle/rss_full.xml", "language": "fr"},
+        {"name": "The Conversation - IA", "url": "https://theconversation.com/fr/topics/intelligence-artificielle-ia-22176/articles.atom", "language": "fr"}
       ]
     },
     {
@@ -35,7 +38,14 @@
         {"name": "Marques Brownlee", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCBJycsmduvYEL83R_U4JriQ", "language": "en"},
         {"name": "Fireship", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsBjURrPoezykLs9EqgamOA", "language": "en"},
         {"name": "TechCrunch", "url": "https://techcrunch.com/feed/", "language": "en"},
-        {"name": "Engadget", "url": "https://www.engadget.com/rss.xml", "language": "en"}
+        {"name": "Engadget", "url": "https://www.engadget.com/rss.xml", "language": "en"},
+        {"name": "Next", "url": "https://next.ink/feed/", "language": "fr"},
+        {"name": "Numerama", "url": "https://www.numerama.com/feed/", "language": "fr"},
+        {"name": "Korben", "url": "https://korben.info/feed", "language": "fr"},
+        {"name": "Clubic", "url": "https://www.clubic.com/feed/news.rss", "language": "fr"},
+        {"name": "ZDNet France", "url": "https://www.zdnet.fr/feeds/rss/actualites/", "language": "fr"},
+        {"name": "Developpez.com", "url": "https://www.developpez.com/index/rss", "language": "fr"},
+        {"name": "Les Numériques", "url": "https://www.lesnumeriques.com/rss.xml", "language": "fr"}
       ]
     },
     {
@@ -51,7 +61,11 @@
         {"name": "SANS Internet Storm Center", "url": "https://isc.sans.edu/rssfeed.xml", "language": "en"},
         {"name": "Dark Reading", "url": "https://www.darkreading.com/rss.xml", "language": "en"},
         {"name": "Troy Hunt", "url": "https://www.troyhunt.com/rss/", "language": "en"},
-        {"name": "CISA Cybersecurity Advisories", "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml", "language": "en"}
+        {"name": "CISA Cybersecurity Advisories", "url": "https://www.cisa.gov/cybersecurity-advisories/all.xml", "language": "en"},
+        {"name": "CERT-FR", "url": "https://www.cert.ssi.gouv.fr/feed/", "language": "fr"},
+        {"name": "ZATAZ", "url": "https://www.zataz.com/feed/", "language": "fr"},
+        {"name": "IT-Connect", "url": "https://www.it-connect.fr/feed/", "language": "fr"},
+        {"name": "LeMagIT", "url": "https://www.lemagit.fr/rss/ContentSyndication.xml", "language": "fr"}
       ]
     },
     {
@@ -67,7 +81,10 @@
         {"name": "9to5Linux", "url": "https://9to5linux.com/feed", "language": "en"},
         {"name": "GamingOnLinux", "url": "https://www.gamingonlinux.com/article_rss.php", "language": "en"},
         {"name": "The Linux Experiment", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC5UAwBUum7CPN5buc-_N1Fw", "language": "en"},
-        {"name": "Planet KDE", "url": "https://planet.kde.org/global/atom.xml", "language": "en"}
+        {"name": "Planet KDE", "url": "https://planet.kde.org/global/atom.xml", "language": "en"},
+        {"name": "LinuxFr.org - Dépêches", "url": "https://linuxfr.org/news.atom", "language": "fr"},
+        {"name": "Framablog", "url": "https://framablog.org/feed/", "language": "fr"},
+        {"name": "Goodtech", "url": "https://goodtech.info/feed/", "language": "fr"}
       ]
     },
     {
@@ -83,7 +100,12 @@
         {"name": "Phys.org", "url": "https://phys.org/rss-feed/", "language": "en"},
         {"name": "Ars Technica Science", "url": "https://feeds.arstechnica.com/arstechnica/science", "language": "en"},
         {"name": "Veritasium", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCHnyfMqiRRG1u-2MsSQLbXA", "language": "en"},
-        {"name": "Kurzgesagt", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q", "language": "en"}
+        {"name": "Kurzgesagt", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q", "language": "en"},
+        {"name": "Futura", "url": "https://www.futura-sciences.com/rss/actualites.xml", "language": "fr"},
+        {"name": "Sciences et Avenir", "url": "https://www.sciencesetavenir.fr/rss.xml", "language": "fr"},
+        {"name": "CNRS Le Journal", "url": "https://lejournal.cnrs.fr/rss", "language": "fr"},
+        {"name": "Pour la Science", "url": "https://www.pourlascience.fr/rss.xml", "language": "fr"},
+        {"name": "Le Monde - Sciences", "url": "https://www.lemonde.fr/sciences/rss_full.xml", "language": "fr"}
       ]
     },
     {
@@ -97,7 +119,10 @@
         {"name": "SpaceNews", "url": "https://spacenews.com/feed/", "language": "en"},
         {"name": "NASASpaceflight", "url": "https://www.nasaspaceflight.com/feed/", "language": "en"},
         {"name": "Scott Manley", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxzC4EngIsMrPmbm6Nxvb-A", "language": "en"},
-        {"name": "Everyday Astronaut", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC6uKrU_WqJ1R2HMTY3LIx5Q", "language": "en"}
+        {"name": "Everyday Astronaut", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC6uKrU_WqJ1R2HMTY3LIx5Q", "language": "en"},
+        {"name": "Ciel & Espace", "url": "https://www.cieletespace.fr/rss.xml", "language": "fr"},
+        {"name": "Futura - Espace", "url": "https://www.futura-sciences.com/rss/espace/actualites.xml", "language": "fr"},
+        {"name": "Numerama - Espace", "url": "https://www.numerama.com/tag/espace/feed/", "language": "fr"}
       ]
     },
     {
@@ -112,7 +137,8 @@
         {"name": "MIT News - Robotics", "url": "https://news.mit.edu/topic/mitrobotics-rss.xml", "language": "en"},
         {"name": "Boston Dynamics", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC7vVhkEfw4nOGp8TyDk7RcQ", "language": "en"},
         {"name": "Unitree Robotics", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsMbp4V8oxzHCMdOUP-3oWw", "language": "en"},
-        {"name": "Weekly Robotics", "url": "https://www.weeklyrobotics.com/feed.xml", "language": "en"}
+        {"name": "Weekly Robotics", "url": "https://www.weeklyrobotics.com/feed.xml", "language": "en"},
+        {"name": "Planète Robots", "url": "https://www.planeterobots.com/feed/", "language": "fr"}
       ]
     },
     {
@@ -126,7 +152,10 @@
         {"name": "Adafruit Blog", "url": "https://blog.adafruit.com/feed/", "language": "en"},
         {"name": "Raspberry Pi News", "url": "https://www.raspberrypi.com/news/feed/", "language": "en"},
         {"name": "Prusa Blog", "url": "https://blog.prusa3d.com/feed/", "language": "en"},
-        {"name": "CNC Kitchen", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCiczXOhGpvoQGhOL16EZiTg", "language": "en"}
+        {"name": "CNC Kitchen", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCiczXOhGpvoQGhOL16EZiTg", "language": "en"},
+        {"name": "3Dnatives", "url": "https://www.3dnatives.com/feed/", "language": "fr"},
+        {"name": "Les Imprimantes 3D", "url": "https://www.lesimprimantes3d.fr/feed/", "language": "fr"},
+        {"name": "Framboise 314", "url": "https://www.framboise314.fr/feed/", "language": "fr"}
       ]
     },
     {
@@ -139,7 +168,10 @@
         {"name": "Everything Smart Home", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCrVLgIniVg6jW38uVqDRIiQ", "language": "en"},
         {"name": "Smart Home Junkie", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCVtQ4AOSmCFUuvixddYiSxw", "language": "en"},
         {"name": "ESPHome Blog", "url": "https://esphome.io/blog/rss.xml", "language": "en"},
-        {"name": "Home Assistant (YouTube)", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbX3YkedQunLt7EQAdVxh7w", "language": "en"}
+        {"name": "Home Assistant (YouTube)", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCbX3YkedQunLt7EQAdVxh7w", "language": "en"},
+        {"name": "Maison et Domotique", "url": "https://www.maison-et-domotique.com/feed/", "language": "fr"},
+        {"name": "Domo-blog", "url": "https://www.domo-blog.fr/feed/", "language": "fr"},
+        {"name": "HACF", "url": "https://hacf.fr/rss/", "language": "fr"}
       ]
     },
     {
@@ -153,7 +185,11 @@
         {"name": "CleanTechnica", "url": "https://cleantechnica.com/feed/", "language": "en"},
         {"name": "Inside Climate News", "url": "https://insideclimatenews.org/feed/", "language": "en"},
         {"name": "Canary Media", "url": "https://www.canarymedia.com/rss", "language": "en"},
-        {"name": "Grist", "url": "https://grist.org/feed/", "language": "en"}
+        {"name": "Grist", "url": "https://grist.org/feed/", "language": "en"},
+        {"name": "Vert", "url": "https://vert.eco/feed", "language": "fr"},
+        {"name": "Révolution Énergétique", "url": "https://www.revolution-energetique.com/feed/", "language": "fr"},
+        {"name": "Bon Pote", "url": "https://bonpote.com/feed/", "language": "fr"},
+        {"name": "Le Monde - Climat", "url": "https://www.lemonde.fr/climat/rss_full.xml", "language": "fr"}
       ]
     },
     {
@@ -167,7 +203,11 @@
         {"name": "PC Gamer", "url": "https://www.pcgamer.com/rss/", "language": "en"},
         {"name": "Polygon", "url": "https://www.polygon.com/rss/index.xml", "language": "en"},
         {"name": "Time Extension (retro)", "url": "https://www.timeextension.com/feeds/latest", "language": "en"},
-        {"name": "Nintendo Life", "url": "https://www.nintendolife.com/feeds/latest", "language": "en"}
+        {"name": "Nintendo Life", "url": "https://www.nintendolife.com/feeds/latest", "language": "en"},
+        {"name": "Gamekult", "url": "https://www.gamekult.com/feed.xml", "language": "fr"},
+        {"name": "Jeuxvideo.com", "url": "https://www.jeuxvideo.com/rss/rss.xml", "language": "fr"},
+        {"name": "ActuGaming", "url": "https://www.actugaming.net/feed/", "language": "fr"},
+        {"name": "NoFrag", "url": "https://nofrag.com/feed/", "language": "fr"}
       ]
     },
     {
