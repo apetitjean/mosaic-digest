@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.0: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.1: see CHANGELOG.md of the gh-pages branch -->
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -63,6 +63,7 @@
     <div class="stat"><a href="#performance"><b>~20–30 min</b><span>par newsletter sur un processeur domestique, sans&nbsp;GPU</span></a></div>
     <div class="stat"><a href="#cost"><b>~15 s</b><span>avec un modèle dans le cloud</span></a></div>
   </div>
+  <p class="wrap note strip-note">Chiffres de l'installation de l'auteur, sans vérification indépendante. <a href="#performance">Période et matériel</a></p>
 </div>
 
 <!-- 1. PERSONAL WATCH -->
@@ -208,7 +209,7 @@
       <div class="bar-row"><span class="lbl">Par défaut · 100 éléments</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>39 min</span></div>
       <div class="bar-row"><span class="lbl">Rapide · 100 éléments</span><div class="track"><div class="fill b" style="width:27%"></div></div><span>16 min</span></div>
     </div>
-    <p class="note">Calculé pour 100 éléments à partir des temps mesurés par élément sur 116 newsletters (17 novembre – 17 décembre 2026) ; sur les vraies newsletters de 90 à 110 éléments : 35 min par défaut, 18 min en mode rapide. La collecte des flux prend moins d'une minute, et un serveur occupé à d'autres tâches peut allonger une génération. Les totaux sur six mois couvrent la période du 23 juin au 19 décembre 2026.</p>
+    <p class="note">Calculé pour 100 éléments à partir des temps mesurés par élément sur 116 newsletters (17 novembre – 17 décembre 2026) ; sur les vraies newsletters de 90 à 110 éléments : 35 min par défaut, 18 min en mode rapide. La collecte des flux prend moins d'une minute, et un serveur occupé à d'autres tâches peut allonger une génération. Les totaux sur six mois couvrent la période du 23 juin au 19 décembre 2026. Tous ces chiffres viennent de l'installation de l'auteur et n'ont pas été vérifiés de façon indépendante.</p>
 
     <ul class="rules">
       <li><b>Plus d'éléments, plus de temps.</b> Le modèle lit et note chaque article et chaque vidéo : la durée augmente avec le nombre de flux, de catégories et de vidéos de l'abonné. En mode rapide, comptez environ une minute de notation pour 10 éléments.</li>
@@ -323,7 +324,20 @@ docker compose up -d
       </details>
       <details>
         <summary>Mes données quittent-elles mon réseau ?</summary>
-        <p>En local, vos centres d'intérêt et vos newsletters restent chez vous. Mosaic ne se connecte à l'extérieur que pour lire vos flux, obtenir la météo du jour (Open-Meteo) et envoyer l'e-mail par le serveur de messagerie que vous avez choisi. Avec un modèle dans le cloud, le fournisseur reçoit en plus les articles à noter et la description de l'abonné.</p>
+        <p>Avec un modèle local, la description de vos abonnés n'est envoyée à personne, et il n'y a pas de statistiques d'usage. Les newsletters ne sortent que par e-mail, par le serveur de messagerie que vous avez choisi. Mosaic se connecte à l'extérieur pour :</p>
+        <ul>
+          <li><b>lire vos flux</b> : les sites que vous suivez, et YouTube pour ses chaînes ;</li>
+          <li><b>envoyer les newsletters</b>, par votre serveur de messagerie ;</li>
+          <li><b>vérifier s'il existe une nouvelle version</b>, une fois par jour, sur GitHub. Rien n'est envoyé sur votre installation, mais GitHub voit son adresse IP, comme n'importe quel site. <code>UPDATE_CHECK=false</code>, ou une case dans les réglages, désactive cette vérification.</li>
+        </ul>
+        <p>Et seulement si vous vous en servez :</p>
+        <ul>
+          <li><b>la météo et les marées</b> : Open-Meteo reçoit la commune de l'abonné, api-maree.fr le port le plus proche ;</li>
+          <li><b>un modèle dans le cloud</b> : le fournisseur reçoit les articles à noter et à résumer, et la description de l'abonné ;</li>
+          <li><b>l'installation d'un modèle</b> depuis l'interface : sa taille est lue dans la bibliothèque d'Ollama, puis Ollama le télécharge ;</li>
+          <li><b>le suivi des ouvertures</b>, désactivé par défaut : une image invisible signale à votre propre compte Cloudflare qu'une newsletter a été ouverte.</li>
+        </ul>
+        <p>Dans le récapitulatif du dimanche, les miniatures des vidéos sont chargées depuis YouTube à l'ouverture de l'e-mail.</p>
       </details>
       <details>
         <summary>Quelles sources puis-je suivre ?</summary>
