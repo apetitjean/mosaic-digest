@@ -186,7 +186,7 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): each time the interface writes it, the file becomes readable by its owner only (`0600`), even if it was readable by others before, and `.gitignore` keeps it out of git.
-- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off. Its pages load nothing from another server: the style sheet and the script ([Bootstrap](https://getbootstrap.com), MIT license) ship with Mosaic.
+- The only request the interface makes by itself is the daily new release check (GitHub API, nothing sent about the install); `UPDATE_CHECK=false` turns it off. The feed catalogue is downloaded from GitHub only when you open its page, and the sites of a topic are contacted when you open that topic. Its pages load nothing from another server: the style sheet and the script ([Bootstrap](https://getbootstrap.com), MIT license) ship with Mosaic.
 - **Without Internet access the interface stays usable.** What needs another server (feed detection, cloud models, opens read from Cloudflare) gives up after a few seconds and says so.
 - The newsletters load no image from another server. Two exceptions: the tracking pixel, if you turn it on (`TRACKING_URL`), and the video thumbnails of the Sunday digest, served by YouTube.
 
@@ -366,6 +366,7 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 |-------|-------------|
 | `/` | Dashboard: readers, generation status |
 | `/feeds` | Feeds and categories, feed health |
+| `/feeds/catalog` | Sources to add, by topic: the Mosaic selection (`feeds.catalog.json`) and the public list of [Kagi News](https://github.com/kagisearch/kite-public) (MIT licence, not checked by Mosaic), with the site, origin, latest article and titles of each feed. Nothing is added without a click |
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |
 | `/tracking` | Open heatmap |

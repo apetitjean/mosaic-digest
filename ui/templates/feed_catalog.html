@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Browse the catalogue") }}{% endblock %}
+{% macro topic_link(source, c) %}
+<div class="col topic" data-search="{{ label(c) }} {{ c.name }}" data-language="{{ c.language or '' }}">
+  <a class="d-flex justify-content-between align-items-center border rounded px-3 py-2 text-decoration-none bg-white h-100"
+     href="/feeds/catalog?source={{ source }}&amp;topic={{ c.name | urlencode | replace('/', '%2F') }}">
+    <span>{% if c.emoji %}{{ c.emoji }} {% endif %}<span>{{ label(c) }}</span></span>
+    <span class="badge bg-secondary ms-2">{{ c.feeds|length }}</span>
+  </a>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-2">
+  <a href="/feeds" class="btn btn-sm btn-outline-secondary">{{ _("← RSS feeds") }}</a>
+  <h4 class="mb-0">{{ _("Browse the catalogue") }}</h4>
+</div>
+<p class="text-muted small">
+  {{ _("Choose a topic, then tick the sources to add. Nothing is added without you.") }}
+  {{ _("When you open a topic, the Mosaic server contacts the site of each of its feeds to read their name and latest articles.") }}
+</p>
+
+<div class="card mb-4">
+  <div class="card-header"><strong>{{ _("Mosaic selection") }}</strong></div>
+  <div class="card-body">
+    <p class="small text-muted">{{ _("A short list chosen and checked by the Mosaic project, shipped with the application.") }}</p>
+    {% if mosaic %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2">
+      {% for c in mosaic %}{{ topic_link('mosaic', c) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="text-muted small">{{ _("The file {file} is missing from the Mosaic folder.", file="feeds.catalog.json") }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header"><strong>{{ _("Kagi News catalogue") }}</strong></div>
+  <div class="card-body">
+    <p class="small text-muted mb-2">
+      {{ _("A public list maintained by the community of Kagi News, not checked by Mosaic.") }}
+      {{ _("Source:") }} <a href="{{ kagi_page }}" target="_blank" rel="noopener noreferrer">github.com/kagisearch/kite-public</a>
+      ({{ _("MIT licence") }}){% if kagi.date %} — {{ _("downloaded on {d}", d=kagi.date) }}{% endif %}.
+    </p>
+    {% if kagi.stale %}
+    <div class="alert alert-warning py-2 small">{{ _("The list could not be updated: this is the copy of {d}.", d=kagi.date) }}</div>
+    {% endif %}
+    {% if kagi.topics %}
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-6">
+        <input type="search" id="topicSearch" class="form-control form-control-sm" placeholder="{{ _('Search a topic') }}" aria-label="{{ _('Search a topic') }}">
+      </div>
+      <div class="col-12 col-md-4">
+        <select id="topicLanguage" class="form-select form-select-sm" aria-label="{{ _('Main language') }}">
+          <option value="">{{ _("All languages") }}</option>
+          {% for code, name in languages.items() %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col small text-muted align-self-center" id="topicCount" aria-live="polite"></div>
+    </div>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2" id="kagiTopics">
+      {% for c in kagi.topics %}{{ topic_link('kagi', c) }}{% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-warning py-2 small mb-0">{{ _("The list could not be downloaded. Check that the Mosaic server has Internet access, then reload the page.") }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function() {
+  var search = document.getElementById('topicSearch');
+  if (!search) return;
+  var language = document.getElementById('topicLanguage');
+  var topics = Array.from(document.querySelectorAll('#kagiTopics .topic'));
+  // "energie" finds "Énergie"
+  function plain(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  topics.forEach(function(el) { el.plainText = plain(el.dataset.search); });
+  function filter() {
+    var words = plain(search.value).split(/\s+/).filter(Boolean), shown = 0;
+    topics.forEach(function(el) {
+      var ok = (!language.value || el.dataset.language === language.value) && words.every(function(w) { return el.plainText.includes(w); });
+      el.classList.toggle('d-none', !ok);
+      if (ok) shown++;
+    });
+    document.getElementById('topicCount').textContent = {{ _("{n} topics")|tojson }}.replace('{n}', shown);
+  }
+  search.addEventListener('input', filter);
+  language.addEventListener('change', filter);
+  filter();
+})();
+</script>
+{% endblock %}

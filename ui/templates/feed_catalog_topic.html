@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %} — {{ label(topic) }}{% endblock %}
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-2">
+  <a href="/feeds/catalog" class="btn btn-sm btn-outline-secondary">{{ _("← Catalogue") }}</a>
+  <h4 class="mb-0">{{ label(topic) }}</h4>
+</div>
+<p class="small text-muted">
+  {% if source == 'kagi' %}
+  {{ _("A public list maintained by the community of Kagi News, not checked by Mosaic.") }}
+  {{ _("Source:") }} <a href="{{ kagi_page }}" target="_blank" rel="noopener noreferrer">github.com/kagisearch/kite-public</a> ({{ _("MIT licence") }}).
+  {% else %}
+  <strong>{{ _("Mosaic selection") }}</strong> — {{ _("A short list chosen and checked by the Mosaic project, shipped with the application.") }}
+  {% endif %}
+</p>
+
+<form method="post" action="/feeds/catalog/import" id="importForm">
+  <input type="hidden" name="source" value="{{ source }}">
+  <input type="hidden" name="topic" value="{{ topic.name }}">
+  <div class="card mb-3">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span class="small" id="progress" aria-live="polite">{{ _("{n} feeds", n=rows|length) }}</span>
+      <label class="small mb-0"><input type="checkbox" class="form-check-input me-1" id="selectAll">{{ _("Tick all the feeds that answer") }}</label>
+    </div>
+    <ul class="list-group list-group-flush" id="rows">
+      {% for f in rows %}
+      <li class="list-group-item d-flex gap-3 feed-row" data-url="{{ f.url }}"{% if f.present %} data-present="1"{% endif %}>
+        <input type="checkbox" class="form-check-input flex-shrink-0 row-check" name="sel_{{ loop.index0 }}" value="1" disabled aria-label="{{ f.name or f.url }}">
+        <input type="hidden" name="url_{{ loop.index0 }}" value="{{ f.url }}">
+        <input type="hidden" class="row-name" name="name_{{ loop.index0 }}" value="{{ f.name or '' }}">
+        <input type="hidden" class="row-language" name="language_{{ loop.index0 }}" value="{{ f.language or '' }}">
+        <div class="flex-grow-1" style="min-width:0">
+          <div>
+            <strong class="feed-name">{{ f.name or f.host }}</strong>
+            <span class="badge text-bg-light border feed-language{% if not f.language %} d-none{% endif %}">{{ f.language or '' }}</span>
+            {% if f.aggregator %}<span class="badge text-bg-warning" title="{{ _('Its articles come from other sites') }}">{{ _("aggregator") }}</span>{% endif %}
+            {% if f.present %}<span class="badge text-bg-success">{{ _("already present in “{name}”", name=f.present) }}</span>{% endif %}
+          </div>
+          <div class="small text-muted text-break">{{ f.host }} — <a href="{{ f.url }}" target="_blank" rel="noopener noreferrer" class="text-muted">{{ f.url }}</a></div>
+          <div class="small feed-status"></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card sticky-bottom shadow-sm mb-3">
+    <div class="card-body py-2 d-flex flex-wrap gap-2 align-items-center">
+      <label for="category" class="small mb-0">{{ _("Add to") }}</label>
+      <select name="category" id="category" class="form-select form-select-sm w-auto mw-100">
+        <option value="">{{ _("a new category:") }}</option>
+        {% for name in categories %}<option value="{{ name }}"{% if name == topic.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <input name="new_category" id="newCategory" class="form-control form-control-sm" style="width:14rem" maxlength="100" value="{{ topic.name }}" aria-label="{{ _('Name of the new category') }}">
+      <button type="submit" class="btn btn-sm btn-success" id="importBtn" disabled>{{ _("Add the ticked sources") }}</button>
+      <span class="small text-muted" id="selCount" aria-live="polite"></span>
+    </div>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function() {
+  var SOURCE = {{ source|tojson }}, TOPIC = {{ topic.name|tojson }}, BATCH = {{ batch }};
+  var rows = Array.from(document.querySelectorAll('.feed-row'));
+  var selectAll = document.getElementById('selectAll'), category = document.getElementById('category');
+  var newCategory = document.getElementById('newCategory'), done = 0;
+
+  function check(row) { return row.querySelector('.row-check'); }
+  function status(row) { return row.querySelector('.feed-status'); }
+
+  function update() {
+    var n = rows.filter(function(r) { return check(r).checked; }).length;
+    document.getElementById('selCount').textContent = {{ _("{n} ticked")|tojson }}.replace('{n}', n);
+    newCategory.classList.toggle('d-none', category.value !== '');
+    document.getElementById('importBtn').disabled = n === 0 || (!category.value && !newCategory.value.trim());
+    document.getElementById('progress').textContent = done < rows.length
+      ? {{ _("Reading the feeds: {done} of {n}")|tojson }}.replace('{done}', done).replace('{n}', rows.length)
+      : {{ _("{n} feeds")|tojson }}.replace('{n}', rows.length);
+  }
+
+  // Names and titles are written by other sites: always shown as text
+  function show(row, d) {
+    var box = check(row), st = status(row);
+    st.replaceChildren();
+    row.classList.toggle('opacity-50', !d.ok);
+    box.disabled = !d.ok || row.dataset.present === '1';
+    if (!d.ok) {
+      box.checked = false;
+      var error = document.createElement('span');
+      error.className = 'text-danger';
+      error.textContent = '✗ ' + d.error + ' ';
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn btn-link btn-sm p-0 align-baseline';
+      retry.textContent = {{ _("Try again")|tojson }};
+      retry.addEventListener('click', function() { done--; read([row]); });
+      st.append(error, retry);
+      return;
+    }
+    var name = row.querySelector('.row-name'), language = row.querySelector('.row-language');
+    if (!name.value && d.name) {
+      name.value = d.name;
+      row.querySelector('.feed-name').textContent = d.name;
+      box.setAttribute('aria-label', d.name);
+    }
+    if (!language.value && d.language) {
+      language.value = d.language;
+      var badge = row.querySelector('.feed-language');
+      badge.textContent = d.language;
+      badge.classList.remove('d-none');
+    }
+    if (d.latest) {
+      var date = document.createElement('div');
+      date.textContent = {{ _("Latest article: {d}")|tojson }}.replace('{d}', d.latest);
+      st.append(date);
+    }
+    if (d.titles.length) {
+      var titles = document.createElement('div');
+      titles.className = 'text-muted';
+      titles.textContent = d.titles.join(' · ');
+      st.append(titles);
+    }
+    if (selectAll.checked && !box.disabled) box.checked = true;
+  }
+
+  async function read(batch) {
+    batch.forEach(function(r) { status(r).textContent = {{ _("Reading…")|tojson }}; });
+    update();
+    var answers = {};
+    var problem = {{ _("Network error.")|tojson }};
+    try {
+      var r = await fetch('/feeds/catalog/check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({source: SOURCE, topic: TOPIC, urls: batch.map(function(row) { return row.dataset.url; })})});
+      var d = await r.json();
+      if (r.ok) d.feeds.forEach(function(f) { answers[f.url] = f; });
+      else problem = d.detail;
+    } catch (e) { /* the message above */ }
+    batch.forEach(function(row) { show(row, answers[row.dataset.url] || {ok: false, error: problem}); });
+    done += batch.length;
+    update();
+  }
+
+  selectAll.addEventListener('change', function() {
+    rows.forEach(function(r) { if (!check(r).disabled) check(r).checked = selectAll.checked; });
+    update();
+  });
+  rows.forEach(function(r) { check(r).addEventListener('change', update); });
+  category.addEventListener('change', update);
+  newCategory.addEventListener('input', update);
+
+  (async function() {
+    for (var i = 0; i < rows.length; i += BATCH) await read(rows.slice(i, i + BATCH));
+  })();
+})();
+</script>
+{% endblock %}

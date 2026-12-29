@@ -1,4 +1,6 @@
-"""Feeds page: categories, feeds, feed checks and detection, YouTube imports."""
+"""Feeds page: categories, feeds, feed checks and detection, catalogue, YouTube imports."""
+import asyncio
+import calendar
 import csv
 import datetime
 import io
@@ -14,10 +16,11 @@ from urllib.parse import urljoin, urlparse, quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 import config
+import feed_catalog
 import git_utils
 import net
 import storage
-from i18n import t
+from i18n import lang_of, t
 from web import templates, verify
 from core import (
     LOG_FILE, _is_user_dir, feed_language_value, language_code, list_users, load_feeds, save_feeds,
@@ -462,10 +465,113 @@ async def _fetch_feed(url: str, retry: bool = True):
     async with httpx.AsyncClient(follow_redirects=True, timeout=net.CLICK_TIMEOUT) as client:
         for agent in (feedparser.USER_AGENT, "Mozilla/5.0 Newsletter-Bot/1.0")[:2 if retry else 1]:
             resp = await client.get(url, headers={"User-Agent": agent, "Accept": feedparser.http.ACCEPT_HEADER})
-            parsed = feedparser.parse(resp.content, response_headers=dict(resp.headers))
+            # In a thread: a large feed takes a while to parse, and the other pages must go on
+            parsed = await asyncio.to_thread(feedparser.parse, resp.content, response_headers=dict(resp.headers))
+            parsed["status"] = resp.status_code   # explains a feed without entry
             if parsed.entries:
                 break
     return parsed
+
+
+
+# ── Catalogue (issue #8) ──────────────────────────────────────────────────────
+
+@router.get("/feeds/catalog", response_class=HTMLResponse)
+def catalog_page(request: Request, source: str = "", topic: str = "", _=Depends(verify)):
+    """The topics of both lists, or the feeds of one topic. The Kagi list is downloaded here, once a day at most."""
+    lang = lang_of(request)
+    label = lambda c: (c.get("labels") or {}).get(lang) or c["name"]
+    context = {"request": request, "label": label, "kagi_page": feed_catalog.KAGI_PAGE, "version": config.APP_VERSION}
+    if source or topic:
+        found = feed_catalog.find_topic(source, topic, refresh=True)
+        if not found:
+            raise HTTPException(status_code=404, detail=t(request, "This topic is not in the catalogue any more."))
+        feeds_data = load_feeds()
+        present = feed_catalog.present_urls(feeds_data)
+        rows = [{**f, "host": feed_catalog.host_of(f["url"]), "aggregator": feed_catalog.is_aggregator(f["url"]),
+                 "present": present.get(feed_catalog.normalized_url(f["url"]))} for f in found["feeds"]]
+        return templates.TemplateResponse(request, "feed_catalog_topic.html", {
+            **context, "source": source, "topic": found, "rows": rows, "batch": feed_catalog.CHECK_BATCH,
+            "categories": [c["name"] for c in feeds_data.get("categories", [])],
+        })
+    kagi = feed_catalog.kagi()
+    kagi["topics"] = sorted(kagi["topics"], key=lambda c: label(c).casefold())
+    names = {**config.OTHER_SOURCE_LANGUAGES, **config.LANGUAGES}
+    languages = {c["language"]: names.get(language_code(c["language"]), c["language"]) for c in kagi["topics"] if c["language"]}
+    return templates.TemplateResponse(request, "feed_catalog.html", {
+        **context, "mosaic": feed_catalog.mosaic(), "kagi": kagi, "languages": dict(sorted(languages.items(), key=lambda x: x[1].casefold())),
+    })
+
+
+def _catalog_topic(request: Request, source, topic, urls) -> dict:
+    """The topic of a request, all its addresses checked: this server only reads and adds feeds of the catalogue."""
+    found = feed_catalog.find_topic(source, topic)
+    known = {f["url"] for f in found["feeds"]} if found else set()
+    if not found or any(not isinstance(u, str) or u not in known for u in urls):
+        raise HTTPException(status_code=400, detail=t(request, "This source is not in the catalogue any more: reload the page."))
+    return found
+
+
+async def _check_catalog_feed(request: Request, url: str) -> dict:
+    if "youtube.com/feeds/videos.xml" in url:   # not readable from a server, see test_feed
+        return {"url": url, "ok": True, "name": "", "language": "", "latest": "", "titles": []}
+    try:
+        parsed = await asyncio.wait_for(_fetch_feed(url), timeout=20)
+    except asyncio.TimeoutError:
+        return {"url": url, "ok": False, "error": t(request, "The site is too slow to answer.")}
+    except Exception as e:
+        return {"url": url, "ok": False, "error": net.error_text(request, e, url)}
+    if not parsed.entries:
+        status = parsed.get("status")
+        return {"url": url, "ok": False, "error": t(request, "The site answers with the error {code}.", code=status) if status and status >= 400 else t(request, "No article in this feed.")}
+    dates = [calendar.timegm(d) for e in parsed.entries if (d := e.get("published_parsed") or e.get("updated_parsed"))]
+    now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+    latest = max((d for d in dates if d <= now + 86400), default=None)   # a date far in the future is a mistake of the site
+    clean = lambda text, limit: " ".join(str(text or "").split())[:limit]
+    return {"url": url, "ok": True, "name": clean(parsed.feed.get("title"), 200), "language": language_code(parsed.feed.get("language", "")),
+            "latest": f"{datetime.datetime.fromtimestamp(latest):%Y-%m-%d}" if latest else "",
+            "titles": [clean(e.get("title"), 160) for e in parsed.entries[:3] if e.get("title")]}
+
+
+@router.post("/feeds/catalog/check")
+async def catalog_check(request: Request, _=Depends(verify)):
+    """Reads a few feeds of a topic: name, language, date of the latest item, latest titles, or why it failed."""
+    body = await request.json()
+    urls = body.get("urls") if isinstance(body, dict) else None
+    if not isinstance(urls, list) or not 1 <= len(urls) <= feed_catalog.CHECK_BATCH:
+        raise HTTPException(status_code=400, detail="Invalid request")
+    await asyncio.to_thread(_catalog_topic, request, body.get("source"), body.get("topic"), urls)
+    return {"feeds": await asyncio.gather(*[_check_catalog_feed(request, u) for u in urls])}
+
+
+@router.post("/feeds/catalog/import")
+async def catalog_import(request: Request, _=Depends(verify)):
+    form = await request.form()
+    source, topic_name = form.get("source", ""), form.get("topic", "")
+    numbers = sorted(int(k[4:]) for k in form if re.fullmatch(r"sel_\d{1,5}", k))
+    chosen = [{"url": form.get(f"url_{i}", ""), "name": form.get(f"name_{i}", ""), "language": language_code(form.get(f"language_{i}", ""))}
+              for i in numbers]
+    topic = _catalog_topic(request, source, topic_name, [c["url"] for c in chosen])
+    if not chosen:
+        back = f"/feeds/catalog?source={quote(source)}&topic={quote(topic_name, safe='')}"
+        return RedirectResponse(f"{back}&toast_type=warning&toast={quote(t(request, 'No source ticked.'))}", status_code=303)
+
+    data = load_feeds()
+    existing = {c["name"] for c in data["categories"]}
+    category = form.get("category", "") or " ".join(form.get("new_category", "").split())[:100]
+    if not category or (form.get("category") and category not in existing):
+        raise HTTPException(status_code=400, detail=t(request, "Choose a category."))
+    added, skipped = feed_catalog.add_to(data, source, topic, category, chosen)
+    parts = []
+    if added:
+        save_feeds(data)
+        git_utils.commit(f'feat(feeds): add {added} feed(s) of the catalogue to category "{category}"', ["feeds.json"])
+        parts.append(t(request, "{n} source(s) added to “{name}”.", n=added, name=category))
+        if category not in existing:
+            parts.append(t(request, "New category: tick it in the profile of the subscribers who want it."))
+    if skipped:
+        parts.append(t(request, "{n} already present, skipped", n=skipped) + ".")
+    return RedirectResponse(f"/feeds?toast={quote(' '.join(parts))}", status_code=303)
 
 
 @router.post("/feeds/detect")

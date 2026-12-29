@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_rendering_isolation import AUTH, REPO, chromium_executable, free_port, prepare_data, wait_ready  # noqa: E402
 
 PAGES = ("/", "/feeds", "/settings", "/logs", "/tracking", "/stats", "/feedback", "/users/new", "/users/alice",
-         "/feeds/import-youtube", "/setup")
+         "/feeds/import-youtube", "/feeds/catalog", "/setup")
 
 
 def check_page(page, base: str, path: str, shots: str | None) -> dict:
@@ -69,7 +69,7 @@ def main() -> int:
         port = free_port()
         base = f"http://127.0.0.1:{port}"
         env = {**os.environ, "MOSAIC_DATA_DIR": str(data), "MOSAIC_LOG_FILE": str(root / "newsletter.log"),
-               "UPDATE_CHECK": "false"}
+               "UPDATE_CHECK": "false", "FEED_CATALOG_URL": "http://127.0.0.1:9/none.json"}
         with (root / "uvicorn.log").open("w") as log:
             process = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(port)],
                                        cwd=REPO / "ui", env=env, stdout=log, stderr=subprocess.STDOUT)

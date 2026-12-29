@@ -25,9 +25,11 @@ function Save-UserSeenUrl([string]$UserPath, [System.Collections.Specialized.Ord
 
 # Text of a feed -> XmlDocument. Some feeds have a bare "&" (<category>FM&M</category>), which is not
 # well-formed XML: those are escaped and the text is read again. A feed still unreadable throws a short
-# message (line and position), never its content: the [xml] cast put the whole feed in the log.
+# message (line and position), never its content: the [xml] cast put the whole feed in the log. Blank lines
+# before the XML declaration, which some sites leave, are refused by the parser: they are dropped.
 function ConvertFrom-FeedXml {
     param([string]$Content)
+    $Content = $Content.TrimStart([char[]]" `t`r`n$([char]0xFEFF)")
     $doc = [System.Xml.XmlDocument]::new()
     try { $doc.LoadXml($Content); return $doc }
     catch [System.Xml.XmlException] { $reason = $_.Exception.Message }
