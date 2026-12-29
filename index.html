@@ -138,7 +138,7 @@
       <div class="card"><span class="icon">👤</span><h3>A profile each</h3><p>Their description, categories, number of articles and videos, score threshold, and even their own AI model, local or cloud.</p></div>
       <div class="card"><span class="icon">🌍</span><h3>Their language</h3><p>The newsletter can be written in any language: English, French, German, Spanish, Italian…</p></div>
       <div class="card"><span class="icon">⏰</span><h3>Their time</h3><p>Daily with a Sunday digest, or weekly on the day they choose. Generation starts ahead so it lands on time.</p></div>
-      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Mosaic remembers for 7 days what it sent them, so as not to send the same article or video again.</p></div>
+      <div class="card"><span class="icon">🧠</span><h3>Their memory</h3><p>Mosaic remembers what it already sent them: never the same article or video twice.</p></div>
     </div>
   </div>
 </section>
@@ -150,7 +150,7 @@
     <h2>Five steps, two AI passes</h2>
     <p class="lead">A plain, readable pipeline: the AI does what it is good at (judging relevance, writing), the code does what must be reliable (thresholds, caps, de-duplication, delivery).</p>
     <div class="pipe">
-      <div class="card code"><b>📥 Collect</b><small>Recent items, without those sent in the last 7 days</small></div>
+      <div class="card code"><b>📥 Collect</b><small>New items since the last newsletter, never the same one twice</small></div>
       <div class="card llm"><b>⚖️ Score</b><small>AI pass 1: 1–10 against the profile</small></div>
       <div class="card code"><b>🧹 Filter</b><small>Threshold and cap per category, in code</small></div>
       <div class="card llm"><b>✍️ Summarise</b><small>AI pass 2: summaries + highlights</small></div>

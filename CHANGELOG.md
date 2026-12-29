@@ -4,7 +4,6 @@
 
 - FAQ on privacy: every outgoing connection is listed, those always made (feeds, e-mail, daily check for
   a new version, with how to turn it off) and the optional ones. Matches Mosaic 1.8.4.
-- Memory of the articles sent: "for 7 days", instead of "never twice".
 - Figures: said to come from the author's own installation, not independently verified.
 
 ## [1.2.0] - 2026-12-19 — Whole newsletters, same zoom for both readers
