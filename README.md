@@ -287,7 +287,7 @@ Fields (only `name` and `email` are required):
 | `enabled` | `true` | On/off |
 | `language` | `DEFAULT_LANGUAGE` | Newsletter language (any culture code: `en`, `fr`, `de`, `es`…; `lang` is accepted too) |
 | `categories` | `null` | Active categories (`null` = none, not "all") |
-| `category_order` | `null` | Display order of the categories |
+| `category_order` | `null` | Order of the categories in the newsletter and in the Sunday digest, chosen by dragging them on the subscriber page; `null` = the order of `feeds.json` (the best score first in the digest). A category followed but not listed comes after the others |
 | `max_per_cat` | `6` | Max articles per category |
 | `max_videos_per_cat` | `3` | Max YouTube videos per category (0 = no videos); a video must also reach `score_threshold` |
 | `source_languages` | `[]` | Languages of the sources the reader receives (ISO 639-1 codes, e.g. `["fr", "ru"]`); empty = every language. See *Feeds and categories* for how the language of an item is known |

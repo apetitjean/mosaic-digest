@@ -139,13 +139,21 @@
           .accordion-button::after { flex-shrink: 0; margin-left: 6px; }
           .feed-badge { flex-shrink: 0; min-width: 3.2rem; text-align: center; font-size: .72rem; }
           .cat-disabled { opacity: .45; }
+          .cat-handle { cursor: grab; touch-action: none; user-select: none; border: 0; background: none; color: #6c757d; padding: .5rem .75rem .5rem .25rem; font-size: 1.1rem; line-height: 1; }
+          .cat-dragged { background: #e7f1ff; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); position: relative; z-index: 2; opacity: 1; }
+          .cat-sorting .accordion-collapse { display: none; }   /* short rows only while a category is dragged */
+          .cat-dragged .cat-handle { cursor: grabbing; }
           .feed-yt-icon { height: 12px; vertical-align: middle; margin-right: 4px; flex-shrink: 0; }
         </style>
+        <p class="text-muted small mb-2" id="orderHelp">{{ _("Drag ⠿ to choose the order of the categories in the newsletter (keyboard: ↑ and ↓ keys), then save.") }}</p>
+        <div class="text-primary small mb-2" id="orderStatus" aria-live="polite"></div>
         <div class="accordion accordion-flush" id="feedsAccordion">
           {% for cat in cats_state %}
           {% set loop_id = "cat-" ~ loop.index %}
-          <div class="accordion-item border-bottom {% if cat.selected == 0 %}cat-disabled{% endif %}" id="item-{{ loop_id }}">
-            <h2 class="accordion-header">
+          <div class="accordion-item border-bottom {% if cat.selected == 0 %}cat-disabled{% endif %}" id="item-{{ loop_id }}" data-name="{{ cat.name }}">
+            <input type="hidden" name="category_order" value="{{ cat.name }}">
+            <h2 class="accordion-header d-flex align-items-center">
+              <button type="button" class="cat-handle" aria-describedby="orderHelp" aria-label="{{ _('Move “{name}”', name=cat.name) }}">⠿</button>
               <button class="accordion-button collapsed py-2 px-0 bg-transparent shadow-none"
                       type="button" data-bs-toggle="collapse" data-bs-target="#{{ loop_id }}"
                       aria-expanded="false">
@@ -641,6 +649,69 @@ function setAllFeeds(state) {
     }
   });
 }
+
+// ── Order of the categories: the hidden fields are sent in the order of the page ──
+// The neighbours move around the dragged category, which stays in place in the document: it keeps the pointer and the focus.
+(function() {
+  const list = document.getElementById('feedsAccordion'), status = document.getElementById('orderStatus');
+  let dragged = null, y = 0, shift = 0, moved = false;
+
+  function step(item, down) {
+    const other = down ? item.nextElementSibling : item.previousElementSibling;
+    if (!other) return false;
+    if (down) item.before(other); else item.after(other);
+    return true;
+  }
+  function announce(item) {
+    const items = Array.from(list.children);
+    status.textContent = {{ _("“{name}”: position {i} of {n}. Save to keep this order.")|tojson }}
+      .replace('{i}', items.indexOf(item) + 1).replace('{n}', items.length).replace('{name}', function() { return item.dataset.name; });
+  }
+  // Folds or unfolds the open categories, the page scrolling so that this one stays under the pointer
+  function sorting(item, on) {
+    const top = item.getBoundingClientRect().top;
+    list.classList.toggle('cat-sorting', on);
+    window.scrollBy({top: item.getBoundingClientRect().top - top, behavior: 'instant'});
+    return item.getBoundingClientRect().top - top;   // not 0 at the top or the bottom of the page
+  }
+  // Past the middle of a neighbour, the dragged category takes its place
+  function follow() {
+    const middle = function(el) { const b = el.getBoundingClientRect(); return b.top + b.height / 2; };
+    while (dragged.nextElementSibling && y + shift > middle(dragged.nextElementSibling)) { step(dragged, true); moved = true; }
+    while (dragged.previousElementSibling && y + shift < middle(dragged.previousElementSibling)) { step(dragged, false); moved = true; }
+  }
+  // Near the top or the bottom of the window, the page scrolls
+  function scroll() {
+    if (!dragged) return;
+    const speed = y < 60 ? -8 : y > window.innerHeight - 60 ? 8 : 0;
+    if (speed) { window.scrollBy({top: speed, behavior: 'instant'}); follow(); }
+    requestAnimationFrame(scroll);
+  }
+  function end() {
+    if (!dragged) return;
+    dragged.classList.remove('cat-dragged');
+    sorting(dragged, false);
+    if (moved) announce(dragged);
+    dragged = null;
+  }
+  list.querySelectorAll('.cat-handle').forEach(function(handle) {
+    const item = handle.closest('.accordion-item');
+    handle.addEventListener('pointerdown', function(e) {
+      if (e.button || dragged) return;
+      handle.setPointerCapture(e.pointerId);
+      dragged = item; y = e.clientY; moved = false; shift = sorting(item, true);
+      item.classList.add('cat-dragged');
+      requestAnimationFrame(scroll);
+    });
+    handle.addEventListener('pointermove', function(e) { if (dragged === item) { y = e.clientY; follow(); } });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function(name) { handle.addEventListener(name, end); });
+    handle.addEventListener('keydown', function(e) {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      if (step(item, e.key === 'ArrowDown')) { announce(item); handle.scrollIntoView({block: 'nearest'}); }
+    });
+  });
+})();
 
 (function() {
   const ta      = document.getElementById('profileDesc');

@@ -83,7 +83,8 @@ function Select-DigestContent {
         [int]$MaxArticles = 0,
         [int]$MaxPerCategory = 0,
         [int]$MaxVideos = 8,
-        [int]$VideosPerCategory = 2
+        [int]$VideosPerCategory = 2,
+        [string[]]$CategoryOrder = @()
     )
     $order = @(@{ Expression = { [int]$_.score }; Descending = $true }, @{ Expression = { [string]$_.date }; Descending = $true })
     $kept = @($Items | Where-Object { $_ -and [int]$_.score -ge $Threshold })
@@ -113,6 +114,9 @@ function Select-DigestContent {
         if (-not $rest.Contains($c)) { $rest[$c] = [System.Collections.Generic.List[object]]::new() }
         $rest[$c].Add($a)
     }
+    # The order chosen by the subscriber first (category_order), then the best score
+    $ordered = [ordered]@{}
+    foreach ($c in @($CategoryOrder) + @($rest.Keys)) { if ($c -and $rest.Contains($c) -and -not $ordered.Contains($c)) { $ordered[$c] = $rest[$c] } }
     $vids = [System.Collections.Generic.List[object]]::new()
     $vidCat = @{}
     foreach ($v in $videos) {
@@ -122,7 +126,7 @@ function Select-DigestContent {
         $vidCat[$c] = 1 + [int]$vidCat[$c]
         $vids.Add($v)
     }
-    [pscustomobject]@{ Top = @($top); Rest = $rest; Videos = @($vids); ArticleCount = $articles.Count }
+    [pscustomobject]@{ Top = @($top); Rest = $ordered; Videos = @($vids); ArticleCount = $articles.Count }
 }
 
 # Id of a YouTube video ('' when the address is not a YouTube video)
@@ -412,7 +416,8 @@ Write-Log "$($allArticles.Count) article(s) in the digest cache (week $weekNum)"
 # ─── Digest content ──────────────────────────────────────────────────────────
 $threshold = if ($null -ne $profile.score_threshold) { [int]$profile.score_threshold } else { $DefaultScoreThreshold }
 $content = Select-DigestContent -Items $allArticles -Threshold $threshold -TopCount $DigestTop `
-                                -MaxArticles $DigestMaxArticles -MaxPerCategory $DigestMaxPerCat -MaxVideos $DigestMaxVideos
+                                -MaxArticles $DigestMaxArticles -MaxPerCategory $DigestMaxPerCat -MaxVideos $DigestMaxVideos `
+                                -CategoryOrder @($profile.category_order)
 if ($content.ArticleCount -eq 0 -and @($content.Videos).Count -eq 0) {
     Invoke-NewsletterFallback -Reason "no item at or above the threshold ($threshold) in the digest cache"
     exit 0

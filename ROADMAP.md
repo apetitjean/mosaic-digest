@@ -23,13 +23,6 @@ Last runs per reader: duration, number of articles collected / scored / kept, mo
 ### Newsletter preview before sending ⭐ — medium
 Generate in test mode from the interface and show the HTML, without sending or marking articles as seen.
 
-### Order of the categories in the newsletter ⭐⭐ — low
-Choose in which order the categories appear in the generated newsletter. The generator already follows
-`category_order` in `profile.json`, but nothing sets it from the interface: today the order is the one of
-`feeds.json`. To do: a drag-and-drop list (or ▲/▼ buttons) on the subscriber page, and the same on the
-Feeds page to set the default order of `feeds.json`; the digest should follow the same order instead of
-sorting the categories by best score.
-
 ### OPML export of the feeds ⭐ — very low
 A download of `feeds.json` as OPML, to move the feeds to another reader.
 
