@@ -42,10 +42,10 @@ Describe 'Source languages in the interface (issue #11)' -Skip:$skipUi -Because 
     }
 
     Context 'Feeds page' {
-        It 'shows the language of each feed, in a list that can change it' {
+        It 'gives the language of each feed to the window that changes it' {
             $page = (Invoke-MosaicUi $script:ui -Path '/feeds' -Lang 'en').Content
-            $page | Should-MatchString 'action="/feeds/category/Science/feed/language"'
-            $page | Should-MatchString '<option value="de" selected>'
+            $page | Should-MatchString 'data-url="https://example\.org/de\.xml"\s+data-language="de"'
+            $page | Should-MatchString '<option value="de">'
             $page | Should-MatchString '<option value="auto">Detect per item \(AI\)</option>'
         }
 
@@ -84,6 +84,11 @@ Describe 'Source languages in the interface (issue #11)' -Skip:$skipUi -Because 
         It 'the test of a feed returns it too' {
             $d = (Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/test' -Lang 'en' -Json @{ url = "$($script:mock.Url)/fr.xml" }).Content | ConvertFrom-Json
             $d.language | Should-BeString 'fr'
+        }
+
+        It 'the test asks for the feed as the newsletter does: a site answers both alike' {
+            . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+            $script:mock.Requests | Where-Object Path -eq '/fr.xml' | ForEach-Object UserAgent | Sort-Object -Unique | Should-BeString $script:FeedUserAgent
         }
     }
 

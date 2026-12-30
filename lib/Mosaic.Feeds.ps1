@@ -3,6 +3,10 @@
 # already sent (state database, issue #22). Functions only: the settings they use ($DescMaxLen, $YtCacheDir…) come
 # from the script that loads this file and are read when a function runs.
 
+# How Mosaic introduces itself to the sites it reads (same text in ui/routers/feeds.py, so that the Test button
+# gets the answer a newsletter gets). Not "Mozilla/…": some sites send a browser a page to solve, with a 429.
+$script:FeedUserAgent = 'mosaic-digest (+https://github.com/apetitjean/mosaic-digest)'
+
 # Memory of the articles sent (issue #22: table "seen" of the state database; an old seen_articles.json is
 # imported the first time, then kept as seen_articles.json.migrated). 7-day window.
 function Get-UserSeenUrl([string]$UserPath) {
@@ -64,8 +68,9 @@ function Get-FeedItem {
             }
             $xml = ConvertFrom-FeedXml $yt.Content
         } else {
-            $resp = Invoke-WebRequest -Uri $Url -TimeoutSec 20 -UseBasicParsing `
-                        -Headers @{ 'User-Agent' = 'Mozilla/5.0 Newsletter-Bot/1.0' }
+            # Some sites redirect https → http → https: PowerShell refuses it unless told otherwise
+            $resp = Invoke-WebRequest -Uri $Url -TimeoutSec 20 -UseBasicParsing -AllowInsecureRedirect `
+                        -Headers @{ 'User-Agent' = $script:FeedUserAgent }
             $xml = ConvertFrom-FeedXml $resp.Content
         }
 

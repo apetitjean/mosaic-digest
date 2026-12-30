@@ -11,7 +11,7 @@ BeforeAll {
     . "$repo/lib/Mosaic.Feeds.ps1"
     . "$repo/lib/Mosaic.Render.ps1"
     $script:DescMaxLen = 500
-    function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers) if ($script:Fail) { throw $script:Fail }; [pscustomobject]@{ Content = $script:Body } }
+    function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers, [switch]$AllowInsecureRedirect) $script:Sent = $PSBoundParameters; if ($script:Fail) { throw $script:Fail }; [pscustomobject]@{ Content = $script:Body } }
     function Get-TestItem { $script:Logs.Clear(); @(Get-FeedItem -Url 'https://ex.org/feed.xml' -FeedName 'Feed' -HoursBack 24 -MaxItems 10) }
     $script:Now = (Get-Date).ToUniversalTime().ToString('r')
 }
@@ -41,6 +41,23 @@ Describe 'Get-FeedItem: a feed with a bare "&" (not valid XML)' {
 
     It 'logs no fetch error' {
         @($script:Logs | Where-Object { $_ -match 'Fetch error' }).Count | Should-Be 0
+    }
+}
+
+Describe 'Get-FeedItem: the request sent to the site' {
+    BeforeAll {
+        $script:Fail = $null
+        $script:Body = '<rss version="2.0"><channel><title>T</title></channel></rss>'
+        $null = Get-TestItem
+    }
+
+    It 'says that it is Mosaic, not a browser: some sites send a browser a page to solve' {
+        $script:Sent.Headers.'User-Agent' | Should-MatchString '^mosaic-digest'
+        $script:Sent.Headers.'User-Agent' | Should-NotMatchString 'Mozilla'
+    }
+
+    It 'follows a site that redirects https to http and back' {
+        [bool]$script:Sent.AllowInsecureRedirect | Should-BeTrue
     }
 }
 

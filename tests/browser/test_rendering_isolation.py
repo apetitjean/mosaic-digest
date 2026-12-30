@@ -37,7 +37,8 @@ BOOTSTRAP_STUB = r"""
 window.__tooltipOptions = [];
 window.bootstrap = {
   Toast: class { constructor(element) { this.element = element; } show() {} },
-  Modal: class { constructor(element) { this.element = element; } show() {} hide() {} },
+  Modal: class { constructor(element) { this.element = element; } show() {} hide() {}
+    static getOrCreateInstance(element) { return new this(element); } },
   Tooltip: class { constructor(element, options) {
     this.element = element;
     window.__tooltipOptions.push({html: options && options.html, title: element.getAttribute('title')});
@@ -220,6 +221,8 @@ def run_browser_checks(base: str, data: Path, log_path: Path) -> list[dict]:
                 route.fulfill(status=200, content_type="application/json", body='{"ok":true,"titles":[]}'),
             ))
             page.goto(base + "/feeds", wait_until="domcontentloaded")
+            page.locator(".cat-toggle").first.click()
+            page.locator(".feed-details").first.click()
             button = page.get_by_role("button", name="Test", exact=True).first
             button.click()
             page.wait_for_timeout(300)

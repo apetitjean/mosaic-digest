@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 {% block title %} — {{ _("RSS feeds") }}{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0">{{ _("RSS feeds by category") }}</h4>
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">{{ _("RSS feeds") }}</h4>
   <div class="d-flex flex-wrap gap-2 justify-content-end">
     <a href="/feeds/catalog" class="btn btn-sm btn-primary">📚 {{ _("Browse the catalogue") }}</a>
-    <a href="/feeds/import-youtube" class="btn btn-sm btn-danger">
-      <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="white" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#ff0000" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg> {{ _("Import YouTube subscriptions") }}
-    </a>
+    <a href="/feeds/import-youtube" class="btn btn-sm btn-outline-secondary"><svg height="13" viewBox="0 0 24 24" class="me-1" style="vertical-align:middle" aria-hidden="true"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>{{ _("Import YouTube subscriptions") }}</a>
     <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addCatModal">{{ _("+ Category") }}</button>
   </div>
 </div>
@@ -22,76 +20,137 @@
 </div>
 {% endif %}
 
-{% for cat in categories %}
-<div class="card mb-3">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <strong>{{ cat.emoji }} {{ cat.name }}</strong>
-    <span class="d-flex gap-2 align-items-center">
-      <span class="badge bg-secondary">{{ _('{n} feeds', n=cat.feeds|length) }}</span>
-      <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addFeedModal" data-cat="{{ cat.name }}">{{ _("+ Feed") }}</button>
-      <button class="btn btn-sm btn-outline-secondary"
-              data-name="{{ cat.name }}" data-labels="{{ (cat.labels or {}) | tojson | forceescape }}" onclick="openRenameModal(this)">✏️ {{ _('Rename') }}</button>
-      <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/delete" class="d-inline">
-        <button type="button" class="btn btn-sm btn-outline-danger"
-                {% set readers = category_readers.get(cat.name, 0) %}
-                data-msg="{{ _('Delete the category “{name}” and its {n} feeds?', name=cat.name, n=cat.feeds|length) }}{% if readers %} {{ _('It is used by {n} reader, it will be removed from their profile.', n=readers) if readers == 1 else _('It is used by {n} readers, it will be removed from their profiles.', n=readers) }}{% endif %}"
-                onclick="confirmThen(this.dataset.msg, () => this.closest('form').submit())">✕</button>
-      </form>
-    </span>
+{% set feed_count = categories | sum(attribute='sites') + categories | sum(attribute='videos') %}
+{% set n_errors = categories | sum(attribute='errors') %}
+{% set n_unread = categories | selectattr('readers', 'equalto', 0) | list | length %}
+{% set ns = namespace(double=0) %}
+{% for cat in categories %}{% set ns.double = ns.double + (cat.feeds | selectattr('also_in') | list | length) %}{% endfor %}
+<style>
+  .cat-toggle { min-width: 0; }
+  .cat-name { flex: 1 0 100%; }
+  .cat-arrow { display: inline-block; width: 1.25rem; font-size: 1.3em; line-height: 1; text-align: center; transition: transform .1s; }
+  .feed-cat.open .cat-arrow { transform: rotate(90deg); }
+  .feed-cat:not(.open) .cat-body { display: none; }
+  .feed-cat.open > .cat-head { background: #f1f3f5; }
+  @media (min-width: 768px) { .cat-name { flex: 1 0 0; } .cat-count { width: 10rem; } .cat-readers { width: 6.5rem; } .cat-body { padding-left: 1.5rem; } }
+</style>
+{% if categories %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+  <input type="search" id="feedSearch" class="form-control form-control-sm" style="max-width:20rem" placeholder="{{ _('Search a feed or a category') }}" aria-label="{{ _('Search a feed or a category') }}">
+  <div class="d-flex flex-wrap gap-1" id="feedFilters" role="group" aria-label="{{ _('Filter') }}">
+    <button type="button" class="btn btn-sm btn-outline-secondary active" data-filter="" aria-pressed="true">{{ _("All") }}</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="error" aria-pressed="false" title="{{ _('Feeds that the last newsletter could not read') }}"{% if not n_errors %} disabled{% endif %}>⚠ {{ _("In error") }} ({{ n_errors }})</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="unread" aria-pressed="false" title="{{ _('Categories that no reader has ticked') }}"{% if not n_unread %} disabled{% endif %}>{{ _("Without reader") }} ({{ n_unread }})</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="double" aria-pressed="false" title="{{ _('Feeds present more than once') }}"{% if not ns.double %} disabled{% endif %}>{{ _("Duplicates") }} ({{ ns.double }})</button>
   </div>
-  {% if cat.feeds %}
-  <ul class="list-group list-group-flush">
+  <span class="small text-muted ms-md-auto">{{ _("{c} categories · {n} feeds", c=categories|length, n=feed_count) }}</span>
+  <button type="button" class="btn btn-sm btn-link p-0" id="toggleAll">{{ _("Unfold all") }}</button>
+</div>
+{% endif %}
+
+<div class="card mb-3" id="feedList">
+{% for cat in categories %}
+<div class="feed-cat{% if not loop.last %} border-bottom{% endif %}" data-name="{{ cat.name }}" data-search="{{ cat.name }} {{ (cat.labels or {}).values() | join(' ') }}" data-readers="{{ cat.readers }}">
+  <div class="cat-head d-flex align-items-center gap-2 px-3 py-2">
+    <button type="button" class="cat-toggle btn p-0 border-0 text-start flex-grow-1 d-flex flex-wrap align-items-center column-gap-3" aria-expanded="false" aria-controls="cat-{{ loop.index }}">
+      <span class="cat-name text-break"><span class="cat-arrow text-muted" aria-hidden="true">▸</span><strong>{{ cat.emoji }} {{ cat.name }}</strong></span>
+      {% if cat.errors %}<span class="badge text-bg-danger" title="{{ _('Feeds that the last newsletter could not read') }}">⚠ {{ cat.errors }}</span>{% endif %}
+      <span class="cat-count small text-muted">
+        {%- if cat.sites or not cat.videos %}{{ _("{n} site", n=1) if cat.sites == 1 else _("{n} sites", n=cat.sites) }}{% endif %}
+        {%- if cat.sites and cat.videos %} · {% endif %}{% if cat.videos %}{{ cat.videos }} YouTube{% endif -%}
+      </span>
+      <span class="cat-readers small">
+        {%- if not cat.readers %}<span class="badge text-bg-warning">{{ _("no reader") }}</span>
+        {%- else %}<span class="text-muted">{{ _("{n} reader", n=1) if cat.readers == 1 else _("{n} readers", n=cat.readers) }}</span>{% endif -%}
+      </span>
+    </button>
+    <div class="dropdown">
+      <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ _('Actions on “{name}”', name=cat.name) }}">⋯</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#addFeedModal" data-cat="{{ cat.name }}">{{ _("+ Feed") }}</button></li>
+        <li><button type="button" class="dropdown-item" data-name="{{ cat.name }}" data-labels="{{ (cat.labels or {}) | tojson | forceescape }}" onclick="openRenameModal(this)">✏️ {{ _('Rename') }}</button></li>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+          <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/delete">
+            <button type="button" class="dropdown-item text-danger"
+                    data-msg="{{ _('Delete the category “{name}” and its {n} feeds?', name=cat.name, n=cat.feeds|length) }}{% if cat.readers %} {{ _('It is used by {n} reader, it will be removed from their profile.', n=cat.readers) if cat.readers == 1 else _('It is used by {n} readers, it will be removed from their profiles.', n=cat.readers) }}{% endif %}"
+                    onclick="confirmThen(this.dataset.msg, () => this.closest('form').submit())">✕ {{ _("Delete") }}</button>
+          </form>
+        </li>
+      </ul>
+    </div>
+  </div>
+  <div class="cat-body pb-2" id="cat-{{ loop.index }}">
     {% for feed in cat.feeds %}
-    {% set is_yt = 'youtube.com' in feed.url %}
-    {% set health = feed_health.get(feed.name) %}
-    <li class="list-group-item d-flex justify-content-between align-items-center">
-      <span>
-        {% if health %}
+    <div class="feed-row d-flex align-items-center gap-2 px-3 py-1 border-top" data-search="{{ feed.name }} {{ feed.url }}"{% if feed.health %} data-error="1"{% endif %}{% if feed.also_in %} data-double="1"{% endif %}>
+      <span class="flex-grow-1 text-break">
+        {% if feed.health %}
         <a href="/logs?filter={{ feed.name | urlencode }}"
            class="badge bg-danger text-decoration-none me-1 feed-health"
            data-bs-toggle="tooltip"
-           data-status="{{ _(health.status) }}"
-           data-last-seen="{{ _('Last error: {d}', d=health.last_seen) }}"
-           data-occurrences="{{ _('{n}× over 7 days', n=health.occurrences) }}"
-           data-reason="{{ health.reason }}"
-           data-hint="{{ _('Click to see the logs') }}"
-           aria-label="{{ _(health.status) }}">⚠</a>
+           data-status="{{ _(feed.health.status) }}"
+           data-last-seen="{{ _('Last error: {d}', d=feed.health.last_seen) }}"
+           data-occurrences="{{ _('{n}× over 7 days', n=feed.health.occurrences) }}"
+           data-reason="{{ feed.health.reason }}"
+           data-hint="{{ _('Click to see the logs') }}">⚠ {{ _(feed.health.status) }}</a>
         {% endif %}
-        {% if is_yt %}
-        <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:5px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>
-        {% endif %}
-        <strong class="me-2">{{ feed.name }}</strong>
+        {% if feed.youtube %}<svg height="13" viewBox="0 0 24 24" class="me-1" style="vertical-align:middle" aria-hidden="true"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>{% endif %}{{ feed.name }}
+        <span class="small text-muted ms-1">{{ feed.host }}</span>
         {% set origin = {'kagi': 'Kagi News', 'mosaic': 'Mosaic'}.get(feed.origin) %}
-        {% if origin %}<span class="badge text-bg-light border me-1" title="{{ _('Added from the catalogue: {name}', name=origin) }}">{{ origin }}</span>{% endif %}
-        <a href="{{ feed.url }}" target="_blank" class="text-muted small">{{ feed.url[:70] }}{% if feed.url|length > 70 %}…{% endif %}</a>
+        {% if origin %}<span class="badge text-bg-light border ms-1" title="{{ _('Added from the catalogue: {name}', name=origin) }}">{{ origin }}</span>{% endif %}
+        {% if feed.also_in %}<span class="badge text-bg-warning ms-1">{{ _("more than once here") if feed.also_in == [cat.name] else _("also in “{name}”", name=feed.also_in | join(', ')) }}</span>{% endif %}
       </span>
-      <span class="d-flex gap-2">
-        <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/feed/language" class="d-inline">
-          <input type="hidden" name="feed_url" value="{{ feed.url }}">
-          <select name="language" class="form-select form-select-sm w-auto" title="{{ _('Language of the feed') }}" aria-label="{{ _('Language of the feed') }}" onchange="this.form.submit()">
-            <option value=""{% if not feed.language %} selected{% endif %}>{{ _("Language: from the feed") }}</option>
-            <option value="auto"{% if feed.language == 'auto' %} selected{% endif %}>{{ _("Detect per item (AI)") }}</option>
-            {% for code, label in source_language_options.items() %}<option value="{{ code }}"{% if feed.language == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
-          </select>
-        </form>
-        {% if not is_yt %}
-        <button type="button" class="btn btn-sm btn-outline-secondary feed-test" data-feed-url="{{ feed.url }}">{{ _("Test") }}</button>
-        {% endif %}
-        <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/feed/delete" class="d-inline">
-          <input type="hidden" name="feed_url" value="{{ feed.url }}">
-          <button type="button" class="btn btn-sm btn-outline-danger"
-                  data-msg="{{ _('Delete the feed “{name}”?', name=feed.name) }}"
-                  onclick="confirmThen(this.dataset.msg, () => this.closest('form').submit())">✕</button>
-        </form>
-      </span>
-    </li>
+      {% if feed.language %}<span class="small text-muted" title="{{ _('Language of the feed') }}">{{ feed.language }}</span>{% endif %}
+      <button type="button" class="feed-details btn btn-sm btn-link text-muted text-decoration-none py-0" data-cat="{{ cat.name }}" data-name="{{ feed.name }}" data-url="{{ feed.url }}"
+              data-language="{{ feed.language or '' }}"{% if feed.youtube %} data-youtube="1"{% endif %}{% if feed.health %} data-failure="{{ _('The last newsletter could not read this feed ({d}): {reason}', d=feed.health.last_seen, reason=feed.health.reason) }}"{% endif %} data-msg="{{ _('Delete the feed “{name}”?', name=feed.name) }}" aria-label="{{ _('Details of “{name}”', name=feed.name) }}">⋯</button>
+    </div>
+    {% else %}
+    <div class="text-muted small px-3 py-1 border-top">{{ _("No feed in this category.") }}</div>
     {% endfor %}
-  </ul>
-  {% else %}
-  <div class="card-body text-muted small">{{ _("No feed in this category.") }}</div>
-  {% endif %}
+  </div>
 </div>
+{% else %}
+<div class="card-body text-muted">{{ _("No category yet: create one, or browse the catalogue.") }}</div>
 {% endfor %}
+<div class="card-body text-muted small d-none" id="noMatch">{{ _("Nothing matches.") }}</div>
+</div>
+
+<!-- Modal: one feed (address, language, test, deletion) -->
+<div class="modal fade" id="feedModal" tabindex="-1" aria-labelledby="feedModalName">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title text-break" id="feedModalName"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3 small text-break"><a href="" target="_blank" rel="noopener noreferrer" id="feedModalUrl"></a></div>
+        <form method="post" id="feedLanguageForm">
+          <input type="hidden" name="feed_url">
+          <label class="form-label" for="feedModalLanguage">{{ _("Language of the feed") }}</label>
+          <div class="input-group">
+            <select name="language" id="feedModalLanguage" class="form-select">
+              <option value="">{{ _("Language: from the feed") }}</option>
+              <option value="auto">{{ _("Detect per item (AI)") }}</option>
+              {% for code, label in source_language_options.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
+          </div>
+        </form>
+        <div class="small mt-3 text-break d-none" id="feedModalFailure"><span class="text-danger">⚠ <span></span></span>
+          <div class="text-muted">{{ _("The warning goes away as soon as a newsletter reads it again.") }}</div></div>
+        <div class="small mt-3 text-break" id="feedModalError"></div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <form method="post" id="feedDeleteForm">
+          <input type="hidden" name="feed_url">
+          <button type="button" class="btn btn-outline-danger btn-sm" id="feedDeleteBtn">✕ {{ _("Delete") }}</button>
+        </form>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="feedTestBtn">{{ _("Test") }}</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Modal: rename category -->
 <div class="modal fade" id="renameCatModal" tabindex="-1">
@@ -393,25 +452,165 @@ async function ytDetect() {
   }
 }
 
-async function testFeed(url, btn) {
-  btn.textContent = '...';
-  try {
-    const r = await fetch('/feeds/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url})});
-    const d = await r.json();
-    if (d.ok) {
-      btn.textContent = '✓ OK';
-      btn.classList.replace('btn-outline-secondary','btn-success');
-    } else {
-      btn.textContent = '✗ KO';
-      btn.classList.replace('btn-outline-secondary','btn-danger');
-      btn.title = d.error;
-    }
-  } catch(e) { btn.textContent = {{ _("Error")|tojson }}; }
+// ── One feed: address, language, test, deletion ───────────────────────────────
+var currentFeed = null;
+
+function openFeed(btn) {
+  currentFeed = btn.dataset;
+  document.getElementById('feedModalName').textContent = currentFeed.name;
+  var link = document.getElementById('feedModalUrl');
+  link.href = /^https?:/i.test(currentFeed.url) ? currentFeed.url : '#';
+  link.textContent = currentFeed.url;
+  var base = '/feeds/category/' + encodeURIComponent(currentFeed.cat) + '/feed/';
+  [['feedLanguageForm', 'language'], ['feedDeleteForm', 'delete']].forEach(function(f) {
+    var form = document.getElementById(f[0]);
+    form.action = base + f[1];
+    form.elements.feed_url.value = currentFeed.url;
+  });
+  document.getElementById('feedModalLanguage').value = currentFeed.language;
+  clearElement(document.getElementById('feedModalError'));
+  var failure = document.getElementById('feedModalFailure');
+  failure.classList.toggle('d-none', !currentFeed.failure);
+  failure.querySelector('span span').textContent = currentFeed.failure || '';
+  document.getElementById('feedTestBtn').classList.toggle('d-none', currentFeed.youtube === '1');   // YouTube does not answer a server
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('feedModal')).show();
 }
 
-document.querySelectorAll('.feed-test').forEach(function(btn) {
-  btn.addEventListener('click', function() { testFeed(btn.dataset.feedUrl, btn); });
+document.querySelectorAll('.feed-details').forEach(function(btn) {
+  btn.addEventListener('click', function() { openFeed(btn); });
 });
+
+document.getElementById('feedTestBtn').addEventListener('click', async function() {
+  var btn = this, feed = currentFeed, res = document.getElementById('feedModalError');
+  btn.disabled = true;
+  showResult(res, 'text-muted', {{ _("Reading…")|tojson }});
+  var className = 'text-danger', text;
+  try {
+    const r = await fetch('/feeds/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: feed.url})});
+    const d = await r.json();
+    if (d.ok) { className = 'text-success'; text = '✓ ' + ((d.titles || []).join(' · ') || 'OK'); }
+    else text = '✗ ' + d.error;
+  } catch(e) { text = {{ _("Network error.")|tojson }}; }
+  btn.disabled = false;
+  if (feed === currentFeed) showResult(res, className, text);
+});
+
+document.getElementById('feedDeleteBtn').addEventListener('click', function() {
+  var modal = document.getElementById('feedModal'), msg = currentFeed.msg;
+  modal.addEventListener('hidden.bs.modal', function() {
+    confirmThen(msg, function() { document.getElementById('feedDeleteForm').submit(); });
+  }, {once: true});
+  bootstrap.Modal.getInstance(modal).hide();
+});
+
+// ── Folding, search and filters ───────────────────────────────────────────────
+(function() {
+  var search = document.getElementById('feedSearch');
+  if (!search) return;
+  var cats = Array.from(document.querySelectorAll('.feed-cat'));
+  var filters = Array.from(document.querySelectorAll('#feedFilters button')), filter = '';
+  var toggleAll = document.getElementById('toggleAll');
+  var KEY = 'mosaic.feeds.open', VIEW = 'mosaic.feeds.view';
+  function stored(store, key, value) {   // without storage (private window), nothing is remembered
+    try {
+      if (value === undefined) return JSON.parse(store.getItem(key));
+      store.setItem(key, JSON.stringify(value));
+    } catch (e) { return null; }
+  }
+  var remembered = stored(localStorage, KEY);
+  var opened = new Set(Array.isArray(remembered) ? remembered : []);
+  function remember() { stored(localStorage, KEY, Array.from(opened)); }
+
+  // "energie" finds "Énergie"
+  function plain(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  cats.forEach(function(cat) {
+    cat.plainText = plain(cat.dataset.search);
+    cat.rows = Array.from(cat.querySelectorAll('.feed-row'));
+    cat.rows.forEach(function(row) { row.plainText = plain(row.dataset.search); });
+  });
+
+  function setOpen(cat, open) {
+    cat.classList.toggle('open', open);
+    cat.querySelector('.cat-toggle').setAttribute('aria-expanded', open);
+  }
+  function visible() { return cats.filter(function(c) { return !c.classList.contains('d-none'); }); }
+  function allOpen() { return visible().every(function(c) { return c.classList.contains('open'); }); }
+  function updateToggleAll() { toggleAll.textContent = allOpen() ? {{ _("Fold all")|tojson }} : {{ _("Unfold all")|tojson }}; }
+  function filtering() { return filter !== '' || search.value.trim() !== ''; }
+
+  function apply() {
+    var words = plain(search.value).split(/\s+/).filter(Boolean);
+    function found(text) { return words.every(function(w) { return text.includes(w); }); }
+    cats.forEach(function(cat) {
+      var named = found(cat.plainText), rows = 0;
+      cat.rows.forEach(function(row) {
+        var ok = (named || found(row.plainText)) && (filter === 'error' ? row.dataset.error : filter === 'double' ? row.dataset.double : true);
+        row.classList.toggle('d-none', !ok);
+        if (ok) rows++;
+      });
+      var ok = rows > 0 || (named && (filter === '' || filter === 'unread'));
+      if (filter === 'unread' && cat.dataset.readers !== '0') ok = false;
+      cat.classList.toggle('d-none', !ok);
+      // A feed found is shown at once; a category found by its own name, or a list of categories, stays folded
+      var show = (words.length > 0 && !named) || filter === 'error' || filter === 'double';
+      setOpen(cat, filtering() ? show : opened.has(cat.dataset.name));
+    });
+    document.getElementById('noMatch').classList.toggle('d-none', visible().length > 0);
+    updateToggleAll();
+  }
+
+  function choose(value) {
+    filter = value;
+    filters.forEach(function(b) {
+      var on = b.dataset.filter === filter;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+
+  function fold(cat, open) {   // what is folded during a search is not remembered
+    setOpen(cat, open);
+    if (filtering()) return;
+    if (open) opened.add(cat.dataset.name); else opened.delete(cat.dataset.name);
+  }
+
+  cats.forEach(function(cat) {
+    cat.querySelector('.cat-toggle').addEventListener('click', function() {
+      fold(cat, !cat.classList.contains('open'));
+      remember();
+      updateToggleAll();
+    });
+  });
+  toggleAll.addEventListener('click', function() {
+    var open = !allOpen();
+    visible().forEach(function(cat) { fold(cat, open); });
+    remember();
+    updateToggleAll();
+  });
+  search.addEventListener('input', apply);
+  filters.forEach(function(b) { b.addEventListener('click', function() { choose(b.dataset.filter); apply(); }); });
+
+  // The category that receives a feed is opened; a renamed one stays as it was
+  function openNext(name) { opened.add(name); remember(); }
+  ['addFeedForm', 'addYtForm'].forEach(function(id) {
+    document.getElementById(id).addEventListener('submit', function() { openNext(decodeURIComponent(this.action.split('/feeds/category/')[1].split('/')[0])); });
+  });
+  document.getElementById('renameCatForm').addEventListener('submit', function() {
+    if (opened.has(decodeURIComponent(this.action.split('/feeds/category/')[1].split('/')[0]))) openNext(document.getElementById('renameCatInput').value.trim());
+  });
+
+  // After an action (the page comes back with a message), the same place, search and filter
+  window.addEventListener('pagehide', function() { stored(sessionStorage, VIEW, {y: window.scrollY, search: search.value, filter: filter}); });
+  var arrival = performance.getEntriesByType('navigation')[0], view = stored(sessionStorage, VIEW);
+  var back = view && arrival && arrival.type === 'navigate' && /[?&]toast=/.test(arrival.name);
+  if (back) {
+    search.value = view.search || '';
+    var button = filters.find(function(b) { return b.dataset.filter === view.filter; });
+    if (button && !button.disabled) choose(view.filter);
+  }
+  apply();
+  if (back) window.scrollTo({top: view.y || 0, behavior: 'instant'});
+})();
 
 // Feed health details are plain text, including errors read from remote feeds.
 document.querySelectorAll('.feed-health').forEach(function(el) {
