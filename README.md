@@ -356,7 +356,7 @@ Each feed can declare its language: `"language": "de"` (an ISO 639-1 code), `"au
 
 The scoring report lists the dropped items (language, before or after scoring) and counts the unknown ones kept. Readers who choose no language get every item, as before.
 
-Renaming a category on the Feeds page updates the readers' profiles; deleting one removes it from them (the confirmation says how many readers use it). A category a profile names but `feeds.json` no longer has (file edited by hand, for example) is ignored: struck through on the dashboard, named on the reader page (saving the profile removes it) and in the log (`Unknown categories ignored: …`). A reader left with no known category gets no newsletter, and the dashboard and the log say so.
+Moving feeds to another category on the Feeds page updates the readers' profiles: everyone keeps the feeds they received (the category is added to a profile that does not have it, with these feeds only). Renaming a category updates them too; deleting one removes it from them (the confirmation says how many readers use it). A category a profile names but `feeds.json` no longer has (file edited by hand, for example) is ignored: struck through on the dashboard, named on the reader page (saving the profile removes it) and in the log (`Unknown categories ignored: …`). A reader left with no known category gets no newsletter, and the dashboard and the log say so.
 
 ---
 
@@ -365,7 +365,7 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | Route | Description |
 |-------|-------------|
 | `/` | Dashboard: readers, generation status |
-| `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds that the last newsletter could not read, duplicates, search and filters; ⋯ on a line opens its actions |
+| `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds that the last newsletter could not read, duplicates, search and filters; ⋯ on a line opens its actions; ticked feeds are moved to another category or deleted together |
 | `/feeds/catalog` | Sources to add, by topic: the Mosaic selection (`feeds.catalog.json`) and the public list of [Kagi News](https://github.com/kagisearch/kite-public) (MIT licence, not checked by Mosaic), with the site, origin, latest article and titles of each feed. Nothing is added without a click |
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |

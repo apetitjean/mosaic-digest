@@ -42,7 +42,7 @@ window.bootstrap = {
   Tooltip: class { constructor(element, options) {
     this.element = element;
     window.__tooltipOptions.push({html: options && options.html, title: element.getAttribute('title')});
-  } },
+  } static getInstance() { return null; } },
   Offcanvas: class { constructor(element) { this.element = element; } show() {} }
 };
 """

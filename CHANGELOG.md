@@ -6,6 +6,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Added
 - Feeds page › *Browse the catalogue*: find sources by topic and add them to a category (#8). Two separate lists: a selection shipped with Mosaic (132 sources, 40 of them in French), and the public catalogue of [Kagi News](https://github.com/kagisearch/kite-public) (about 225 topics and 11,000 feeds, MIT licence), downloaded when the page is opened, at most once a day; its countries and regions are folded below the topics. Opening a topic shows the name, language, latest article and titles of each feed; one that does not answer cannot be added, nor one already present. A new category is named in the language of the interface, and keeps its names in the other languages for their newsletters. The site and the origin of each feed are always shown, also on the Feeds page after the import. Nothing is added without a click.
+- Feeds page: tick feeds (or all those shown in a category) to move them to another category, existing or new, or to delete them together; a single feed can be moved from its details (⋯). Every subscriber keeps the feeds they received: a category they do not follow is added to their profile with these feeds only, and a feed they had left out stays out. A feed that the category already has is not added twice.
 
 ### Changed
 - Feeds page: made readable with hundreds of feeds. The categories are folded and in alphabetical order, one line each with the number of sites, YouTube channels, readers and feeds in error; those left open are remembered. A search finds a feed or a category, and filters show the feeds in error, the categories without a reader and the feeds present more than once. The address, language, test and deletion of a feed are in its details (⋯), and the page comes back to the same place after a change. It now fits a phone.
@@ -15,10 +16,12 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - The page of a subscriber and *Generate now* announce times worked out from the past generations.
 
 ### Fixed
+- Feeds page: deleting a feed whose address is twice in the same category deleted both.
+- Feeds page: a category with a `/` in its name could not be renamed or deleted, nor its feeds changed.
 - Feeds page › *Rename*: the name shown in the English newsletters can be set too, for a category named in another language.
 - A feed with blank lines before its XML declaration was refused as invalid by the newsletter.
 - Some feeds that work were never read by the newsletter: those of a site that redirects https to http and back, and those of a site that sends a browser a page to solve. Mosaic now introduces itself as `mosaic-digest`, not as a browser, and the *Test* button of the Feeds page asks for a feed in the same way as a newsletter, so both get the same answer. *Test* also gives the error of the site (403, 429…).
-- Feeds page: a feed was shown in error for 7 days after a single failure, even when read again since. Only a feed whose last reading failed is now; its details say when and why.
+- Feeds page: a feed was shown in error for 7 days after a single failure, even when read again since. Only a feed whose last reading failed is now; its details say when and why, and a successful *Test* ends the warning at once.
 - Dashboard: *Running* and *Queue #* were never shown.
 - A newsletter was lost when the worker was stopped at the exact minute of its start; it is now caught up until its delivery time.
 - A disabled subscriber no longer takes a place in the queue.
