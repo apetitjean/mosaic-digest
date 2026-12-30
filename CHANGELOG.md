@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.9.1] - 2026-12-30
 
 ### Added
 - Page of a subscriber: drag the categories to choose their order in the newsletter, with the mouse, a finger or the ↑ and ↓ keys. The Sunday digest follows it too, instead of putting the best score first. Without a chosen order, nothing changes.
