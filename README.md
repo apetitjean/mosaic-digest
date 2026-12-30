@@ -348,7 +348,7 @@ A feed may sit in several categories. An item found in more than one of a reader
 
 In a feed of releases (`https://github.com/<owner>/<repo>/releases.atom`, GitLab, Gitea…), each version is an item. When a project publishes several of the same branch (7.6.10 and 7.6.11) the same day, only the latest is kept: a stable version rather than a pre-release, then the highest number. Two branches (an LTS 7.6.11 and a current 7.7.1) stay two items.
 
-Each feed can declare its language: `"language": "de"` (an ISO 639-1 code), `"auto"`, or nothing. The Feeds page shows it in a list for each feed, and fills it from the RSS `<language>` element when a feed is detected. Readers who choose the languages of their sources (`source_languages`, reader page) only receive items in those languages:
+Each feed can declare its language: `"language": "de"` (an ISO 639-1 code), `"auto"`, or nothing. The Feeds page shows it on the line of the feed and changes it in its details (⋯), and fills it from the RSS `<language>` element when a feed is detected. Readers who choose the languages of their sources (`source_languages`, reader page) only receive items in those languages:
 
 - an item of a feed with a declared language, or whose feed gives one (RSS `<language>`, Atom `xml:lang`), and not in the reader's languages, is dropped **before scoring**, at no cost for the model;
 - an item of unknown language (YouTube channels, feeds without `<language>`, feeds set to `"auto"` because they mix languages or declare a wrong one) is marked for the scoring model, which also gives its language; the code then drops it if the reader does not read it;
@@ -365,7 +365,7 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | Route | Description |
 |-------|-------------|
 | `/` | Dashboard: readers, generation status |
-| `/feeds` | Feeds and categories, feed health |
+| `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds in error over 7 days, duplicates, search and filters; ⋯ on a line opens its actions |
 | `/feeds/catalog` | Sources to add, by topic: the Mosaic selection (`feeds.catalog.json`) and the public list of [Kagi News](https://github.com/kagisearch/kite-public) (MIT licence, not checked by Mosaic), with the site, origin, latest article and titles of each feed. Nothing is added without a click |
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |

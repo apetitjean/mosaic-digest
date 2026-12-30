@@ -141,17 +141,36 @@ def _parse_feed_errors(days: int = 7) -> dict:
     return health
 
 
+def _feeds_view(categories: list[dict], readers: dict, health: dict) -> list[dict]:
+    """What the Feeds page shows: categories and feeds in alphabetical order, with their counts. feeds.json keeps its order."""
+    places: dict[str, list[str]] = {}   # normalized address → the categories that hold it
+    for c in categories:
+        for f in c.get("feeds", []):
+            places.setdefault(feed_catalog.normalized_url(f.get("url", "")), []).append(c["name"])
+    view = []
+    for c in categories:
+        feeds = []
+        for f in c.get("feeds", []):
+            others = list(places[feed_catalog.normalized_url(f.get("url", ""))])
+            others.remove(c["name"])
+            youtube = "youtube.com" in f.get("url", "")
+            feeds.append({**f, "youtube": youtube, "host": "YouTube" if youtube else feed_catalog.host_of(f.get("url", "")),
+                          "also_in": sorted(set(others), key=feed_catalog.sort_key), "health": health.get(f.get("name"))})
+        videos = sum(f["youtube"] for f in feeds)
+        view.append({**c, "feeds": sorted(feeds, key=lambda f: feed_catalog.sort_key(f.get("name", ""))), "videos": videos, "sites": len(feeds) - videos,
+                     "errors": sum(bool(f["health"]) for f in feeds), "readers": readers.get(c["name"], 0)})
+    return sorted(view, key=lambda c: feed_catalog.sort_key(c["name"]))
+
+
 @router.get("/feeds", response_class=HTMLResponse)
 def feeds_page(request: Request, _=Depends(verify)):
     feeds_data = load_feeds()
-    feed_health = _parse_feed_errors(days=7)
+    categories = feeds_data.get("categories", [])
     reader_cats = [u.get("categories") or [] for u in list_users()]   # how many readers use each category
+    readers = {c["name"]: sum(c["name"] in cats for cats in reader_cats) for c in categories}
     return templates.TemplateResponse(request, "feeds.html", {
         "request": request,
-        "categories": feeds_data.get("categories", []),
-        "category_readers": {c["name"]: sum(1 for cats in reader_cats if c["name"] in cats)
-                             for c in feeds_data.get("categories", [])},
-        "feed_health": feed_health,
+        "categories": _feeds_view(categories, readers, _parse_feed_errors(days=7)),
         "label_languages": config.LANGUAGES,
         "source_language_options": source_language_options(feeds_data, extra=config.OTHER_SOURCE_LANGUAGES),
         "version": config.APP_VERSION,

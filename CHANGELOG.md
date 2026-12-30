@@ -7,6 +7,9 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ### Added
 - Feeds page › *Browse the catalogue*: find sources by topic and add them to a category (#8). Two separate lists: a selection shipped with Mosaic (132 sources, 40 of them in French), and the public catalogue of [Kagi News](https://github.com/kagisearch/kite-public) (about 225 topics and 11,000 feeds, MIT licence), downloaded when the page is opened, at most once a day; its countries and regions are folded below the topics. Opening a topic shows the name, language, latest article and titles of each feed; one that does not answer cannot be added, nor one already present. A new category is named in the language of the interface, and keeps its names in the other languages for their newsletters. The site and the origin of each feed are always shown, also on the Feeds page after the import. Nothing is added without a click.
 
+### Changed
+- Feeds page: made readable with hundreds of feeds. The categories are folded and in alphabetical order, one line each with the number of sites, YouTube channels, readers and feeds in error; those left open are remembered. A search finds a feed or a category, and filters show the feeds in error, the categories without a reader and the feeds present more than once. The address, language, test and deletion of a feed are in its details (⋯), and the page comes back to the same place after a change. It now fits a phone.
+
 ### Fixed
 - Feeds page › *Rename*: the name shown in the English newsletters can be set too, for a category named in another language.
 - A feed with blank lines before its XML declaration was refused as invalid by the newsletter.
