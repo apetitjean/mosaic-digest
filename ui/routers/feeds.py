@@ -399,6 +399,58 @@ def delete_feeds(request: Request, feeds: str = Form(""), _=Depends(verify)):
     return _to_feeds(t(request, "1 feed deleted.") if n == 1 else t(request, "{n} feeds deleted.", n=n), "warning")
 
 
+# ── Two categories into one ───────────────────────────────────────────────────
+
+def _merged(request: Request, source: str, target: str) -> tuple[dict, dict, list[dict], int]:
+    """feeds.json before and after the merge of two categories (nothing is saved), the moves and the duplicates."""
+    before = load_feeds()
+    names = {c["name"] for c in before["categories"]}
+    if source == target or source not in names or target not in names:
+        raise HTTPException(status_code=400, detail=t(request, "Choose two categories that exist."))
+    after = copy.deepcopy(before)
+    moves, duplicates = feed_moves.merge(after, source, target)
+    return before, after, moves, duplicates
+
+
+@router.get("/feeds/merge/summary")
+def merge_summary(request: Request, source: str, target: str, _=Depends(verify)):
+    """What the merge will do, one sentence per line, shown before it is confirmed."""
+    _before, after, _moves, duplicates = _merged(request, source, target)
+    n = len(feed_moves.urls(after, target))
+    removed = "" if not duplicates else " (" + (t(request, "1 duplicate removed") if duplicates == 1 else t(request, "{n} duplicates removed", n=duplicates)) + ")"
+    lines = [(t(request, "“{name}” will have 1 feed", name=target) if n == 1 else t(request, "“{name}” will have {n} feeds", name=target, n=n)) + removed + "."]
+    readers: dict[str, list[str]] = {}
+    for u in list_users():
+        readers.setdefault(feed_moves.merge_effect(u, source, target), []).append(str(u.get("name") or u["_dirname"]))
+    for effect, text in (
+        ("target", t(request, "Will also receive the feeds of “{name}”: ", name=source)),
+        ("source", t(request, "Will also receive the feeds of “{name}”: ", name=target)),
+        ("choice", t(request, "Chose their feeds one by one and keep exactly their choice: ")),
+        ("both", t(request, "Already follow both and keep the same feeds: ")),
+    ):
+        if effect in readers:
+            lines.append(text + ", ".join(readers[effect]) + ".")
+    if set(readers) - {""}:
+        # A reader of both had this number of articles twice
+        lines.append(t(request, "The two sections become one: each subscriber's maximum number of articles per category applies once to it."))
+    else:
+        lines.append(t(request, "No subscriber follows these categories."))
+    return {"lines": lines}
+
+
+@router.post("/feeds/merge")
+def merge_categories(request: Request, source: str = Form(...), target: str = Form(...), _=Depends(verify)):
+    """The feeds of "source" join "target", which keeps its name, emoji and translations; the profiles follow."""
+    before, after, moves, _duplicates = _merged(request, source, target)
+    save_feeds(after)
+    profiles = _update_profiles(lambda p: feed_moves.merge_profile(p, moves, source, target, before, after))
+    git_utils.commit(f'feat(feeds): merge category "{source}" into "{target}"', ["feeds.json", *profiles])
+    message = t(request, "“{source}” merged into “{name}”.", source=source, name=target)
+    if profiles:
+        message += " " + (t(request, "1 profile updated.") if len(profiles) == 1 else t(request, "{n} profiles updated.", n=len(profiles)))
+    return _to_feeds(message)
+
+
 _YT_CHANNEL_RE = re.compile(r"channel_id=(UC[\w-]+)")
 
 
