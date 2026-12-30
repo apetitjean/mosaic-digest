@@ -365,7 +365,7 @@ Renaming a category on the Feeds page updates the readers' profiles; deleting on
 | Route | Description |
 |-------|-------------|
 | `/` | Dashboard: readers, generation status |
-| `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds in error over 7 days, duplicates, search and filters; ⋯ on a line opens its actions |
+| `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds that the last newsletter could not read, duplicates, search and filters; ⋯ on a line opens its actions |
 | `/feeds/catalog` | Sources to add, by topic: the Mosaic selection (`feeds.catalog.json`) and the public list of [Kagi News](https://github.com/kagisearch/kite-public) (MIT licence, not checked by Mosaic), with the site, origin, latest article and titles of each feed. Nothing is added without a click |
 | `/users/<name>` | Reader profile, one form and one Save: description first (tips and examples to start from), delivery, categories and feeds, newsletter content (articles, highlights, videos, weather), folded advanced settings (other models for this reader, article memory), then the follow-up (generation history, opens). **Save and generate now** saves first |
 | `/settings` | Tabs General, AI settings (server, model and fast mode of each pass, thresholds; folded advanced settings: context sizes, prompts per language), E-mails, Security |

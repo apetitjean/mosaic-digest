@@ -85,6 +85,11 @@ Describe 'Source languages in the interface (issue #11)' -Skip:$skipUi -Because 
             $d = (Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/test' -Lang 'en' -Json @{ url = "$($script:mock.Url)/fr.xml" }).Content | ConvertFrom-Json
             $d.language | Should-BeString 'fr'
         }
+
+        It 'the test asks for the feed as the newsletter does: a site answers both alike' {
+            . "$(Get-RepoRoot)/lib/Mosaic.Feeds.ps1"
+            $script:mock.Requests | Where-Object Path -eq '/fr.xml' | ForEach-Object UserAgent | Sort-Object -Unique | Should-BeString $script:FeedUserAgent
+        }
     }
 
     Context 'reader page' {

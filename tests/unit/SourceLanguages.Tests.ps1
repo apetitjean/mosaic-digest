@@ -73,7 +73,7 @@ Describe 'Get-FeedItem: language of each item' {
 <entry><title>Odin</title><link href="https://ex.org/2"/><updated>{0}</updated></entry>
 </feed>
 '@ -f (Get-Date).ToUniversalTime().ToString('o')
-        function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers) [pscustomobject]@{ Content = $script:Body } }
+        function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers, [switch]$AllowInsecureRedirect) [pscustomobject]@{ Content = $script:Body } }
     }
 
     It 'takes the RSS <language> element' {

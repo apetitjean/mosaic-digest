@@ -9,7 +9,7 @@ BeforeAll {
     . "$repo/lib/Mosaic.Feeds.ps1"
     $script:DescMaxLen = 200
     function Write-Log { param([string]$Message, [string]$Level = 'INFO', [string]$UserName = '') }
-    function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers) [pscustomobject]@{ Content = $script:Body } }
+    function Invoke-WebRequest { param($Uri, $TimeoutSec, [switch]$UseBasicParsing, $Headers, [switch]$AllowInsecureRedirect) [pscustomobject]@{ Content = $script:Body } }
     # Releases "tag" = 'day hour' (day: 0 today, 1 yesterday…), in the order of the feed; "now" is today at 23:00
     function Get-TestTag([object[]]$Releases, [string]$Url = 'https://github.com/acme/tool/releases.atom', [int]$MaxItems = 10) {
         $today = [datetime]::UtcNow.Date

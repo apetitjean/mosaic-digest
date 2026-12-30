@@ -39,7 +39,7 @@
   <input type="search" id="feedSearch" class="form-control form-control-sm" style="max-width:20rem" placeholder="{{ _('Search a feed or a category') }}" aria-label="{{ _('Search a feed or a category') }}">
   <div class="d-flex flex-wrap gap-1" id="feedFilters" role="group" aria-label="{{ _('Filter') }}">
     <button type="button" class="btn btn-sm btn-outline-secondary active" data-filter="" aria-pressed="true">{{ _("All") }}</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="error" aria-pressed="false" title="{{ _('Feeds that could not be read in the last 7 days') }}"{% if not n_errors %} disabled{% endif %}>⚠ {{ _("In error") }} ({{ n_errors }})</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="error" aria-pressed="false" title="{{ _('Feeds that the last newsletter could not read') }}"{% if not n_errors %} disabled{% endif %}>⚠ {{ _("In error") }} ({{ n_errors }})</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="unread" aria-pressed="false" title="{{ _('Categories that no reader has ticked') }}"{% if not n_unread %} disabled{% endif %}>{{ _("Without reader") }} ({{ n_unread }})</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="double" aria-pressed="false" title="{{ _('Feeds present more than once') }}"{% if not ns.double %} disabled{% endif %}>{{ _("Duplicates") }} ({{ ns.double }})</button>
   </div>
@@ -54,7 +54,7 @@
   <div class="cat-head d-flex align-items-center gap-2 px-3 py-2">
     <button type="button" class="cat-toggle btn p-0 border-0 text-start flex-grow-1 d-flex flex-wrap align-items-center column-gap-3" aria-expanded="false" aria-controls="cat-{{ loop.index }}">
       <span class="cat-name text-break"><span class="cat-arrow text-muted" aria-hidden="true">▸</span><strong>{{ cat.emoji }} {{ cat.name }}</strong></span>
-      {% if cat.errors %}<span class="badge text-bg-danger" title="{{ _('Feeds that could not be read in the last 7 days') }}">⚠ {{ cat.errors }}</span>{% endif %}
+      {% if cat.errors %}<span class="badge text-bg-danger" title="{{ _('Feeds that the last newsletter could not read') }}">⚠ {{ cat.errors }}</span>{% endif %}
       <span class="cat-count small text-muted">
         {%- if cat.sites or not cat.videos %}{{ _("{n} site", n=1) if cat.sites == 1 else _("{n} sites", n=cat.sites) }}{% endif %}
         {%- if cat.sites and cat.videos %} · {% endif %}{% if cat.videos %}{{ cat.videos }} YouTube{% endif -%}
@@ -102,7 +102,7 @@
       </span>
       {% if feed.language %}<span class="small text-muted" title="{{ _('Language of the feed') }}">{{ feed.language }}</span>{% endif %}
       <button type="button" class="feed-details btn btn-sm btn-link text-muted text-decoration-none py-0" data-cat="{{ cat.name }}" data-name="{{ feed.name }}" data-url="{{ feed.url }}"
-              data-language="{{ feed.language or '' }}"{% if feed.youtube %} data-youtube="1"{% endif %} data-msg="{{ _('Delete the feed “{name}”?', name=feed.name) }}" aria-label="{{ _('Details of “{name}”', name=feed.name) }}">⋯</button>
+              data-language="{{ feed.language or '' }}"{% if feed.youtube %} data-youtube="1"{% endif %}{% if feed.health %} data-failure="{{ _('The last newsletter could not read this feed ({d}): {reason}', d=feed.health.last_seen, reason=feed.health.reason) }}"{% endif %} data-msg="{{ _('Delete the feed “{name}”?', name=feed.name) }}" aria-label="{{ _('Details of “{name}”', name=feed.name) }}">⋯</button>
     </div>
     {% else %}
     <div class="text-muted small px-3 py-1 border-top">{{ _("No feed in this category.") }}</div>
@@ -137,6 +137,8 @@
             <button type="submit" class="btn btn-primary">{{ _("Save") }}</button>
           </div>
         </form>
+        <div class="small mt-3 text-break d-none" id="feedModalFailure"><span class="text-danger">⚠ <span></span></span>
+          <div class="text-muted">{{ _("The warning goes away as soon as a newsletter reads it again.") }}</div></div>
         <div class="small mt-3 text-break" id="feedModalError"></div>
       </div>
       <div class="modal-footer justify-content-between">
@@ -467,6 +469,9 @@ function openFeed(btn) {
   });
   document.getElementById('feedModalLanguage').value = currentFeed.language;
   clearElement(document.getElementById('feedModalError'));
+  var failure = document.getElementById('feedModalFailure');
+  failure.classList.toggle('d-none', !currentFeed.failure);
+  failure.querySelector('span span').textContent = currentFeed.failure || '';
   document.getElementById('feedTestBtn').classList.toggle('d-none', currentFeed.youtube === '1');   // YouTube does not answer a server
   bootstrap.Modal.getOrCreateInstance(document.getElementById('feedModal')).show();
 }

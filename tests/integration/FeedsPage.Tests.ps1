@@ -26,7 +26,11 @@ Describe 'Feeds page' -Tag 'Integration' -Skip:$skipUi -Because 'the web interfa
             ) } | ConvertTo-Json -Depth 6 | Set-Content "$script:data/feeds.json"
         $script:before = Get-Content "$script:data/feeds.json" -Raw
         $log = "$script:tmp/newsletter.log"
-        "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [WARN] Fetch error [RSS] Broken: 404 (Not Found)" | Set-Content $log
+        $at = { param($hours) (Get-Date).AddHours(-$hours).ToString('yyyy-MM-dd HH:mm:ss') }
+        @("$(& $at 5) [INFO] [RSS] Broken: 2 article(s)"
+            "$(& $at 5) [WARN] Fetch error [RSS] Zeta: 503 (Service Unavailable)"
+            "$(& $at 1) [WARN] Fetch error [RSS] Broken: 404 (Not Found)"
+            "$(& $at 1) [INFO] [RSS] Zeta: 0 article(s)") | Set-Content $log
         $script:ui = Start-MosaicUi -DataDir $script:data -Port 18740 -LogFile $log
         $script:page = (Invoke-MosaicUi $script:ui -Path '/feeds' -Lang 'en').Content
         # The part of the page about one category
@@ -51,6 +55,17 @@ Describe 'Feeds page' -Tag 'Integration' -Skip:$skipUi -Because 'the web interfa
         $part | Should-MatchString '3 sites · 1 YouTube'
         $part | Should-MatchString '1 reader<'
         $part | Should-MatchString '⚠ 1<'
+    }
+
+    It 'marks a feed whose last reading failed, not one read again since' {
+        $rows = (Get-CategoryPart 'Énergie') -split '<div class="feed-row'
+        $rows | Where-Object { $_ -match 'data-name="Broken"' } | Should-MatchString 'data-error="1"'
+        $rows | Where-Object { $_ -match 'data-name="Zeta"' } | Should-NotMatchString 'data-error'
+        $script:page | Should-MatchString 'In error \(1\)'
+    }
+
+    It 'gives the reason of the error in the details of the feed' {
+        $script:page | Should-MatchString 'data-name="Broken"[^>]*data-failure="[^"]*404 \(Not Found\)'
     }
 
     It 'marks a category that no reader has ticked' {

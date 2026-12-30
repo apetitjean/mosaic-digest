@@ -57,12 +57,14 @@ def remove_category_from_profiles(cat_name: str) -> list[str]:
 
 
 def _parse_feed_errors(days: int = 7) -> dict:
-    """Reads the logs of the last N days to find the feeds in error.
+    """Reads the logs of the last N days to find the feeds in error: those whose last reading failed.
+    A feed read again since is not in error any more.
 
     Returns { feed_name: {"status": str, "last_seen": str, "reason": str, "occurrences": int} }.
     Matched line: `[WARN] Fetch error [RSS|YouTube] <feed_name>: <reason>`
     """
     health: dict[str, dict] = {}
+    last_read: dict[str, datetime.datetime] = {}   # feed → last time a newsletter read it
     cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
 
     log_files: list[Path] = []
@@ -91,11 +93,16 @@ def _parse_feed_errors(days: int = 7) -> dict:
         r"\[WARN\] Fetch error \[(?P<name>[^\]]+)\](?: (?P<yt_name>[^:]+?))? ?: (?P<reason>.+)$"
     )
 
+    read_pattern = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[INFO\] \[(?:RSS|YouTube)\] (?P<name>.+): \d+ (?:article|video)\(s\)$")
+
     for log_file in log_files:
         try:
             for line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
                 m = pattern.match(line)
                 if not m:
+                    if read := read_pattern.match(line):
+                        ts = datetime.datetime.fromisoformat(read["ts"])
+                        last_read[read["name"]] = max(ts, last_read.get(read["name"], ts))
                     continue
                 try:
                     ts = datetime.datetime.strptime(m.group("ts"), "%Y-%m-%d %H:%M:%S")
@@ -135,10 +142,8 @@ def _parse_feed_errors(days: int = 7) -> dict:
         except OSError:
             continue
 
-    # Drop internal _last_dt before returning
-    for v in health.values():
-        v.pop("_last_dt", None)
-    return health
+    return {name: {k: v for k, v in entry.items() if k != "_last_dt"} for name, entry in health.items()
+            if entry["_last_dt"] >= last_read.get(name, cutoff)}
 
 
 def _feeds_view(categories: list[dict], readers: dict, health: dict) -> list[dict]:
@@ -452,7 +457,7 @@ async def test_feed(request: Request, _=Depends(verify)):
     try:
         parsed = await _fetch_feed(url)
         if not parsed.entries:
-            return {"ok": False, "error": t(request, "Invalid or unreachable feed")}
+            return {"ok": False, "error": _no_entry_text(request, parsed, t(request, "Invalid or unreachable feed"))}
         titles = [e.get("title", "(sans titre)") for e in parsed.entries[:3]]
         return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url), "language": language_code(parsed.feed.get("language", ""))}
     except Exception as e:
@@ -477,19 +482,25 @@ class _LinkParser(HTMLParser):
                 self.feeds.append({"url": href, "name": d.get("title", "").strip()})
 
 
-async def _fetch_feed(url: str, retry: bool = True):
-    """Fetches and parses a feed; when it has no entry, tries again as a browser. Raises when the site does not answer.
+# Same text as $FeedUserAgent in lib/Mosaic.Feeds.ps1: a site must answer the Test button as it answers a newsletter
+FEED_USER_AGENT = "mosaic-digest (+https://github.com/apetitjean/mosaic-digest)"
+
+
+async def _fetch_feed(url: str):
+    """Fetches and parses a feed. Raises when the site does not answer.
     feedparser never downloads by itself: it has no time limit and would stop the whole interface (issue #61)."""
-    parsed = None
     async with httpx.AsyncClient(follow_redirects=True, timeout=net.CLICK_TIMEOUT) as client:
-        for agent in (feedparser.USER_AGENT, "Mozilla/5.0 Newsletter-Bot/1.0")[:2 if retry else 1]:
-            resp = await client.get(url, headers={"User-Agent": agent, "Accept": feedparser.http.ACCEPT_HEADER})
-            # In a thread: a large feed takes a while to parse, and the other pages must go on
-            parsed = await asyncio.to_thread(feedparser.parse, resp.content, response_headers=dict(resp.headers))
-            parsed["status"] = resp.status_code   # explains a feed without entry
-            if parsed.entries:
-                break
+        resp = await client.get(url, headers={"User-Agent": FEED_USER_AGENT})
+    # In a thread: a large feed takes a while to parse, and the other pages must go on
+    parsed = await asyncio.to_thread(feedparser.parse, resp.content, response_headers=dict(resp.headers))
+    parsed["status"] = resp.status_code   # explains a feed without entry
     return parsed
+
+
+def _no_entry_text(request: Request, parsed, otherwise: str) -> str:
+    """Why a feed that was read has no article: the error of the site, else the given text."""
+    status = parsed.get("status")
+    return t(request, "The site answers with the error {code}.", code=status) if status and status >= 400 else otherwise
 
 
 
@@ -543,8 +554,7 @@ async def _check_catalog_feed(request: Request, url: str) -> dict:
     except Exception as e:
         return {"url": url, "ok": False, "error": net.error_text(request, e, url)}
     if not parsed.entries:
-        status = parsed.get("status")
-        return {"url": url, "ok": False, "error": t(request, "The site answers with the error {code}.", code=status) if status and status >= 400 else t(request, "No article in this feed.")}
+        return {"url": url, "ok": False, "error": _no_entry_text(request, parsed, t(request, "No article in this feed."))}
     dates = [calendar.timegm(d) for e in parsed.entries if (d := e.get("published_parsed") or e.get("updated_parsed"))]
     now = datetime.datetime.now(datetime.timezone.utc).timestamp()
     latest = max((d for d in dates if d <= now + 86400), default=None)   # a date far in the future is a mistake of the site
@@ -602,7 +612,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
     if not url:
         return {"ok": False, "error": t(request, "Missing URL")}
 
-    # Step 1: the URL may already be a valid RSS feed (with a fallback User-Agent)
+    # Step 1: the URL may already be a valid RSS feed
     try:
         parsed = await _fetch_feed(url)
     except Exception as e:
@@ -629,7 +639,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
     for f in link_parser.feeds:
         abs_url = urljoin(url, f["url"])
         try:
-            p = await _fetch_feed(abs_url, retry=False)
+            p = await _fetch_feed(abs_url)
         except Exception:
             p = feedparser.parse(b"")   # listed with the name given by the page
         name = f["name"] or p.feed.get("title", "") if not p.bozo else f["name"]
@@ -644,7 +654,7 @@ async def detect_feed(request: Request, _=Depends(verify)):
                  "/feeds/posts/default", "/feed/rss2"]:
         candidate = base_url + path
         try:
-            p = await _fetch_feed(candidate, retry=False)
+            p = await _fetch_feed(candidate)
         except httpx.TransportError:
             break                       # the site no longer answers
         except Exception:
