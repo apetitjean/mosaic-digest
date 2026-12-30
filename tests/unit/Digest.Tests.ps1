@@ -105,6 +105,20 @@ Describe 'Select-DigestContent: top stories' {
     }
 }
 
+Describe 'Select-DigestContent: order of the categories' {
+    BeforeAll {
+        $script:items = @(@('A', 9), @('B', 8), @('C', 7)) | ForEach-Object { $c, $s = $_; 1..3 | ForEach-Object { New-Item7 "https://$c/$_" -Category $c -Score $s } }
+    }
+
+    It 'puts the best score first by default (<Name>)' -ForEach @(@{ Name = 'no order'; Order = @() }, @{ Name = 'null in the profile'; Order = @($null) }) {
+        ((Select-DigestContent -Items $script:items -TopPerCategory 1 -CategoryOrder $Order).Rest.Keys -join ' ') | Should-BeString 'A B C'
+    }
+
+    It 'follows the order of the subscriber, then the best score' {
+        ((Select-DigestContent -Items $script:items -TopPerCategory 1 -CategoryOrder 'C', 'Ghost', 'B').Rest.Keys -join ' ') | Should-BeString 'C B A'
+    }
+}
+
 Describe 'Select-DigestContent: optional caps' {
     BeforeAll {
         $script:items = 1..30 | ForEach-Object { New-Item7 "https://a/$_" -Category "C$($_ % 3)" -Score (5 + ($_ % 6)) }

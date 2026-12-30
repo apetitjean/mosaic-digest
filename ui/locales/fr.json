@@ -819,5 +819,8 @@
   "Already follow both and keep the same feeds: ": "Suivent déjà les deux et gardent les mêmes flux : ",
   "The two sections become one: each subscriber's maximum number of articles per category applies once to it.": "Les deux rubriques n'en font plus qu'une : le nombre maximum d'articles par catégorie de chaque abonné s'y applique une seule fois.",
   "No subscriber follows these categories.": "Aucun abonné ne suit ces catégories.",
-  "“{source}” merged into “{name}”.": "« {source} » fusionnée dans « {name} »."
+  "“{source}” merged into “{name}”.": "« {source} » fusionnée dans « {name} ».",
+  "Drag ⠿ to choose the order of the categories in the newsletter (keyboard: ↑ and ↓ keys), then save.": "Faites glisser ⠿ pour choisir l'ordre des catégories dans la newsletter (au clavier : touches ↑ et ↓), puis enregistrez.",
+  "Move “{name}”": "Déplacer « {name} »",
+  "“{name}”: position {i} of {n}. Save to keep this order.": "« {name} » : position {i} sur {n}. Enregistrez pour garder cet ordre."
 }

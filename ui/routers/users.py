@@ -296,6 +296,10 @@ def user_page(username: str, request: Request, _=Depends(verify)):
     # Build cats_state for the feeds accordion
     all_cats_data = feeds_data.get("categories", [])
     enabled_cats = profile.get("categories") or []   # same reading as the generator
+    order = profile.get("category_order") or []
+    if order:   # as in the newsletter: the order chosen, then the other categories followed; those not followed last
+        place = lambda name: (name not in enabled_cats, order.index(name) if name in order else len(order))
+        all_cats_data = sorted(all_cats_data, key=lambda c: place(c["name"]))
     feed_overrides = profile.get("feed_overrides") or {}
     cats_state = []
     for cat in all_cats_data:
@@ -380,6 +384,7 @@ def save_user_profile(
     language: str = Form(""),
     delivery_time: str = Form(""),
     feeds_selected: list[str] = Form(default=[]),
+    category_order: list[str] = Form(default=[]),       # every category of the page, from top to bottom
     weather_enabled: Optional[str] = Form(None),
     weather_city: str = Form(""),
     weather_country_code: str = Form("FR"),
@@ -449,6 +454,13 @@ def save_user_profile(
     # so a category added later stays off until it is ticked
     profile["categories"] = [c for c in enabled_cats if c in all_cat_names]
     profile["feed_overrides"] = feed_overrides
+    if category_order:
+        order = [c for c in dict.fromkeys(category_order) if c in profile["categories"]]
+        # The order of feeds.json is the default one: not written, so that it stays the default
+        if order != [c for c in all_cat_names if c in order]:
+            profile["category_order"] = order
+        elif profile.get("category_order"):
+            profile["category_order"] = None
 
     # Weather / daily info settings
     profile["weather_enabled"] = weather_enabled == "on"
