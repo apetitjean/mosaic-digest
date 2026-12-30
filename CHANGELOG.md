@@ -21,7 +21,7 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 - Feeds page › *Rename*: the name shown in the English newsletters can be set too, for a category named in another language.
 - A feed with blank lines before its XML declaration was refused as invalid by the newsletter.
 - Some feeds that work were never read by the newsletter: those of a site that redirects https to http and back, and those of a site that sends a browser a page to solve. Mosaic now introduces itself as `mosaic-digest`, not as a browser, and the *Test* button of the Feeds page asks for a feed in the same way as a newsletter, so both get the same answer. *Test* also gives the error of the site (403, 429…).
-- Feeds page: a feed was shown in error for 7 days after a single failure, even when read again since. Only a feed whose last reading failed is now; its details say when and why.
+- Feeds page: a feed was shown in error for 7 days after a single failure, even when read again since. Only a feed whose last reading failed is now; its details say when and why, and a successful *Test* ends the warning at once.
 - Dashboard: *Running* and *Queue #* were never shown.
 - A newsletter was lost when the worker was stopped at the exact minute of its start; it is now caught up until its delivery time.
 - A disabled subscriber no longer takes a place in the queue.

@@ -54,14 +54,14 @@ Describe 'Feeds page' -Tag 'Integration' -Skip:$skipUi -Because 'the web interfa
         $part | Should-MatchString 'aria-expanded="false"'
         $part | Should-MatchString '3 sites · 1 YouTube'
         $part | Should-MatchString '1 reader<'
-        $part | Should-MatchString '⚠ 1<'
+        $part | Should-MatchString '⚠ <span class="error-count">1<'
     }
 
     It 'marks a feed whose last reading failed, not one read again since' {
         $rows = (Get-CategoryPart 'Énergie') -split '<div class="feed-row'
         $rows | Where-Object { $_ -match 'data-name="Broken"' } | Should-MatchString 'data-error="1"'
         $rows | Where-Object { $_ -match 'data-name="Zeta"' } | Should-NotMatchString 'data-error'
-        $script:page | Should-MatchString 'In error \(1\)'
+        $script:page | Should-MatchString 'In error \(<span class="error-count">1<'
     }
 
     It 'gives the reason of the error in the details of the feed' {
@@ -84,5 +84,36 @@ Describe 'Feeds page' -Tag 'Integration' -Skip:$skipUi -Because 'the web interfa
     It 'shows the site of each feed, and one language list for the whole page' {
         Get-CategoryPart 'Énergie' | Should-MatchString '>zeta\.example<'
         [regex]::Matches($script:page, '<select name="language"').Count | Should-Be 1
+    }
+
+    Context 'the Test button on a feed in error' {
+        BeforeAll {
+            . "$PSScriptRoot/../helpers/MockLlmServer.ps1"
+            $script:mock = Start-MockLlmServer -Port 18742
+            $script:mock.Routes['/ok.xml'] = '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><item><title>Un</title><link>https://example.org/1</link></item></channel></rss>'
+            $script:mock.Routes['/no.xml'] = '!403'
+            $file = "$script:data/feeds.json"
+            $feeds = Get-Content $file -Raw | ConvertFrom-Json
+            $feeds.categories += [pscustomobject]@{ name = 'Tested'; emoji = '🧪'; feeds = @(
+                    @{ name = 'Back'; url = "$($script:mock.Url)/ok.xml" }, @{ name = 'Refused'; url = "$($script:mock.Url)/no.xml" }) }
+            $feeds | ConvertTo-Json -Depth 6 | Set-Content $file
+            @('Back', 'Refused') | ForEach-Object { "$((Get-Date).AddMinutes(-5).ToString('yyyy-MM-dd HH:mm:ss')) [WARN] Fetch error [RSS] $($_): 429 (Too Many Requests)" } | Add-Content "$script:tmp/newsletter.log"
+            function Get-ErrorCount { $page = (Invoke-MosaicUi $script:ui -Path '/feeds' -Lang 'en').Content; [int][regex]::Match($page, 'In error \(<span class="error-count">(\d+)<').Groups[1].Value }
+            function Test-Feed([string]$Path) { (Invoke-MosaicUi $script:ui -Method POST -Path '/feeds/test' -Json @{ url = "$($script:mock.Url)$Path" }).Content | ConvertFrom-Json }
+        }
+        AfterAll { Stop-MockLlmServer $script:mock }
+
+        It 'ends the warning when the site answers, keeps it when the site refuses' {
+            Get-ErrorCount | Should-Be 3
+            (Test-Feed '/no.xml').ok | Should-BeFalse
+            Get-ErrorCount | Should-Be 3
+            (Test-Feed '/ok.xml').ok | Should-BeTrue
+            Get-ErrorCount | Should-Be 2
+        }
+
+        It 'gives the warning back when a later newsletter cannot read the feed' {
+            "$((Get-Date).AddMinutes(1).ToString('yyyy-MM-dd HH:mm:ss')) [WARN] Fetch error [RSS] Back: 429 (Too Many Requests)" | Add-Content "$script:tmp/newsletter.log"
+            Get-ErrorCount | Should-Be 3
+        }
     }
 }

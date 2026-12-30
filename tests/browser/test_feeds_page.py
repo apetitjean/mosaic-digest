@@ -114,6 +114,19 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
     page.locator("#toastContainer .toast.show").wait_for(state="visible")
     assert "Nouveau" in " ".join(rows.all_inner_texts()), "the category that received a feed is not open"
 
+    # A feed in error that answers the Test button: the warning goes at once
+    page.goto(base + "/feeds")
+    page.route("**/feeds/test", lambda route: route.fulfill(status=200, content_type="application/json", body='{"ok": true, "titles": ["Un titre"]}'))
+    page.locator("#errorFilter").click()
+    assert rows.count() == 1
+    rows.first.locator(".feed-details").click()
+    modal.wait_for(state="visible")
+    assert modal.locator("#feedModalFailure").is_visible()
+    page.locator("#feedTestBtn").click()
+    modal.get_by_text("l'alerte est retirée").wait_for(state="visible")
+    assert not modal.locator("#feedModalFailure").is_visible()
+    assert page.locator(".feed-health").count() == 0 and page.locator("#errorFilter").is_disabled() and "(0)" in page.locator("#errorFilter").inner_text()
+
     # Several feeds ticked: by the box of the category (only what is shown), then one by one
     page.goto(base + "/feeds")
     bar = page.locator("#selectionBar")

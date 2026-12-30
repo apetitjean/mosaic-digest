@@ -73,7 +73,7 @@ def _parse_feed_errors(days: int = 7) -> dict:
     Matched line: `[WARN] Fetch error [RSS|YouTube] <feed_name>: <reason>`
     """
     health: dict[str, dict] = {}
-    last_read: dict[str, datetime.datetime] = {}   # feed → last time a newsletter read it
+    last_read: dict[str, datetime.datetime] = {}   # feed → last time a newsletter, or the Test button, read it
     cutoff = datetime.datetime.now() - datetime.timedelta(days=days)
 
     log_files: list[Path] = []
@@ -102,7 +102,7 @@ def _parse_feed_errors(days: int = 7) -> dict:
         r"\[WARN\] Fetch error \[(?P<name>[^\]]+)\](?: (?P<yt_name>[^:]+?))? ?: (?P<reason>.+)$"
     )
 
-    read_pattern = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[INFO\] \[(?:RSS|YouTube)\] (?P<name>.+): \d+ (?:article|video)\(s\)$")
+    read_pattern = re.compile(r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) \[INFO\] \[(?:RSS|YouTube)\] (?P<name>.+): (?:\d+ (?:article|video)\(s\)|answers the Test button)$")
 
     for log_file in log_files:
         try:
@@ -492,6 +492,16 @@ async def youtube_info(request: Request, _=Depends(verify)):
     return await _yt_channel_info(url, request)
 
 
+def _log_answer(url: str) -> None:
+    """A feed of feeds.json that answers the Test button is written in the shared log: it is not in error any more."""
+    names = {" ".join(str(f.get("name", "")).split()) for c in load_feeds()["categories"] for f in c.get("feeds", []) if f.get("url") == url}
+    try:
+        with LOG_FILE.open("a", encoding="utf-8") as log:
+            log.writelines(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} [INFO] [RSS] {name}: answers the Test button\n" for name in sorted(names))
+    except OSError:
+        pass   # without a log, the warning stays until the next newsletter
+
+
 @router.post("/feeds/test")
 async def test_feed(request: Request, _=Depends(verify)):
     body = await request.json()
@@ -507,6 +517,7 @@ async def test_feed(request: Request, _=Depends(verify)):
         parsed = await _fetch_feed(url)
         if not parsed.entries:
             return {"ok": False, "error": _no_entry_text(request, parsed, t(request, "Invalid or unreachable feed"))}
+        await asyncio.to_thread(_log_answer, url)
         titles = [e.get("title", "(sans titre)") for e in parsed.entries[:3]]
         return {"ok": True, "titles": titles, "feed_title": parsed.feed.get("title", url), "language": language_code(parsed.feed.get("language", ""))}
     except Exception as e:
