@@ -884,9 +884,10 @@ Describe 'First run and settings' -Skip:$skipUi -Because 'the web interface requ
 
     Context 'category translations (Feeds page)' {
         It 'saves the translations' {
-            $r = Invoke-Ui POST '/feeds/category/Space/rename' @(@('new_name', 'Space'), @('label_fr', 'Espace lointain'), @('label_de', 'Weltraum'))
+            $r = Invoke-Ui POST '/feeds/category/Space/rename' @(@('new_name', 'Space'), @('label_en', 'Deep space'), @('label_fr', 'Espace lointain'), @('label_de', 'Weltraum'))
             $space = (Get-Content "$script:data/feeds.json" -Raw | ConvertFrom-Json).categories | Where-Object name -eq 'Space'
             $r.StatusCode | Should-Be 303
+            $space.labels.en | Should-BeString 'Deep space'   # the name itself may be in another language
             $space.labels.fr | Should-BeString 'Espace lointain'
             $space.labels.de | Should-BeString 'Weltraum'
         }

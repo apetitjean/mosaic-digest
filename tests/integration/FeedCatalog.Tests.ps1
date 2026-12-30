@@ -221,6 +221,25 @@ Describe 'Feed catalogue (issue #8)' -Skip:$skipUi -Because 'the web interface r
             $cat.feeds[0].name | Should-BeString '127.0.0.1'
         }
 
+        It 'proposes the name of the category in the language of the interface: <Lang>' -ForEach @(
+            @{ Lang = 'fr'; Name = 'Espace'; Other = 'en'; Translation = 'Space' }
+            @{ Lang = 'en'; Name = 'Space'; Other = 'fr'; Translation = 'Espace' }
+        ) {
+            (Get-CatalogPage '?source=kagi&topic=Space' -Lang $Lang).Content | Should-MatchString "id=`"newCategory`"[^>]* value=`"$Name`""
+            $null = Send-Import @{ source = 'kagi'; topic = 'Space'; new_category = $Name; sel_0 = '1'; url_0 = "$($script:mock.Url)/other.xml"; name_0 = '' }
+            # The newsletters of the other language keep their own name
+            $labels = (Get-Category $Name).labels
+            @($labels.PSObject.Properties.Name) | Should-BeCollection @($Other)
+            $labels.$Other | Should-BeString $Translation
+            # The next time, this category is selected, whatever the language
+            foreach ($l in 'fr', 'en') { (Get-CatalogPage '?source=kagi&topic=Space' -Lang $l).Content | Should-MatchString "<option value=`"$Name`" selected>" }
+        }
+
+        It 'gives no translation to a category named by hand' {
+            $null = Send-Import @{ source = 'kagi'; topic = 'Space'; new_category = 'My stars'; sel_0 = '1'; url_0 = "$($script:mock.Url)/other.xml"; name_0 = '' }
+            (Get-Category 'My stars').PSObject.Properties['labels'] | Should-BeNull
+        }
+
         It 'takes the names and the languages of the Mosaic selection from its own file' {
             $url = 'https://www.nature.com/nature.rss'
             $null = Send-Import @{ source = 'mosaic'; topic = 'Science'; category = 'Mine'; sel_0 = '1'; url_0 = $url; name_0 = 'Changed' }

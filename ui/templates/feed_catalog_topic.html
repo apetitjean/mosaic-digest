@@ -49,9 +49,9 @@
       <label for="category" class="small mb-0">{{ _("Add to") }}</label>
       <select name="category" id="category" class="form-select form-select-sm w-auto mw-100">
         <option value="">{{ _("a new category:") }}</option>
-        {% for name in categories %}<option value="{{ name }}"{% if name == topic.name %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        {% for name in categories %}<option value="{{ name }}"{% if name in topic_names %} selected{% endif %}>{{ name }}</option>{% endfor %}
       </select>
-      <input name="new_category" id="newCategory" class="form-control form-control-sm" style="width:14rem" maxlength="100" value="{{ topic.name }}" aria-label="{{ _('Name of the new category') }}">
+      <input name="new_category" id="newCategory" class="form-control form-control-sm" style="width:14rem" maxlength="100" value="{{ label(topic) }}" aria-label="{{ _('Name of the new category') }}">
       <button type="submit" class="btn btn-sm btn-success" id="importBtn" disabled>{{ _("Add the ticked sources") }}</button>
       <span class="small text-muted" id="selCount" aria-live="polite"></span>
     </div>

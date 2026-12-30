@@ -206,6 +206,11 @@ def find_topic(source: str, name: str, refresh: bool = False) -> dict | None:
     return next((t for t in topics if t["name"] == name), None)
 
 
+def names_of(topic: dict) -> dict:
+    """{language: name} of a topic: its own name is the English one."""
+    return {"en": topic["name"], **(topic.get("labels") or {})}
+
+
 def present_urls(feeds_data: dict) -> dict:
     """{normalized address: category} of the feeds already in feeds.json."""
     return {normalized_url(f.get("url", "")): c["name"] for c in feeds_data.get("categories", []) for f in c.get("feeds", [])}
@@ -233,8 +238,11 @@ def add_to(feeds_data: dict, source: str, topic: dict, category: str, chosen: li
         cat = next((c for c in feeds_data["categories"] if c["name"] == category), None)
         if cat is None:
             cat = {"name": category, "emoji": topic.get("emoji", "📁"), "feeds": []}
-            if category == topic["name"]:
-                cat.update({k: topic[k] for k in ("labels", "color") if topic.get(k)})
+            names = names_of(topic)
+            if category in names.values():
+                # Named in the language of the interface: the newsletters of the other languages keep their own name
+                labels = {code: name for code, name in names.items() if name != category}
+                cat.update({k: v for k, v in (("labels", labels), ("color", topic.get("color"))) if v})
             feeds_data["categories"].append(cat)
         cat.setdefault("feeds", []).extend(new)
     return len(new), skipped

@@ -152,7 +152,7 @@ def feeds_page(request: Request, _=Depends(verify)):
         "category_readers": {c["name"]: sum(1 for cats in reader_cats if c["name"] in cats)
                              for c in feeds_data.get("categories", [])},
         "feed_health": feed_health,
-        "label_languages": {k: v for k, v in config.LANGUAGES.items() if k != "en"},
+        "label_languages": config.LANGUAGES,
         "source_language_options": source_language_options(feeds_data, extra=config.OTHER_SOURCE_LANGUAGES),
         "version": config.APP_VERSION,
     })
@@ -191,7 +191,7 @@ async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
         raise HTTPException(status_code=404, detail="Category not found")
     if new_name != cat_name and any(c["name"] == new_name for c in data["categories"]):
         return RedirectResponse(f"/feeds?toast={quote(t(request, 'A category with this name already exists.'))}&toast_type=danger", status_code=303)
-    labels = {code: str(form.get(f"label_{code}", "")).strip()[:80] for code in config.LANGUAGES if code != "en"}
+    labels = {code: str(form.get(f"label_{code}", "")).strip()[:80] for code in config.LANGUAGES}
     labels = {k: v for k, v in labels.items() if v}
     if labels:
         cat["labels"] = labels
@@ -492,6 +492,7 @@ def catalog_page(request: Request, source: str = "", topic: str = "", _=Depends(
                  "present": present.get(feed_catalog.normalized_url(f["url"]))} for f in found["feeds"]]
         return templates.TemplateResponse(request, "feed_catalog_topic.html", {
             **context, "source": source, "topic": found, "rows": rows, "batch": feed_catalog.CHECK_BATCH,
+            "topic_names": list(feed_catalog.names_of(found).values()),
             "categories": sorted((c["name"] for c in feeds_data.get("categories", [])), key=feed_catalog.sort_key),
         })
     kagi = feed_catalog.kagi()

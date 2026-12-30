@@ -89,6 +89,7 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
 
     button = page.locator("#importBtn")
     assert button.is_disabled()
+    assert page.locator("#newCategory").input_value() == "Énergie"   # in the language of the interface
     rows.nth(1).locator(".row-check").check()
     rows.nth(13).locator(".row-check").check()
     picture("topic")
@@ -100,7 +101,7 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
     button.click()
     page.wait_for_url("**/feeds")
     page.locator("#toastContainer .toast.show", has_text="2 source(s)").wait_for(state="visible")
-    category = next(c for c in json.loads((data / "feeds.json").read_text())["categories"] if c["name"] == "Energy")
+    category = next(c for c in json.loads((data / "feeds.json").read_text())["categories"] if c["name"] == "Énergie")
     assert [f["name"] for f in category["feeds"]] == ["Site 1", "Site 13"], category
     assert all(f["origin"] == "kagi" and f["language"] == "fr" for f in category["feeds"]), category
 
