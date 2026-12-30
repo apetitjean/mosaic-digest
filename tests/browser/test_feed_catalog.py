@@ -33,6 +33,7 @@ class Sites(BaseHTTPRequestHandler):
         if self.path == "/kagi.json":
             body = json.dumps({
                 "Energy": {"source_language": "en", "display_names": {"fr": "Énergie"}, "feeds": [f"{base}/feed/{i}" for i in range(FEEDS)]},
+                "France": {"category_type": "topic", "source_language": "fr", "display_names": {}, "feeds": ["https://french.example/feed"]},
                 "Fußball": {"source_language": "de", "display_names": {}, "feeds": ["https://german.example/feed"]},
             })
         elif self.path == "/feed/13" and not dead_answers["ok"]:
@@ -62,8 +63,13 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
     page.get_by_role("link", name="Parcourir le catalogue").click()
     topics = page.locator("#kagiTopics .topic:not(.d-none)")
     assert topics.count() == 2
+    places = page.locator("#kagiPlaces")
+    assert not places.get_by_role("link", name="France").is_visible() and places.is_visible()   # folded, below the topics
+    page.locator("#topicSearch").fill("fran")   # found by the search, which unfolds them
+    places.get_by_role("link", name="France").wait_for(state="visible")
+    assert topics.count() == 0
     page.locator("#topicSearch").fill("energie")   # without the accent
-    assert topics.count() == 1
+    assert topics.count() == 1 and not places.is_visible()
     page.locator("#topicSearch").fill("")
     page.locator("#topicLanguage").select_option("de")
     assert "Fußball" in topics.first.inner_text()

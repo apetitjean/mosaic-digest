@@ -58,8 +58,16 @@
       <div class="col small text-muted align-self-center" id="topicCount" aria-live="polite"></div>
     </div>
     <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2" id="kagiTopics">
-      {% for c in kagi.topics %}{{ topic_link('kagi', c) }}{% endfor %}
+      {% for c in kagi.topics if c not in kagi.places %}{{ topic_link('kagi', c) }}{% endfor %}
     </div>
+    {% if kagi.places %}
+    <details class="mt-3" id="kagiPlaces">
+      <summary class="mb-2">{{ _("Countries and regions") }} <span class="badge bg-secondary" id="placeCount">{{ kagi.places|length }}</span></summary>
+      <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-2">
+        {% for c in kagi.places %}{{ topic_link('kagi', c) }}{% endfor %}
+      </div>
+    </details>
+    {% endif %}
     {% else %}
     <div class="alert alert-warning py-2 small mb-0">{{ _("The list could not be downloaded. Check that the Mosaic server has Internet access, then reload the page.") }}</div>
     {% endif %}
@@ -72,18 +80,25 @@
   var search = document.getElementById('topicSearch');
   if (!search) return;
   var language = document.getElementById('topicLanguage');
-  var topics = Array.from(document.querySelectorAll('#kagiTopics .topic'));
+  var topics = Array.from(document.querySelectorAll('#kagiTopics .topic, #kagiPlaces .topic'));
+  var places = document.getElementById('kagiPlaces');
   // "energie" finds "Énergie"
   function plain(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
   topics.forEach(function(el) { el.plainText = plain(el.dataset.search); });
   function filter() {
-    var words = plain(search.value).split(/\s+/).filter(Boolean), shown = 0;
+    var words = plain(search.value).split(/\s+/).filter(Boolean), shown = 0, shownPlaces = 0;
     topics.forEach(function(el) {
       var ok = (!language.value || el.dataset.language === language.value) && words.every(function(w) { return el.plainText.includes(w); });
       el.classList.toggle('d-none', !ok);
-      if (ok) shown++;
+      if (ok && places && places.contains(el)) shownPlaces++;
+      else if (ok) shown++;
     });
     document.getElementById('topicCount').textContent = {{ _("{n} topics")|tojson }}.replace('{n}', shown);
+    if (!places) return;
+    // Folded, except when a search or a language finds something in it
+    document.getElementById('placeCount').textContent = shownPlaces;
+    places.classList.toggle('d-none', shownPlaces === 0);
+    places.open = shownPlaces > 0 && (words.length > 0 || language.value !== '');
   }
   search.addEventListener('input', filter);
   language.addEventListener('change', filter);

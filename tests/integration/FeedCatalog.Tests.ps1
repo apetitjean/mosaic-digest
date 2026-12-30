@@ -21,6 +21,10 @@ Describe 'Feed catalogue (issue #8)' -Skip:$skipUi -Because 'the web interface r
             'Space' = @{ category_type = 'topic'; source_language = 'en'; display_names = @{ en = 'Space'; fr = 'Espace' }
                 feeds = @("$m/good.xml", "$m/other.xml", "$m/dead.xml", 'https://news.google.com/rss/search?q=space', 'https://already.example/feed/', 'https://space.example/rss?type=News Item', 12, 'ftp://example.org/feed', 'javascript:alert(1)', 'http://192.168.1.1/admin', 'http://localhost/x', 'http://[::1]/x') }
             '<img src=x>' = @{ category_type = 'topic'; source_language = 'de'; display_names = @{}; feeds = @('https://german.example/feed') }
+            'France' = @{ category_type = 'topic'; source_language = 'fr'; display_names = @{}; feeds = @('https://french.example/feed') }
+            'Switzerland (FR)' = @{ category_type = 'topic'; source_language = 'fr'; display_names = @{}; feeds = @('https://swiss.example/feed') }
+            'Atlantis | North' = @{ category_type = 'region'; source_language = 'en'; display_names = @{}; feeds = @('https://atlantis.example/feed') }
+            'Healthcare | USA' = @{ category_type = 'topic'; source_language = 'en'; display_names = @{ fr = 'Économie de la santé' }; feeds = @('https://health.example/feed') }
             'Broken topic' = 'not a topic'
         } | ConvertTo-Json -Depth 5
         $script:mock.Routes['/kagi.json'] = $script:kagi
@@ -74,6 +78,24 @@ Describe 'Feed catalogue (issue #8)' -Skip:$skipUi -Because 'the web interface r
             (Get-CatalogPage -Lang 'fr').Content | Should-MatchString 'Parcourir le catalogue'
             (Get-CatalogPage -Lang 'fr').Content | Should-MatchString '>\s*Espace\s*<'
             (Get-CatalogPage).Content | Should-MatchString '>\s*Space\s*<'
+        }
+
+        It 'sets the countries and regions apart, folded below the topics' {
+            $topics, $places = (Get-CatalogPage).Content -split '<details[^>]*id="kagiPlaces"'
+            foreach ($name in 'France', 'Switzerland (FR)', 'Atlantis | North') {
+                $places | Should-BeLikeString "*<span>$name</span>*"
+                $topics | Should-NotBeLikeString "*<span>$name</span>*"
+            }
+            $topics | Should-BeLikeString '*<span>Healthcare | USA</span>*'
+            $places | Should-NotBeLikeString '*<span>Healthcare | USA</span>*'
+        }
+
+        It 'sorts the topics and the categories alphabetically, without regard to accents and capitals' {
+            $html = ((Get-CatalogPage -Lang 'fr').Content -split 'id="kagiTopics"')[1]
+            $html.IndexOf('<span>Économie de la santé</span>') | Should-BeLessThan $html.IndexOf('<span>Espace</span>')
+            @{ categories = @('Zoo', 'Énergie', 'espace', 'Auto' | ForEach-Object { @{ name = $_; feeds = @() } }) } | ConvertTo-Json -Depth 6 | Set-Content "$script:data/feeds.json"
+            $options = [regex]::Matches((Get-CatalogPage '?source=kagi&topic=Space').Content, '<option value="([^"]+)"') | ForEach-Object { $_.Groups[1].Value }
+            ($options -join ', ') | Should-BeString 'Auto, Énergie, espace, Zoo'
         }
 
         It 'escapes what the list contains' {

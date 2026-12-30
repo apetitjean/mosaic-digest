@@ -14,6 +14,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -32,6 +33,27 @@ CHECK_BATCH = 12               # feeds read by one request of the page
 SOURCES = ("mosaic", "kagi")
 # Sites that republish articles of others
 AGGREGATORS = ("news.google.com", "reddit.com")
+# Kagi calls almost every country a "topic": the page sets these names apart, with the "region" and "city" entries.
+# A place missing here is only shown among the topics.
+PLACES = frozenset(" ".join(p.split()) for p in """
+Afghanistan, Albania, Algeria, Andorra, Angola, Antigua and Barbuda, Argentina, Armenia, Australia, Austria, Azerbaijan, Bahamas,
+Bahrain, Bangladesh, Barbados, Belarus, Belgium, Belize, Benin, Bhutan, Bolivia, Bosnia and Herzegovina, Botswana, Brazil, Brunei, Bulgaria,
+Burkina Faso, Burundi, Cambodia, Cameroon, Canada, Cape Verde, Central African Republic, Chad, Chile, China, Colombia, Comoros, Congo,
+Costa Rica, Croatia, Cuba, Cyprus, Czech Republic, Czechia, DR Congo, Denmark, Djibouti, Dominica, Dominican Republic, Ecuador, Egypt,
+El Salvador, Equatorial Guinea, Eritrea, Estonia, Eswatini, Ethiopia, Fiji, Finland, France, Gabon, Gambia, Georgia, Germany, Ghana, Greece,
+Greenland, Grenada, Guatemala, Guinea, Guinea-Bissau, Guyana, Haiti, Honduras, Hong Kong, Hungary, Iceland, India, Indonesia, Iran, Iraq,
+Ireland, Israel, Italy, Ivory Coast, Jamaica, Japan, Jordan, Kazakhstan, Kenya, Kiribati, Kosovo, Kuwait, Kyrgyzstan, Laos, Latvia, Lebanon,
+Lesotho, Liberia, Libya, Liechtenstein, Lithuania, Luxembourg, Macau, Madagascar, Malawi, Malaysia, Maldives, Mali, Malta, Marshall Islands,
+Mauritania, Mauritius, Mexico, Micronesia, Moldova, Monaco, Mongolia, Montenegro, Morocco, Mozambique, Myanmar, Namibia, Nauru, Nepal,
+Netherlands, New Zealand, Nicaragua, Niger, Nigeria, North Korea, North Macedonia, Norway, Oman, Pakistan, Palau, Palestine, Panama,
+Papua New Guinea, Paraguay, Peru, Philippines, Poland, Portugal, Puerto Rico, Qatar, Romania, Russia, Rwanda, Samoa, San Marino, Saudi Arabia,
+Senegal, Serbia, Seychelles, Sierra Leone, Singapore, Slovakia, Slovenia, Solomon Islands, Somalia, South Africa, South Korea, South Sudan,
+Spain, Sri Lanka, Sudan, Suriname, Sweden, Switzerland, Syria, Taiwan, Tajikistan, Tanzania, Thailand, Timor-Leste, Togo, Tonga,
+Trinidad and Tobago, Tunisia, Turkey, Turkmenistan, Tuvalu, UK, USA, Uganda, Ukraine, United Arab Emirates, United Kingdom, United States,
+Uruguay, Uzbekistan, Vanuatu, Vatican City, Venezuela, Vietnam, Yemen, Zambia, Zimbabwe,
+Africa, Asia, Caribbean, Central America, Central and South America, Europe, Latin America, Middle East, North America, Oceania, South America,
+Madeira Island, North Carolina
+""".split(","))
 
 _YT_VIDEO_RE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})", re.I)
 _TRACKING_RE = re.compile(r"(utm_[^=]*|fbclid|gclid|mc_cid|mc_eid|ref|ref_src|cmpid|xtor)(=|$)", re.I)
@@ -62,6 +84,17 @@ def host_of(url: str) -> str:
 def is_aggregator(url: str) -> bool:
     host = host_of(url)
     return any(host == a or host.endswith("." + a) for a in AGGREGATORS)
+
+
+def is_place(topic: dict) -> bool:
+    """A country, a region or a city ("France", "Germany | Berlin", "Switzerland (FR)"), not a subject ("Healthcare | USA")."""
+    name = re.sub(r"\s*\([^)]*\)$", "", topic["name"].split("|")[0].strip()).removeprefix("The ")
+    return topic.get("kind") in ("region", "city") or name in PLACES
+
+
+def sort_key(text: str) -> str:
+    """Alphabetical order for a reader: "Énergie" with the E, capitals ignored."""
+    return "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c)).casefold()
 
 
 def _url() -> str:
@@ -102,6 +135,7 @@ def _read_kagi(raw) -> list[dict]:
             "name": _clean(name, 120),
             "labels": {str(k): _clean(v, 120) for k, v in names.items() if k in config.LANGUAGES and k != "en" and isinstance(v, str) and v.strip()},
             "language": _clean(entry.get("source_language"), 10).lower(),
+            "kind": _clean(entry.get("category_type"), 20),
             "feeds": feeds,
         })
     if not topics:

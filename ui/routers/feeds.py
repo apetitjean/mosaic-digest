@@ -492,14 +492,15 @@ def catalog_page(request: Request, source: str = "", topic: str = "", _=Depends(
                  "present": present.get(feed_catalog.normalized_url(f["url"]))} for f in found["feeds"]]
         return templates.TemplateResponse(request, "feed_catalog_topic.html", {
             **context, "source": source, "topic": found, "rows": rows, "batch": feed_catalog.CHECK_BATCH,
-            "categories": [c["name"] for c in feeds_data.get("categories", [])],
+            "categories": sorted((c["name"] for c in feeds_data.get("categories", [])), key=feed_catalog.sort_key),
         })
     kagi = feed_catalog.kagi()
-    kagi["topics"] = sorted(kagi["topics"], key=lambda c: label(c).casefold())
+    kagi["topics"] = sorted(kagi["topics"], key=lambda c: feed_catalog.sort_key(label(c)))
+    kagi["places"] = [c for c in kagi["topics"] if feed_catalog.is_place(c)]
     names = {**config.OTHER_SOURCE_LANGUAGES, **config.LANGUAGES}
     languages = {c["language"]: names.get(language_code(c["language"]), c["language"]) for c in kagi["topics"] if c["language"]}
     return templates.TemplateResponse(request, "feed_catalog.html", {
-        **context, "mosaic": feed_catalog.mosaic(), "kagi": kagi, "languages": dict(sorted(languages.items(), key=lambda x: x[1].casefold())),
+        **context, "mosaic": feed_catalog.mosaic(), "kagi": kagi, "languages": dict(sorted(languages.items(), key=lambda x: feed_catalog.sort_key(x[1]))),
     })
 
 
