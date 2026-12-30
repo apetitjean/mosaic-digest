@@ -7,9 +7,19 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ### Added
 - Feeds page › *Browse the catalogue*: find sources by topic and add them to a category (#8). Two separate lists: a selection shipped with Mosaic (132 sources, 40 of them in French), and the public catalogue of [Kagi News](https://github.com/kagisearch/kite-public) (about 225 topics and 11,000 feeds, MIT licence), downloaded when the page is opened, at most once a day; its countries and regions are folded below the topics. Opening a topic shows the name, language, latest article and titles of each feed; one that does not answer cannot be added, nor one already present. A new category is named in the language of the interface, and keeps its names in the other languages for their newsletters. The site and the origin of each feed are always shown, also on the Feeds page after the import. Nothing is added without a click.
 
+### Changed
+- Scheduled newsletters start according to the time the last two generations of the subscriber took, instead of always 25 minutes before the delivery time: earlier with a slow model, later with a fast one, and one after the other when several are due at the same time. They still leave as soon as they are ready, about 5 minutes before the delivery time. A subscriber without history keeps the 25 minutes.
+- Queue: *Generate now* comes right after the newsletter being generated, before the scheduled ones, and moves a newsletter already waiting to the front. The scheduled ones follow by delivery time.
+- One scheduled newsletter a day for each subscriber: changing the delivery time after it has left no longer sends a second one (use *Generate now*).
+- The page of a subscriber and *Generate now* announce times worked out from the past generations.
+
 ### Fixed
 - Feeds page › *Rename*: the name shown in the English newsletters can be set too, for a category named in another language.
 - A feed with blank lines before its XML declaration was refused as invalid by the newsletter.
+- Dashboard: *Running* and *Queue #* were never shown.
+- A newsletter was lost when the worker was stopped at the exact minute of its start; it is now caught up until its delivery time.
+- A disabled subscriber no longer takes a place in the queue.
+- A generation for a delivery just after midnight started the day before, and its archive had the wrong date.
 
 ## [1.8.4] - 2026-12-27
 

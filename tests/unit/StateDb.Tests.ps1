@@ -182,3 +182,51 @@ Describe 'Subscribers renamed or deleted, backup' {
         } finally { $env:MOSAIC_DB = $saved }
     }
 }
+
+Describe 'Durations of the last generations (run-durations)' {
+    BeforeAll {
+        # One record: start "HH:mm" on a day of December 2026, duration in seconds
+        function Add-TestRun($Root, [string]$User, [int]$Day, [string]$Start, [int]$Seconds, [string]$Result = 'sent', [string]$Variant = 'default') {
+            $s = [datetime]::new(2026, 12, $Day) + [timespan]$Start
+            $f = { param($d) $d.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) }
+            [void](Invoke-StateDb -Root $Root -Command 'run-add' -Data @{ record = @{ user = $User; date = (& $f $s).Substring(0, 10); variant = $Variant
+                started = (& $f $s); finished = (& $f $s.AddSeconds($Seconds)); result = $Result } })
+        }
+        function Get-TestDuration($Root) { Invoke-StateDb -Root $Root -Command 'run-durations' }
+    }
+
+    It 'gives the longest of the last 2 generations, in minutes rounded up' {
+        $root = New-Root
+        Add-TestRun $root 'a' 4 '06:00' 6000   # the 3rd from the end: forgotten
+        Add-TestRun $root 'a' 5 '06:00' 300
+        Add-TestRun $root 'a' 6 '06:00' 421 'failed'
+        Add-TestRun $root 'b' 6 '06:00' 60
+        $r = Get-TestDuration $root
+        $r.a | Should-Be 8
+        $r.b | Should-Be 1
+    }
+
+    It 'leaves out the tests and the newsletters without content' {
+        $root = New-Root
+        Add-TestRun $root 'a' 1 '06:00' 300
+        Add-TestRun $root 'a' 2 '06:00' 3000 'dry-run'
+        Add-TestRun $root 'a' 3 '06:00' 3000 'skipped'
+        (Get-TestDuration $root).a | Should-Be 5
+    }
+
+    It 'counts the variants of one generation together, two generations of a day apart' {
+        $root = New-Root
+        # The start of a variant is moved back by the collection time: it overlaps the variant before
+        Add-TestRun $root 'a' 1 '06:00' 600 'sent' 'a'
+        Add-TestRun $root 'a' 1 '06:09' 660 'sent' 'b'
+        Add-TestRun $root 'a' 1 '09:00' 300
+        (Get-TestDuration $root).a | Should-Be 20
+    }
+
+    It 'never gives more than 180 minutes, and nothing without history' {
+        $root = New-Root
+        @((Get-TestDuration $root).PSObject.Properties).Count | Should-Be 0
+        Add-TestRun $root 'a' 1 '06:00' 36000
+        (Get-TestDuration $root).a | Should-Be 180
+    }
+}

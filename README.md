@@ -123,7 +123,7 @@ Ollama:
 - on another machine: its address (that Ollama must listen beyond `localhost` too);
 - none yet: `docker compose --profile ollama up -d`, then `docker compose exec ollama ollama pull gemma4:e4b` and `… pull gemma4:e2b`, and `http://ollama:11434` as the Ollama address (CPU only as written).
 
-More readers are added on the web interface; **Generate now** on their page starts a newsletter at once. Update: `git pull && docker compose up -d --build`.
+More readers are added on the web interface; **Generate now** on their page starts a newsletter at once, or right after the one being generated. Update: `git pull && docker compose up -d --build`.
 
 Settings renamed by an update are migrated by the worker when it starts: it rewrites `.env` and each `profile.json` that still use an old name, after copying the file as `<file>.pre-migration-<date>`, and writes one `[MIGRATION]` line per change in the log. Until then the old names keep working, and the configuration check lists them. To see what would change first: `docker compose run --rm worker pwsh tools/Update-MosaicConfig.ps1 -WhatIf`. Renamed in 1.5.0 (old names read until 2.0): `OLLAMA_MODEL_RESUMES`, `OLLAMA_NUM_CTX_RESUMES`, `OLLAMA_THINK_RESUMES`, `DEFAULT_RESUMES_PROVIDER`, `RESUME_BATCH_SIZE` (now `…_SUMMARIES`, `SUMMARY_BATCH_SIZE`); in `profile.json`, `a_retenir_max` (now `highlights_max`), `think_resumes`, `or_resumes_model`, and `resumes_provider` / `resumes_model` in `compare_variants` (now `…summaries…`).
 
@@ -293,7 +293,7 @@ Fields (only `name` and `email` are required):
 | `source_languages` | `[]` | Languages of the sources the reader receives (ISO 639-1 codes, e.g. `["fr", "ru"]`); empty = every language. See *Feeds and categories* for how the language of an item is known |
 | `include_unknown_language` | `true` | With `source_languages` set: keep the items whose language stays unknown (`false` drops them) |
 | `highlights_max` | `3` | Number of highlights (1-5) |
-| `delivery_time` | — | Delivery time `"HH:MM"` (local time, `00:00` to `23:59`; empty = no scheduled delivery). The interface refuses any other value and saves nothing |
+| `delivery_time` | — | Delivery time `"HH:MM"` (local time, `00:00` to `23:59`; empty = no scheduled delivery). The generation starts early enough to be ready about 5 minutes before, from the time the last two took (25 minutes before for a new reader), and the newsletter leaves as soon as it is ready. The interface refuses any other value and saves nothing |
 | `frequency` / `weekly_day` | `daily` / `5` | `daily` (Mon-Sat + Sunday digest) or `weekly` (on `weekly_day`, 0 = Monday) |
 | `feed_overrides` | `{}` | Per-feed overrides |
 | `description` | `""` | Reader profile injected in the scoring prompt and in every summaries batch (a longer text makes every generation longer); max 4000 characters: a longer text is refused, never cut |
