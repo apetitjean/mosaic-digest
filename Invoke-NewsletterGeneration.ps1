@@ -99,7 +99,6 @@ $YtCacheMaxHours    = if ($cfg['YT_CACHE_MAX_HOURS'])    { [double]$cfg['YT_CACH
 . (Join-Path $PSScriptRoot 'lib/Mosaic.Selection.ps1')
 $DescMaxLen  = if ($cfg['DESC_MAX_LEN']) { [int]$cfg['DESC_MAX_LEN'] } else { 200 }
 $LogFile     = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else { "/var/log/newsletter.log" }
-$script:FetchErrorCount = 0
 # LOG_LEVEL=DEBUG adds the raw LLM answers and the details of the scoring (troubleshooting); INFO by default
 $LogDebug    = ($cfg['LOG_LEVEL'] -as [string]) -match '^\s*debug\s*$'
 $FeedsFile   = "$BaseDir/feeds.json"
@@ -137,7 +136,6 @@ $script:TrackingUrl = if ($cfg['TRACKING_URL']) { $cfg['TRACKING_URL'].TrimEnd('
 function Write-Log {
     param([string]$Message, [string]$Level = "INFO", [string]$UserName = "")
     if ($Level -eq "DEBUG" -and -not $script:LogDebug) { return }
-    if ($Message.StartsWith('Fetch error [')) { $script:FetchErrorCount++ }
     $prefix = if ($UserName) { "[$UserName] " } else { "" }
     $entry  = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Level] $prefix$Message"
     Add-Content -Path $script:LogFile -Value $entry -Encoding UTF8
@@ -224,42 +222,14 @@ if (-not (Test-Path $FeedsFile) -and (Test-Path "$BaseDir/feeds.example.json")) 
 if (-not (Test-Path $FeedsFile)) { Write-Log "Feeds file missing: $FeedsFile" -Level "ERROR"; exit 1 }
 
 $feedsConfig = Get-Content $FeedsFile -Raw | ConvertFrom-Json
-$allArticles = [System.Collections.Specialized.OrderedDictionary]::new()
+$collection    = Read-FeedCategory -Category $feedsConfig.categories -HoursBack $HoursBack -HoursBackYoutube $HoursBackYoutube -MaxPerFeed $MaxPerFeed
+$allArticles   = $collection.Articles
+$sourceResults = $collection.Sources
 
-$totalRss = 0; $totalYt = 0; $fluxRss = 0; $fluxYt = 0
-$sourceResults = [System.Collections.ArrayList]::new()
-foreach ($category in $feedsConfig.categories) {
-    $catItems = [System.Collections.Generic.List[PSCustomObject]]::new()
-    Write-Log "── 📂 $($category.name) ──"
-    foreach ($feed in $category.feeds) {
-        # Skip non-RSS YouTube URLs (@handle pages, etc.)
-        if ($feed.url -match 'youtube\.com' -and $feed.url -notmatch 'youtube\.com/feeds/videos\.xml') {
-            Write-Log "  [WARN] Feed skipped (non-RSS YouTube URL): $($feed.name) — $($feed.url)" -Level WARN
-            continue
-        }
-        $isYt = $feed.url -match 'youtube\.com/feeds/videos\.xml'
-        $feedType  = if ($isYt) { "YouTube" } else { "RSS" }
-        $feedHours = if ($isYt) { $HoursBackYoutube } else { $HoursBack }
-        $fetchErrorsBefore = $script:FetchErrorCount
-        $items = Get-FeedItem -Url $feed.url -FeedName $feed.name `
-                               -HoursBack $feedHours -MaxItems $MaxPerFeed -FeedType $feedType -Language "$($feed.language)"
-        [void]$sourceResults.Add([pscustomobject]@{
-            Url = [string]$feed.url; Type = $feedType; Category = [string]$category.name
-            Failed = $script:FetchErrorCount -gt $fetchErrorsBefore
-        })
-        if ($items) {
-            foreach ($item in $items) { $catItems.Add($item) }
-            if ($isYt) { $totalYt += $items.Count; $fluxYt++ } else { $totalRss += $items.Count; $fluxRss++ }
-        }
-    }
-    $allArticles[$category.name] = $catItems
-}
-
-$totalCollected = 0
-foreach ($v in $allArticles.Values) { $totalCollected += @($v).Count }
+$totalCollected = $collection.RssArticles + $collection.Videos
 $timeCollecte = $sw.Elapsed
 Write-Log "[YouTube] feeds: $($script:YtStats.cache) from cache, $($script:YtStats.direct) live, $($script:YtStats.fallback) from the fallback cache, $($script:YtStats.failed) failed"
-Write-Log "Collection done: $totalCollected articles in $(Format-Elapsed $timeCollecte) — [RSS] $totalRss art. ($fluxRss feeds) · [YouTube] $totalYt videos ($fluxYt feeds)"
+Write-Log "Collection done: $totalCollected articles in $(Format-Elapsed $timeCollecte) — [RSS] $($collection.RssArticles) art. ($($collection.RssFeeds) feeds) · [YouTube] $($collection.Videos) videos ($($collection.YoutubeFeeds) feeds)"
 
 # ── User loop ────────────────────────────────────────────────────────
 if (-not (Test-Path $UsersDir)) { Write-Log "Users folder missing: $UsersDir" -Level "ERROR"; exit 1 }
