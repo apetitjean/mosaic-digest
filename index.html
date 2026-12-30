@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.1: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.2: see CHANGELOG.md of the gh-pages branch -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -333,6 +333,7 @@ docker compose up -d
         <ul>
           <li><b>weather and tides</b>: Open-Meteo receives the town of the reader, api-maree.fr the nearest port;</li>
           <li><b>a cloud model</b>: the provider receives the items to score and summarise, and the reader's description;</li>
+          <li><b>the feed catalogue</b>: opening it downloads the public list of Kagi News from GitHub, at most once a day; opening a topic then contacts each of its sites, to show their names and latest articles;</li>
           <li><b>installing a model</b> from the interface: its size is read from the Ollama library, then Ollama downloads it;</li>
           <li><b>open tracking</b>, off by default: an invisible image tells your own Cloudflare account that a newsletter was opened.</li>
         </ul>
@@ -340,7 +341,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Which sources can I follow?</summary>
-        <p>Any site that publishes an RSS or Atom feed (most news sites and blogs), and YouTube channels, added from their address or imported in one go from your Google subscriptions. Mosaic offers about a hundred checked sources to start with, sorted by topic. A site without a feed cannot be followed for now.</p>
+        <p>Any site that publishes an RSS or Atom feed (most news sites and blogs), and YouTube channels, added from their address or imported in one go from your Google subscriptions. Mosaic offers about a hundred checked sources to start with, sorted by topic, and a catalogue to find more: a selection of 132 sources, 40 of them in French, and the public list of Kagi News, about 11,000 feeds that Mosaic does not check. A site without a feed cannot be followed for now.</p>
       </details>
       <details>
         <summary>Can the AI get it wrong?</summary>

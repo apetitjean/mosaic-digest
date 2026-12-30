@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.1: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.2: see CHANGELOG.md of the gh-pages branch -->
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -334,6 +334,7 @@ docker compose up -d
         <ul>
           <li><b>la météo et les marées</b> : Open-Meteo reçoit la commune de l'abonné, api-maree.fr le port le plus proche ;</li>
           <li><b>un modèle dans le cloud</b> : le fournisseur reçoit les articles à noter et à résumer, et la description de l'abonné ;</li>
+          <li><b>le catalogue de flux</b> : l'ouvrir télécharge la liste publique de Kagi News sur GitHub, au plus une fois par jour ; ouvrir un thème contacte ensuite chacun de ses sites, pour montrer leur nom et leurs derniers articles ;</li>
           <li><b>l'installation d'un modèle</b> depuis l'interface : sa taille est lue dans la bibliothèque d'Ollama, puis Ollama le télécharge ;</li>
           <li><b>le suivi des ouvertures</b>, désactivé par défaut : une image invisible signale à votre propre compte Cloudflare qu'une newsletter a été ouverte.</li>
         </ul>
@@ -341,7 +342,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Quelles sources puis-je suivre ?</summary>
-        <p>Tous les sites qui publient un flux RSS ou Atom (la plupart des sites d'actualité et des blogs), et les chaînes YouTube, ajoutées depuis leur adresse ou importées en une fois depuis vos abonnements Google. Mosaic propose au départ une centaine de sources vérifiées, classées par thème. Un site sans flux ne peut pas être suivi pour l'instant.</p>
+        <p>Tous les sites qui publient un flux RSS ou Atom (la plupart des sites d'actualité et des blogs), et les chaînes YouTube, ajoutées depuis leur adresse ou importées en une fois depuis vos abonnements Google. Mosaic propose au départ une centaine de sources vérifiées, classées par thème, et un catalogue pour en trouver d'autres : une sélection de 132 sources, dont 40 françaises, et la liste publique de Kagi News, environ 11 000 flux que Mosaic ne vérifie pas. Un site sans flux ne peut pas être suivi pour l'instant.</p>
       </details>
       <details>
         <summary>L'IA peut-elle se tromper ?</summary>
