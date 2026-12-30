@@ -1,5 +1,11 @@
 # Changelog — Mosaic website
 
+## [1.2.2] - 2026-12-30 — Feed catalogue (Mosaic 1.9.0)
+
+- FAQ on privacy: the feed catalogue is listed among the optional connections (GitHub for the list of
+  Kagi News, then the sites of a topic when it is opened).
+- FAQ on sources: the catalogue, its two lists and their sizes. To be published with Mosaic 1.9.0.
+
 ## [1.2.1] - 2026-12-29 — Claims in line with what Mosaic does (#18)
 
 - FAQ on privacy: every outgoing connection is listed, those always made (feeds, e-mail, daily check for
