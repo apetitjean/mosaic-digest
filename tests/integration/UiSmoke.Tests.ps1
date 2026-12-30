@@ -297,6 +297,40 @@ Describe 'Web interface smoke test' -Skip:$skipUi -Because 'the web interface re
         }
     }
 
+    Context 'time announced for a generation' {
+        BeforeAll {
+            $db = { param($Command, $Data) [void](Invoke-StateDb -Root $script:data -Command $Command -Data $Data) }
+            . "$(Get-RepoRoot)/lib/Mosaic.State.ps1"
+            foreach ($x in @(@('alice', 8), @('bob', 12))) {
+                & $db 'run-add' @{ record = @{ user = $x[0]; date = '2026-12-12'; result = 'sent'; started = '2026-12-12T06:00:00'
+                                               finished = "2026-12-12T06:$('{0:D2}' -f $x[1]):00" } }
+            }
+            function Set-TestQueue($Running, $Queue = @()) {
+                & $db 'queue-set' @{ state = @{ queue = @($Queue); running = $Running; running_since = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss'); scheduled = @{} } }
+            }
+            function Get-Announced { [uri]::UnescapeDataString((Send-Form '/users/alice/generate' @{ from_page = 'dashboard' }).Location) }
+        }
+        AfterAll {
+            Set-TestQueue $null
+            Remove-Item "$script:data/generate-alice" -Force -ErrorAction SilentlyContinue
+        }
+
+        It 'is the one of the past generations when nothing is running' {
+            Set-TestQueue $null
+            Get-Announced | Should-MatchString 'ready in ~8 min'
+        }
+
+        It 'adds the generation in progress and the requests made before, not the scheduled ones' {
+            Set-TestQueue @{ user = 'bob'; type = 'daily' } @(@{ user = 'carl'; type = 'daily'; manual = $true }, @{ user = 'dora'; type = 'daily'; due = '2026-12-13 07:00' })
+            Get-Announced | Should-MatchString 'ready in ~40 min'   # 12 + 20 (no history) + 8
+        }
+
+        It 'is what is left when the newsletter is already being made' {
+            Set-TestQueue @{ user = 'alice'; type = 'daily' }
+            Get-Announced | Should-MatchString 'ready in ~8 min'
+        }
+    }
+
     Context 'subscribers' {
         BeforeAll {
             $script:r = Send-Form '/users' @{ name = 'Carol'; email = 'carol@example.com' }

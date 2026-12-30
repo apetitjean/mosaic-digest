@@ -2,6 +2,20 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Changed
+- Scheduled newsletters start according to the time the last two generations of the subscriber took, instead of always 25 minutes before the delivery time: earlier with a slow model, later with a fast one, and one after the other when several are due at the same time. They still leave as soon as they are ready, about 5 minutes before the delivery time. A subscriber without history keeps the 25 minutes.
+- Queue: *Generate now* comes right after the newsletter being generated, before the scheduled ones, and moves a newsletter already waiting to the front. The scheduled ones follow by delivery time.
+- One scheduled newsletter a day for each subscriber: changing the delivery time after it has left no longer sends a second one (use *Generate now*).
+- The page of a subscriber and *Generate now* announce times worked out from the past generations.
+
+### Fixed
+- Dashboard: *Running* and *Queue #* were never shown.
+- A newsletter was lost when the worker was stopped at the exact minute of its start; it is now caught up until its delivery time.
+- A disabled subscriber no longer takes a place in the queue.
+- A generation for a delivery just after midnight started the day before, and its archive had the wrong date.
+
 ## [1.8.4] - 2026-12-27
 
 ### Changed

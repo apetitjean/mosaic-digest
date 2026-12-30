@@ -5,13 +5,16 @@
 .DESCRIPTION
     1. Trigger files of the "Generate now" button: <MOSAIC_DIR>/generate-<dirname> -> "daily" job.
     2. Scheduled generations, from each profile.json (delivery_time, frequency, weekly_day), in the
-       MOSAIC_TIMEZONE time zone (.env, re-read at each pass; default Europe/Paris, daylight saving time handled). Generation starts
-       25 minutes before delivery_time. `frequency` is compared case-insensitively:
+       MOSAIC_TIMEZONE time zone (.env, re-read at each pass; default Europe/Paris, daylight saving time handled).
+       The start is worked out from the past durations of each subscriber (Get-GenerationPlan), so that the
+       newsletter is ready 5 minutes before delivery_time. One scheduled newsletter per subscriber and delivery
+       day. `frequency` is compared case-insensitively:
        - "weekly": only on weekly_day (0 = Monday ... 6 = Sunday) -> regular newsletter, never a digest;
        - anything else ("daily"): Monday to Saturday -> regular newsletter; Sunday -> weekly digest
          (Invoke-DigestGeneration.ps1, which falls back to the regular newsletter when it cannot send).
-    3. Global queue (state database, issue #22): one generation at a time, to avoid Ollama contention.
-       Entries: { "user": "<dirname>", "type": "daily" | "digest" }.
+    3. Global queue (state database, issue #22): one generation at a time, to avoid Ollama contention, never
+       interrupted. The requests of "Generate now" come first, then the earliest delivery.
+       Entries: { "user": "<dirname>", "type": "daily" | "digest", "due": "yyyy-MM-dd HH:mm" | "", "manual": bool }.
     4. Report of the newsletters for the administrator, on the days and at the time chosen (issue #29).
 
     Environment: MOSAIC_DIR (default: parent folder of tools/), MOSAIC_TIMEZONE (when .env sets none), MOSAIC_LOG_FILE
@@ -33,7 +36,10 @@ $script:SchedLogFile  = if ($env:MOSAIC_LOG_FILE) { $env:MOSAIC_LOG_FILE } else 
 # Fixed time zone (tests); empty = read MOSAIC_TIMEZONE in .env at each pass (changed from the UI without a restart)
 $script:SchedTimeZone = ''
 $script:SchedPwsh     = if ($env:PWSH) { $env:PWSH } else { (Get-Process -Id $PID).Path }
-$script:GenerationBufferMinutes = 25
+# Same values as ui/cron_utils.py (a test checks it)
+$script:DeliveryMarginMinutes = 5      # the newsletter is ready this long before its delivery time
+$script:DefaultRunMinutes     = 20     # generation time of a subscriber without history
+$script:DurationsWarned       = $false
 # Replaceable in the tests: starts the generation of a job
 $script:JobLauncher   = { param($Job) Start-GenerationJob -Job $Job }
 # Replaceable in the tests: sends the administrator report ($null = Send-HtmlMail)
@@ -48,25 +54,31 @@ function Get-JobKey($Job) { "$($Job.user):$($Job.type)" }
 
 function ConvertTo-Job($Entry) {
     # Backward compatibility: old entries were plain user names (daily jobs)
-    if ($Entry -is [string]) { return [ordered]@{ user = $Entry; type = 'daily' } }
+    if ($Entry -is [string]) { return [ordered]@{ user = $Entry; type = 'daily'; due = ''; manual = $false } }
     $type = if ($Entry.type) { [string]$Entry.type } else { 'daily' }
-    [ordered]@{ user = [string]$Entry.user; type = $type }
+    [ordered]@{ user = [string]$Entry.user; type = $type; due = [string]$Entry.due; manual = [bool]$Entry.manual }
 }
 
 # Queue state: key "scheduler.queue" of the state database (issue #22), read by the interface at any time.
 # An old queue.json is imported the first time (a damaged one is set aside and logged).
 function Get-QueueState {
-    $default = [ordered]@{ queue = @(); running = $null; running_since = $null }
+    $default = [ordered]@{ queue = @(); running = $null; running_since = $null; scheduled = $null }
     try {
         $data = Invoke-StateDb -Root $script:SchedRoot -Command 'queue-get' -Data @{ legacy = (Join-Path $script:SchedRoot 'queue.json') }
         foreach ($k in 'queue', 'running', 'running_since') {
             if (-not $data.PSObject.Properties[$k]) { return $default }
+        }
+        $scheduled = $null   # { subscriber: last delivery day queued }; $null = never written (before the adapted start)
+        if ($data.PSObject.Properties['scheduled'] -and $null -ne $data.scheduled) {
+            $scheduled = @{}
+            foreach ($x in $data.scheduled.PSObject.Properties) { $scheduled[$x.Name] = [string]$x.Value }
         }
         [ordered]@{
             queue         = @($data.queue | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-Job $_ })
             running       = if ($null -ne $data.running) { ConvertTo-Job $data.running } else { $null }
             # ConvertFrom-Json turns ISO strings into dates: keep the original text format
             running_since = if ($data.running_since -is [datetime]) { $data.running_since.ToString('yyyy-MM-ddTHH:mm:ss', [cultureinfo]::InvariantCulture) } else { $data.running_since }
+            scheduled     = $scheduled
         }
     } catch {
         Write-SchedLog "[QUEUE] Warning: queue state unreadable, resetting it. $_"
@@ -75,7 +87,7 @@ function Get-QueueState {
 }
 
 function Save-QueueState($State) {
-    $data = @{ queue = @($State.queue); running = $State.running; running_since = $State.running_since }
+    $data = @{ queue = @($State.queue); running = $State.running; running_since = $State.running_since; scheduled = $State.scheduled }
     [void](Invoke-StateDb -Root $script:SchedRoot -Command 'queue-set' -Data @{ state = $data; legacy = (Join-Path $script:SchedRoot 'queue.json') })
 }
 
@@ -105,18 +117,36 @@ function Start-GenerationJob($Job) {
     $null = [System.Diagnostics.Process]::Start($psi)
 }
 
-function Add-QueueJob([string]$User, [string]$Type = 'daily') {
-    $job = [ordered]@{ user = $User; type = $Type }
+function Add-QueueJob {
+    <# -Manual: request of "Generate now", before the scheduled ones. -Due: delivery time of a scheduled newsletter
+       ("yyyy-MM-dd HH:mm"), whose day is recorded as queued in the same write. #>
+    param([string]$User, [string]$Type = 'daily', [string]$Due = '', [switch]$Manual)
+    $job = [ordered]@{ user = $User; type = $Type; due = $Due; manual = $Manual.IsPresent }
     $key = Get-JobKey $job
     $state = Get-QueueState
-    $runningKey = if ($state.running) { Get-JobKey $state.running } else { $null }
-    if ($key -eq $runningKey -or ($state.queue | ForEach-Object { Get-JobKey $_ }) -contains $key) {
-        Write-SchedLog "[QUEUE] $key already queued or running, skipped."
-        return
+    if ($Due) {
+        if ($null -eq $state.scheduled) { $state.scheduled = @{} }
+        $state.scheduled[$User] = $Due.Substring(0, 10)
     }
-    $state.queue = @($state.queue) + @($job)
+    $waiting = @($state.queue) | Where-Object { (Get-JobKey $_) -eq $key } | Select-Object -First 1
+    if ($state.running -and (Get-JobKey $state.running) -eq $key) {
+        $message = "$key already queued or running, skipped."
+    } elseif ($waiting -and (-not $Manual -or $waiting.manual)) {
+        $message = "$key already queued or running, skipped."
+    } elseif ($waiting) {
+        $waiting.manual = $true
+        # Behind the requests already made
+        $state.queue = @(@($state.queue) | Where-Object { (Get-JobKey $_) -ne $key }) + @($waiting)
+        $message = "$key already queued, moved to the front on request."
+    } else {
+        $state.queue = @($state.queue) + @($job)
+        $message = "$key queued. Depth: $(@($state.queue).Count)"
+    }
+    # Requests first, in the order they were made; then the earliest delivery (an old entry without one: first)
+    $state.queue = @($state.queue | Where-Object { $_.manual }) +
+                   @($state.queue | Where-Object { -not $_.manual } | Sort-Object -Stable -Property { [string]$_.due })
     Save-QueueState $state
-    Write-SchedLog "[QUEUE] $key queued. Depth: $(@($state.queue).Count)"
+    Write-SchedLog "[QUEUE] $message"
 }
 
 function Invoke-QueueNext {
@@ -142,13 +172,76 @@ function Invoke-QueueNext {
     & $script:JobLauncher $job
 }
 
-function Get-StartTime([string]$DeliveryTime) {
-    # HH:MM at which the generation starts (delivery time minus the buffer); $null when invalid
-    if ($DeliveryTime -notmatch '^\s*(\d{1,2}):(\d{2})\s*$') { return $null }
+function Get-DeliveryTime([string]$Text) {
+    # "HH:MM" as a time of day; $null when invalid
+    if ($Text -notmatch '^\s*(\d{1,2}):(\d{2})\s*$') { return $null }
     $h = [int]$Matches[1]; $m = [int]$Matches[2]
     if ($h -gt 23 -or $m -gt 59) { return $null }
-    $minutes = (($h * 60 + $m - $script:GenerationBufferMinutes) % 1440 + 1440) % 1440
-    '{0:D2}:{1:D2}' -f [int][math]::Floor($minutes / 60), ($minutes % 60)
+    [timespan]::new($h, $m, 0)
+}
+
+function Get-RunDuration {
+    # Minutes of generation expected for each subscriber (state database); empty when unreadable: default for all
+    $durations = @{}
+    try {
+        $data = Invoke-StateDb -Root $script:SchedRoot -Command 'run-durations'
+        foreach ($x in $data.PSObject.Properties) { $durations[$x.Name] = [int]$x.Value }
+        $script:DurationsWarned = $false
+    } catch {
+        if (-not $script:DurationsWarned) {   # once, not every minute
+            Write-SchedLog "[SCHEDULER] Warning: past durations unreadable, $script:DefaultRunMinutes minutes used for everyone. $_"
+            $script:DurationsWarned = $true
+        }
+    }
+    $durations
+}
+
+function Get-DueDelivery {
+    <# Scheduled deliveries of today and tomorrow, from the profiles: user, type, due (local times). The day that
+       counts for `weekly_day` and the Sunday digest is the day of the delivery. #>
+    param([datetime]$Now)
+    foreach ($userDir in Get-ChildItem (Join-Path $script:SchedRoot 'users') -Directory -ErrorAction SilentlyContinue | Sort-Object Name) {
+        $profileFile = Join-Path $userDir.FullName 'profile.json'
+        if (-not (Test-Path $profileFile)) { continue }
+        # An unreadable profile is skipped silently (checked every minute: no log flood)
+        try { $p = Get-Content $profileFile -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+        try {
+            if (-not $p.delivery_time -or $p.enabled -eq $false) { continue }
+            $time = Get-DeliveryTime ([string]$p.delivery_time)
+            if ($null -eq $time) { continue }
+            $frequency = if ($p.frequency) { ([string]$p.frequency).Trim().ToLowerInvariant() } else { 'daily' }
+            $weeklyDay = if ($null -ne $p.weekly_day -and "$($p.weekly_day)" -ne '') { [int]$p.weekly_day } else { 5 }
+            foreach ($day in $Now.Date, $Now.Date.AddDays(1)) {
+                $weekday = ([int]$day.DayOfWeek + 6) % 7   # Monday = 0 ... Sunday = 6
+                if ($frequency -eq 'weekly' -and $weekday -ne $weeklyDay) { continue }
+                $type = if ($frequency -ne 'weekly' -and $weekday -eq 6) { 'digest' } else { 'daily' }
+                [pscustomobject]@{ user = $userDir.Name; type = $type; due = $day + $time }
+            }
+        } catch {
+            Write-SchedLog "[SCHEDULER] Profile skipped ($($userDir.Name)): $($_.Exception.Message)"
+        }
+    }
+}
+
+function Get-GenerationPlan {
+    <# Start time of each delivery (user, type, due), earliest delivery first. Generations run one at a time: from
+       the last delivery back to the first, each one ends before the next one starts and at the latest
+       DeliveryMarginMinutes before its delivery. Never before midnight of the delivery day: the archive, the
+       article memory and the week of the digest take the date of the run. Pure: everything comes in. #>
+    param([object[]]$Deliveries, [hashtable]$Durations)
+    $sorted = @($Deliveries | Where-Object { $_ } | Sort-Object -Property due, user)
+    $next = [datetime]::MaxValue
+    $plan = for ($i = $sorted.Count - 1; $i -ge 0; $i--) {
+        $d = $sorted[$i]
+        $minutes = if ($Durations.ContainsKey($d.user)) { $Durations[$d.user] } else { $script:DefaultRunMinutes }
+        $end = $d.due.AddMinutes(-$script:DeliveryMarginMinutes)
+        if ($next -lt $end) { $end = $next }
+        $start = $end.AddMinutes(-$minutes)
+        if ($start -lt $d.due.Date) { $start = $d.due.Date }
+        $next = $start
+        [pscustomobject]@{ user = $d.user; type = $d.type; due = $d.due; minutes = $minutes; start = $start }
+    }
+    @($plan | Sort-Object -Property due, user)
 }
 
 function Get-SchedTimeZone {
@@ -181,34 +274,29 @@ function Invoke-SchedulerTick {
             Write-SchedLog "[SCHEDULER] Trigger $($trigger.Name) ignored: no subscriber folder with that name."
             continue
         }
-        Add-QueueJob $dirname 'daily'
+        Add-QueueJob -User $dirname -Manual
     }
 
     # 2. Scheduled generations
     $local = if ($Now) { [datetime]$Now } else { Get-LocalNow }
-    $nowHm = $local.ToString('HH:mm', [cultureinfo]::InvariantCulture)
-    $weekday = ([int]$local.DayOfWeek + 6) % 7   # Monday = 0 ... Sunday = 6
-    $usersDir = Join-Path $script:SchedRoot 'users'
-    foreach ($userDir in Get-ChildItem $usersDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name) {
-        $profileFile = Join-Path $userDir.FullName 'profile.json'
-        if (-not (Test-Path $profileFile)) { continue }
-        # An unreadable profile is skipped silently (checked every minute: no log flood)
-        try { $p = Get-Content $profileFile -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop } catch { continue }
-        try {
-            if (-not $p.delivery_time) { continue }
-            $start = Get-StartTime ([string]$p.delivery_time)
-            if (-not $start -or $start -ne $nowHm) { continue }
-            $frequency = if ($p.frequency) { ([string]$p.frequency).Trim().ToLowerInvariant() } else { 'daily' }
-            $weeklyDay = if ($null -ne $p.weekly_day -and "$($p.weekly_day)" -ne '') { [int]$p.weekly_day } else { 5 }
-            if ($frequency -eq 'weekly') {
-                if ($weekday -eq $weeklyDay) { Add-QueueJob $userDir.Name 'daily' }
-            } elseif ($weekday -eq 6) {
-                Add-QueueJob $userDir.Name 'digest'
-            } else {
-                Add-QueueJob $userDir.Name 'daily'
-            }
-        } catch {
-            Write-SchedLog "[SCHEDULER] Profile skipped ($($userDir.Name)): $($_.Exception.Message)"
+    $minute = $local.Date.AddMinutes([math]::Floor($local.TimeOfDay.TotalMinutes))
+    $deliveries = @(Get-DueDelivery -Now $minute)
+    $state = Get-QueueState
+    if ($null -eq $state.scheduled) {
+        # First pass of this version: what the fixed 25 minutes have already started is not started again
+        $state.scheduled = @{}
+        foreach ($d in $deliveries) { if ($d.due.AddMinutes(-25) -lt $minute) { $state.scheduled[$d.user] = $d.due.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) } }
+        Save-QueueState $state
+    }
+    # Still to come, or due in the first minutes of the day (they start at midnight)
+    $deliveries = @($deliveries | Where-Object {
+        $_.due.ToString('yyyy-MM-dd', [cultureinfo]::InvariantCulture) -gt [string]$state.scheduled[$_.user] -and
+        ($_.due -ge $minute -or $_.due.Date.AddMinutes(10) -ge $minute) })
+    if ($deliveries.Count) {
+        foreach ($d in Get-GenerationPlan -Deliveries $deliveries -Durations (Get-RunDuration)) {
+            if ($d.start -gt $minute) { continue }
+            Write-SchedLog "[SCHEDULER] $($d.user): delivery at $($d.due.ToString('HH:mm', [cultureinfo]::InvariantCulture)), about $($d.minutes) min of generation."
+            Add-QueueJob -User $d.user -Type $d.type -Due $d.due.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture)
         }
     }
 

@@ -20,7 +20,7 @@ from core import (
     ARCHIVE_HTML_RE, LOG_FILE, USER_DIR_RE, _clamp_highlights, _config_problems, _confined,
     _normalize_frequency, _resolve_user_dir, category_names, default_newsletter_language,
     delivery_status, language_code, latest_newsletter, list_users, load_feeds, load_user,
-    read_env_value, save_user, source_language_options, state, unknown_categories, user_dirname,
+    read_env_value, ready_in_minutes, run_minutes, save_user, source_language_options, state, unknown_categories, user_dirname,
     user_job_pending,
 )
 import state_db
@@ -288,10 +288,10 @@ def user_page(username: str, request: Request, _=Depends(verify)):
     # Start time shown in the page
     delivery_time = profile.get("delivery_time", "")
     start_time_display = ""
-    start = cron_utils.calc_start_time(delivery_time) if delivery_time else None
+    expected_minutes = run_minutes(dirname)
+    start = cron_utils.calc_start_time(delivery_time, expected_minutes) if delivery_time else None
     if start:
-        sh, sm = start
-        start_time_display = f"{sh}h{sm:02d}"
+        start_time_display = "%02d:%02d" % start
 
     # Build cats_state for the feeds accordion
     all_cats_data = feeds_data.get("categories", [])
@@ -350,7 +350,8 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "highlights_min": config.HIGHLIGHTS_MIN,
         "highlights_max_allowed": config.HIGHLIGHTS_MAX,
         "start_time_display": start_time_display,
-        "generation_buffer": cron_utils.GENERATION_BUFFER_MINUTES,
+        "run_minutes": expected_minutes,
+        "delivery_margin": cron_utils.DELIVERY_MARGIN_MINUTES,
         "execution_history": execution_history,
         "latest": latest_newsletter(dirname),
         "seen_today_count": seen_today_count,
@@ -480,7 +481,7 @@ def save_user_profile(
     )
     if then == "generate":
         (config.DATA_DIR / f"generate-{dirname}").write_text(dirname, encoding="utf-8")
-        toast = "⚡ " + t(request, "Profile saved. Generation for {name} started — ready in ~{n} min.", name=profile.get("name", dirname), n=cron_utils.GENERATION_BUFFER_MINUTES)
+        toast = "⚡ " + t(request, "Profile saved. Generation for {name} started — ready in ~{n} min.", name=profile.get("name", dirname), n=ready_in_minutes(dirname))
         return RedirectResponse(f"/users/{username}?toast={quote(toast)}&toast_type=info", status_code=303)
     return RedirectResponse(f"/users/{username}?toast={quote(t(request, 'Profile saved.'))}", status_code=303)
 
@@ -521,7 +522,7 @@ def generate_now(
         if u.get("_dirname") == dirname:
             display_name = u.get("name", dirname)
             break
-    toast = quote("⚡ " + t(request, "Generation for {name} started — ready in ~{n} min.", name=display_name, n=cron_utils.GENERATION_BUFFER_MINUTES))
+    toast = quote("⚡ " + t(request, "Generation for {name} started — ready in ~{n} min.", name=display_name, n=ready_in_minutes(dirname)))
     if from_page == "dashboard":
         return RedirectResponse(f"/?toast={toast}&toast_type=info", status_code=303)
     return RedirectResponse(f"/users/{username}?toast={toast}&toast_type=info", status_code=303)

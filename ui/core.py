@@ -1,5 +1,6 @@
 """Data shared by the pages: feeds.json, subscriber folders and profiles (invariant 8), .env values, archives and delivery status."""
 import contextlib
+import datetime
 import json
 import os
 import re
@@ -7,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 from fastapi import HTTPException, Request
 import config
+import cron_utils
 import config_check
 import storage
 import i18n
@@ -181,6 +183,47 @@ def queue_state() -> dict:
     except Exception as exc:   # the interface keeps working: the queue only shows as empty
         storage._log(f"Scheduler queue unreadable: {exc}")
         return dict(state_db.QUEUE_DEFAULT)
+
+
+def run_minutes(dirname: str) -> int:
+    """Minutes a generation of this subscriber should take, from the last ones (same estimate as the scheduler)."""
+    return _run_durations().get(dirname, cron_utils.DEFAULT_RUN_MINUTES)
+
+
+def _run_durations() -> dict:
+    try:
+        with state() as conn:
+            return state_db.run_durations(conn)
+    except Exception as exc:
+        storage._log(f"Past durations unreadable: {exc}")
+        return {}
+
+
+def ready_in_minutes(dirname: str) -> int:
+    """Minutes until a newsletter asked for now is ready: the generation in progress ends first, then the requests
+    made before, then this one (order of the scheduler queue)."""
+    durations = _run_durations()
+    minutes = lambda user: durations.get(user, cron_utils.DEFAULT_RUN_MINUTES)
+    q = queue_state()
+    total = minutes(dirname)
+    running = q.get("running")
+    if isinstance(running, dict):
+        left = minutes(running.get("user"))
+        try:
+            since = datetime.datetime.strptime(str(q.get("running_since")), "%Y-%m-%dT%H:%M:%S")
+            left -= int((datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - since).total_seconds() // 60)
+        except ValueError:
+            pass
+        left = max(1, left)
+        if running.get("user") == dirname:
+            return left   # already being made: the request adds nothing
+        total += left
+    for job in q.get("queue") or []:
+        if isinstance(job, dict) and job.get("manual"):
+            if job.get("user") == dirname:
+                break
+            total += minutes(job.get("user"))
+    return total
 
 
 def delivery_status(dirname: str) -> dict:
