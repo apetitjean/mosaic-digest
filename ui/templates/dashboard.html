@@ -148,11 +148,13 @@
 <script>
 fetch('/api/status').then(function(r){return r.json();}).then(function(s){
   document.querySelectorAll('.gen-status').forEach(function(el){
-    var u=el.dataset.user;
-    if(s.running===u){
+    // Jobs are {user, type}; plain names in a queue written by an old version
+    var mine=function(j){return !!j&&(j.user||j)===el.dataset.user;};
+    var place=(s.queue||[]).findIndex(mine);
+    if(mine(s.running)){
       el.innerHTML='<span class="badge bg-success">'+{{ _("Running")|tojson }}+'</span>';
-    } else if(s.queue&&s.queue.indexOf(u)!==-1){
-      el.innerHTML='<span class="badge bg-warning text-dark">'+{{ _("Queue #")|tojson }}+(s.queue.indexOf(u)+1)+'</span>';
+    } else if(place!==-1){
+      el.innerHTML='<span class="badge bg-warning text-dark">'+{{ _("Queue #")|tojson }}+(place+1)+'</span>';
     }
   });
 });

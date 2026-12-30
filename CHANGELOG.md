@@ -9,12 +9,20 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Changed
 - Feeds page: made readable with hundreds of feeds. The categories are folded and in alphabetical order, one line each with the number of sites, YouTube channels, readers and feeds in error; those left open are remembered. A search finds a feed or a category, and filters show the feeds in error, the categories without a reader and the feeds present more than once. The address, language, test and deletion of a feed are in its details (⋯), and the page comes back to the same place after a change. It now fits a phone.
+- Scheduled newsletters start according to the time the last two generations of the subscriber took, instead of always 25 minutes before the delivery time: earlier with a slow model, later with a fast one, and one after the other when several are due at the same time. They still leave as soon as they are ready, about 5 minutes before the delivery time. A subscriber without history keeps the 25 minutes.
+- Queue: *Generate now* comes right after the newsletter being generated, before the scheduled ones, and moves a newsletter already waiting to the front. The scheduled ones follow by delivery time.
+- One scheduled newsletter a day for each subscriber: changing the delivery time after it has left no longer sends a second one (use *Generate now*).
+- The page of a subscriber and *Generate now* announce times worked out from the past generations.
 
 ### Fixed
 - Feeds page › *Rename*: the name shown in the English newsletters can be set too, for a category named in another language.
 - A feed with blank lines before its XML declaration was refused as invalid by the newsletter.
 - Some feeds that work were never read by the newsletter: those of a site that redirects https to http and back, and those of a site that sends a browser a page to solve. Mosaic now introduces itself as `mosaic-digest`, not as a browser, and the *Test* button of the Feeds page asks for a feed in the same way as a newsletter, so both get the same answer. *Test* also gives the error of the site (403, 429…).
 - Feeds page: a feed was shown in error for 7 days after a single failure, even when read again since. Only a feed whose last reading failed is now; its details say when and why.
+- Dashboard: *Running* and *Queue #* were never shown.
+- A newsletter was lost when the worker was stopped at the exact minute of its start; it is now caught up until its delivery time.
+- A disabled subscriber no longer takes a place in the queue.
+- A generation for a delivery just after midnight started the day before, and its archive had the wrong date.
 
 ## [1.8.4] - 2026-12-27
 
