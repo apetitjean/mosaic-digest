@@ -75,8 +75,8 @@
                  oninput="updateStartTime(this.value)">
           <div class="form-text" id="startTimeInfo">
             {% if start_time_display %}
-            {{ _("Generation starts at") }} <strong>{{ start_time_display }}</strong>
-            ({{ _('{n} min before delivery', n=generation_buffer) }})
+            {{ _("Generation starts around") }} <strong>{{ start_time_display }}</strong>
+            ({{ _('about {n} min of generation; earlier when other newsletters come first', n=run_minutes) }})
             {% else %}
             {{ _("No automatic generation scheduled") }}
             {% endif %}
@@ -546,7 +546,8 @@
 
 {% block scripts %}
 <script>
-const GENERATION_BUFFER = {{ generation_buffer }};
+const RUN_MINUTES = {{ run_minutes }};
+const DELIVERY_MARGIN = {{ delivery_margin }};
 const OR_KNOWN_MODELS = ['google/gemini-2.5-flash', 'anthropic/claude-haiku-4.5'];
 
 function pickOrModel(pass, val) {
@@ -588,10 +589,10 @@ function updateStartTime(val) {
     return;
   }
   const [h, m] = val.split(':').map(Number);
-  const totalMin = ((h * 60 + m - GENERATION_BUFFER) % 1440 + 1440) % 1440;
+  const totalMin = Math.max(0, h * 60 + m - DELIVERY_MARGIN - RUN_MINUTES);   // never the day before
   const sh = String(Math.floor(totalMin / 60));
   const sm = String(totalMin % 60).padStart(2, '0');
-  info.innerHTML = {{ _('Generation starts at')|tojson }} + ` <strong>${sh.padStart(2, '0')}:${sm}</strong> (` + {{ _('{n} min before delivery')|tojson }}.replace('{n}', GENERATION_BUFFER) + ')';
+  info.innerHTML = {{ _('Generation starts around')|tojson }} + ` <strong>${sh.padStart(2, '0')}:${sm}</strong> (` + {{ _('about {n} min of generation; earlier when other newsletters come first')|tojson }}.replace('{n}', RUN_MINUTES) + ')';
 }
 
 function updateVidSlider(val) {

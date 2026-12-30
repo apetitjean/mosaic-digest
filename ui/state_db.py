@@ -388,6 +388,8 @@ def queue_set(conn, state: dict, legacy=None) -> None:
     _import_queue(conn, legacy)
     value = {"queue": list(state.get("queue") or []), "running": state.get("running"),
              "running_since": state.get("running_since")}
+    if isinstance(state.get("scheduled"), dict):   # last delivery day queued for each subscriber
+        value["scheduled"] = state["scheduled"]
     with _Tx(conn):
         conn.execute("INSERT OR REPLACE INTO kv (key, value, updated) VALUES ('scheduler.queue', ?, ?)",
                      (json.dumps(value, ensure_ascii=False), _now()))
@@ -467,6 +469,40 @@ def runs_between(conn, start: str, end: str, user: str = "") -> list:
     return [json.loads(r["record"]) for r in rows]
 
 
+# Generations looked at for each subscriber. Replayed on real history: more of them avoid few more late newsletters
+# and, once the model gets faster, send the next ones hours too early for as many days.
+DURATION_RUNS = 2
+DURATION_MAX_MINUTES = 180   # a run gone wrong never moves the next start by more than this
+
+
+def run_durations(conn) -> dict:
+    """{subscriber: minutes} — the longest of the last two generations of each subscriber, for the start time of the
+    next one (scheduler) and the time shown by the interface. Dry runs and newsletters without content are left
+    out. One generation writes a record per variant; their times overlap (each start is moved back by the
+    collection time), which is how they are put together."""
+    out = {}
+    for user in [r["user"] for r in conn.execute("SELECT DISTINCT user FROM newsletter_runs")]:
+        rows = conn.execute("SELECT started, finished FROM newsletter_runs WHERE user = ? AND finished IS NOT NULL "
+                            "AND result IN ('sent', 'archived', 'failed') ORDER BY started DESC, id DESC LIMIT 50", (user,))
+        groups = []   # [start, end] of each generation, latest first
+        for r in rows:
+            try:
+                start = datetime.datetime.strptime(r["started"][:19], "%Y-%m-%dT%H:%M:%S")
+                end = datetime.datetime.strptime(r["finished"][:19], "%Y-%m-%dT%H:%M:%S")
+            except ValueError:
+                continue
+            if groups and end >= groups[-1][0]:
+                groups[-1] = [min(start, groups[-1][0]), max(end, groups[-1][1])]
+            elif len(groups) == DURATION_RUNS:
+                break
+            else:
+                groups.append([start, end])
+        if groups:
+            seconds = max((end - start).total_seconds() for start, end in groups)
+            out[user] = int(min(DURATION_MAX_MINUTES, max(1, -(-seconds // 60))))
+    return out
+
+
 # ─── Subscribers renamed or deleted (interface) ──────────────────────────────
 
 def rename_user(conn, old: str, new: str) -> None:
@@ -537,6 +573,8 @@ def _run(command: str, root: str, args: dict):
             return run_add(conn, a.get("record") or {}, int(a.get("keep_days") or 0))
         if command == "runs-between":
             return runs_between(conn, a["start"], a["end"], a.get("user") or "")
+        if command == "run-durations":
+            return run_durations(conn)
         if command == "import-all":
             return import_all(conn, root)
         if command == "backup":
