@@ -114,6 +114,68 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
     page.locator("#toastContainer .toast.show").wait_for(state="visible")
     assert "Nouveau" in " ".join(rows.all_inner_texts()), "the category that received a feed is not open"
 
+    # Several feeds ticked: by the box of the category (only what is shown), then one by one
+    page.goto(base + "/feeds")
+    bar = page.locator("#selectionBar")
+    assert not bar.is_visible()
+    page.locator("#feedSearch").fill("feed 03-1")
+    shown.first.locator(".cat-check").check()
+    page.locator("#feedSearch").fill("")
+    assert page.locator("#selectionCount").inner_text() == "1 flux coché", "a hidden feed was ticked"
+    third = page.locator(".feed-cat[data-name='Topic 03']")
+    third.locator(".cat-toggle").click()
+    third.locator(".feed-label").nth(4).click()   # the line ticks too
+    assert page.locator("#selectionCount").inner_text() == "2 flux cochés"
+    assert third.locator(".cat-check").evaluate("e => e.indeterminate")
+    if shots:
+        page.screenshot(path=str(Path(shots) / "feeds-ticked.png"))
+    page.locator("#selectionMove").click()
+    move = page.locator("#moveModal")
+    move.wait_for(state="visible")
+    page.wait_for_timeout(400)
+    assert "Feed 03-1, Feed 03-4" in move.inner_text() and not page.locator("#moveNew").is_visible()
+    assert page.locator("#moveCategory option[value='Topic 03']").is_disabled()
+    move.locator("button[type=submit]").click()   # nothing chosen: not sent
+    assert move.is_visible()
+    page.locator("#moveCategory").select_option(" ")
+    page.locator("#moveNew").fill("Mes <i>choix</i>/1")
+    if shots:
+        page.screenshot(path=str(Path(shots) / "feeds-move.png"))
+    move.locator("button[type=submit]").click()
+    page.locator("#toastContainer .toast.show").wait_for(state="visible")
+    assert "2 flux déplacés vers « Mes <i>choix</i>/1 »" in page.locator("#toastContainer").inner_text()
+    new = page.locator(".feed-cat[data-name^='Mes']")
+    assert new.locator(".feed-row:visible").count() == 2 and not bar.is_visible()
+
+    # One feed, from its details, to a category that exists
+    new.locator(".feed-details").first.click()
+    modal.wait_for(state="visible")
+    page.wait_for_timeout(400)
+    page.locator("#feedMoveBtn").click()
+    move.wait_for(state="visible")
+    page.locator("#moveCategory").select_option("Topic 00")
+    move.locator("button[type=submit]").click()
+    page.locator("#toastContainer .toast.show").wait_for(state="visible")
+    assert page.locator(".feed-cat[data-name='Topic 00'] .feed-row:visible").count() == 9
+
+    # Deletion of the ticked feeds, after a question that names them
+    new.locator(".cat-check").check()
+    page.locator("#selectionDelete").click()
+    confirm.wait_for(state="visible")
+    assert "Feed 03-4" in confirm.inner_text()
+    page.wait_for_timeout(400)
+    page.locator("#confirmOk").click()
+    page.locator("#toastContainer .toast.show").wait_for(state="visible")
+    assert "1 flux supprimé" in page.locator("#toastContainer").inner_text() and new.locator(".feed-row").count() == 0
+    # A category with a "/" in its name, and nothing left in it
+    new.get_by_role("button", name="Actions sur").click()
+    new.get_by_role("button", name="Supprimer").click()
+    confirm.wait_for(state="visible")
+    page.wait_for_timeout(400)
+    page.locator("#confirmOk").click()
+    page.locator("#toastContainer .toast.show").wait_for(state="visible")
+    assert new.count() == 0
+
     for width in (375, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"the page is wider than {width} px"

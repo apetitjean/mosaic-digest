@@ -1,6 +1,7 @@
 """Feeds page: categories, feeds, feed checks and detection, catalogue, YouTube imports."""
 import asyncio
 import calendar
+import copy
 import csv
 import datetime
 import io
@@ -17,6 +18,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import HTMLResponse, RedirectResponse
 import config
 import feed_catalog
+import feed_moves
 import git_utils
 import net
 import storage
@@ -30,9 +32,8 @@ from core import (
 router = APIRouter()
 
 
-def remove_category_from_profiles(cat_name: str) -> list[str]:
-    """Removes a deleted category from every profile: categories, display order, feed choices.
-    Returns the profile files changed."""
+def _update_profiles(change) -> list[str]:
+    """Runs change(profile) on every reader profile and saves those for which it returns True. Returns their files."""
     changed = []
     for user_dir in sorted(config.USERS_DIR.iterdir()) if config.USERS_DIR.is_dir() else []:
         if not _is_user_dir(user_dir):
@@ -42,6 +43,16 @@ def remove_category_from_profiles(cat_name: str) -> list[str]:
             p = storage.read_json(profile_file)
         except (OSError, storage.DamagedFileError):
             continue   # a damaged profile is logged and left as it is
+        if change(p):
+            storage.write_json_atomic(profile_file, p)
+            changed.append(f"users/{user_dir.name}/profile.json")
+    return changed
+
+
+def remove_category_from_profiles(cat_name: str) -> list[str]:
+    """Removes a deleted category from every profile: categories, display order, feed choices.
+    Returns the profile files changed."""
+    def change(p):
         modified = False
         for key in ("categories", "category_order"):
             if isinstance(p.get(key), list) and cat_name in p[key]:
@@ -50,10 +61,8 @@ def remove_category_from_profiles(cat_name: str) -> list[str]:
         if isinstance(p.get("feed_overrides"), dict) and cat_name in p["feed_overrides"]:
             del p["feed_overrides"][cat_name]
             modified = True
-        if modified:
-            storage.write_json_atomic(profile_file, p)
-            changed.append(f"users/{user_dir.name}/profile.json")
-    return changed
+        return modified
+    return _update_profiles(change)
 
 
 def _parse_feed_errors(days: int = 7) -> dict:
@@ -201,7 +210,7 @@ def add_category(
     return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category “{name}” created.', name=name))}", status_code=303)
 
 
-@router.post("/feeds/category/{cat_name}/rename")
+@router.post("/feeds/category/{cat_name:path}/rename")
 async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
     """Renames a category in feeds.json AND in every user profile; also saves the names shown in the
     newsletters of other languages ("labels": {"fr": "..."}, label_<code> fields; empty = the name itself)."""
@@ -227,35 +236,18 @@ async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
         git_utils.commit(f'feat(feeds): translations of the category "{cat_name}"', ["feeds.json"])
         return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category saved.'))}", status_code=303)
 
-    # Update every user profile
-    files_changed = ["feeds.json"]
-    for user_dir in sorted(config.USERS_DIR.iterdir()):
-        profile_file = user_dir / "profile.json"
-        if not user_dir.is_dir() or not profile_file.exists():
-            continue
-        try:
-            p = storage.read_json(profile_file)
-        except (OSError, storage.DamagedFileError):
-            continue   # a damaged profile is logged and left as it is
+    def change(p):
         modified = False
-        # Update categories[]
-        if p.get("categories"):
-            new_cats = [new_name if c == cat_name else c for c in p["categories"]]
-            if new_cats != p["categories"]:
-                p["categories"] = new_cats
+        for key in ("categories", "category_order"):
+            if p.get(key) and cat_name in p[key]:
+                p[key] = [new_name if c == cat_name else c for c in p[key]]
                 modified = True
-        # Update the display order
-        if p.get("category_order") and cat_name in p["category_order"]:
-            p["category_order"] = [new_name if c == cat_name else c for c in p["category_order"]]
-            modified = True
-        # Update the feed_overrides keys
         if p.get("feed_overrides") and cat_name in p["feed_overrides"]:
             p["feed_overrides"][new_name] = p["feed_overrides"].pop(cat_name)
             modified = True
-        if modified:
-            storage.write_json_atomic(profile_file, p)
-            files_changed.append(f"users/{user_dir.name}/profile.json")
+        return modified
 
+    files_changed = ["feeds.json", *_update_profiles(change)]
     git_utils.commit(
         f'feat(feeds): rename category "{cat_name}" → "{new_name}"',
         files_changed
@@ -263,24 +255,7 @@ async def rename_category(request: Request, cat_name: str, _=Depends(verify)):
     return RedirectResponse(f"/feeds?toast={quote(t(request, 'Category renamed to “{name}”.', name=new_name))}", status_code=303)
 
 
-@router.post("/feeds/category/{cat_name}/delete")
-def delete_category(request: Request, cat_name: str, _=Depends(verify)):
-    data = load_feeds()
-    data["categories"] = [c for c in data["categories"] if c["name"] != cat_name]
-    save_feeds(data)
-    # The readers lose it too, as a rename updates them (issue #1)
-    profiles = remove_category_from_profiles(cat_name)
-    git_utils.commit(
-        f'feat(feeds): remove category "{cat_name}"',
-        ["feeds.json", *profiles]
-    )
-    msg = t(request, 'Category “{name}” deleted.', name=cat_name)
-    if profiles:
-        msg += " " + t(request, "It was removed from {n} reader profile(s).", n=len(profiles))
-    return RedirectResponse(f"/feeds?toast={quote(msg)}&toast_type=warning", status_code=303)
-
-
-@router.post("/feeds/category/{cat_name}/feed")
+@router.post("/feeds/category/{cat_name:path}/feed")
 def add_feed(
     request: Request,
     cat_name: str,
@@ -309,7 +284,7 @@ def add_feed(
     return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” added.', name=feed_name))}", status_code=303)
 
 
-@router.post("/feeds/category/{cat_name}/feed/language")
+@router.post("/feeds/category/{cat_name:path}/feed/language")
 def set_feed_language(request: Request, cat_name: str, feed_url: str = Form(...), language: str = Form(""), _=Depends(verify)):
     """Language of a feed (issue #11): a code, "auto" (detected per item by the AI) or empty (the feed's own)."""
     value = feed_language_value(language)
@@ -331,23 +306,97 @@ def set_feed_language(request: Request, cat_name: str, feed_url: str = Form(...)
     return RedirectResponse(f"/feeds?toast={quote(msg)}", status_code=303)
 
 
-@router.post("/feeds/category/{cat_name}/feed/delete")
-def delete_feed(request: Request, cat_name: str, feed_url: str = Form(...), _=Depends(verify)):
+@router.post("/feeds/category/{cat_name:path}/feed/delete")
+def delete_feed(request: Request, cat_name: str, feed_url: str = Form(...), feed_name: str = Form(""), _=Depends(verify)):
     data = load_feeds()
-    feed_name = feed_url
-    for cat in data["categories"]:
-        if cat["name"] == cat_name:
-            for f in cat.get("feeds", []):
-                if f["url"] == feed_url:
-                    feed_name = f.get("name", feed_url)
-            cat["feeds"] = [f for f in cat.get("feeds", []) if f["url"] != feed_url]
-            break
+    feeds = next((c.get("feeds", []) for c in data["categories"] if c["name"] == cat_name), [])
+    same = [f for f in feeds if f.get("url") == feed_url]
+    # The same address may be there twice, under two names
+    feed = next((f for f in same if f.get("name") == feed_name), same[0] if same else {"name": feed_url})
+    feeds[:] = [f for f in feeds if f is not feed]
     save_feeds(data)
     git_utils.commit(
         f'feat(feeds): remove feed from category "{cat_name}"',
         ["feeds.json"]
     )
-    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” deleted.', name=feed_name))}&toast_type=warning", status_code=303)
+    return RedirectResponse(f"/feeds?toast={quote(t(request, 'Feed “{name}” deleted.', name=feed.get('name', feed_url)))}&toast_type=warning", status_code=303)
+
+
+# After "…/feed/delete", which this address would match too: a category may have a "/" in its name
+@router.post("/feeds/category/{cat_name:path}/delete")
+def delete_category(request: Request, cat_name: str, _=Depends(verify)):
+    data = load_feeds()
+    data["categories"] = [c for c in data["categories"] if c["name"] != cat_name]
+    save_feeds(data)
+    # The readers lose it too, as a rename updates them (issue #1)
+    profiles = remove_category_from_profiles(cat_name)
+    git_utils.commit(
+        f'feat(feeds): remove category "{cat_name}"',
+        ["feeds.json", *profiles]
+    )
+    msg = t(request, 'Category “{name}” deleted.', name=cat_name)
+    if profiles:
+        msg += " " + t(request, "It was removed from {n} reader profile(s).", n=len(profiles))
+    return RedirectResponse(f"/feeds?toast={quote(msg)}&toast_type=warning", status_code=303)
+
+
+# ── Several feeds at once ─────────────────────────────────────────────────────
+
+def _selection(request: Request, feeds: str) -> list[dict]:
+    """The ticked feeds: a JSON list of {"category", "name", "url"}."""
+    try:
+        items = json.loads(feeds)
+    except ValueError:
+        items = None
+    if not isinstance(items, list) or not all(isinstance(i, dict) and all(isinstance(i.get(k), str) for k in ("category", "name", "url")) for i in items):
+        raise HTTPException(status_code=400, detail=t(request, "This selection cannot be read: reload the page."))
+    return items
+
+
+def _to_feeds(message: str, kind: str = "success") -> RedirectResponse:
+    return RedirectResponse(f"/feeds?toast={quote(message)}&toast_type={kind}", status_code=303)
+
+
+@router.post("/feeds/selection/move")
+def move_feeds(request: Request, feeds: str = Form(""), category: str = Form(""), new_category: str = Form(""), _=Depends(verify)):
+    """Moves the ticked feeds to a category, created when it is new; the readers keep what they received (feed_moves)."""
+    chosen = _selection(request, feeds)
+    data = load_feeds()
+    before = copy.deepcopy(data)
+    names = {c["name"] for c in data["categories"]}
+    target = category if category.strip() else " ".join(new_category.split())[:100]
+    if not target or (category.strip() and category not in names):
+        raise HTTPException(status_code=400, detail=t(request, "Choose a category."))
+    if target not in names:
+        data["categories"].append({"name": target, "emoji": "📁", "feeds": []})
+    moves, already = feed_moves.move(data, chosen, target)
+    if not moves:
+        return _to_feeds(t(request, "None of these feeds had to move: reload the page if it is not up to date."), "warning")
+    save_feeds(data)
+    profiles = _update_profiles(lambda p: feed_moves.update_profile(p, moves, target, before, data))
+    git_utils.commit(f'feat(feeds): move {len(moves)} feed(s) to category "{target}"', ["feeds.json", *profiles])
+    n = len(moves) - already
+    parts = []
+    if n:
+        parts.append(t(request, "1 feed moved to “{name}”.", name=target) if n == 1 else t(request, "{n} feeds moved to “{name}”.", n=n, name=target))
+    if already:
+        parts.append(t(request, "{n} was already in “{name}”: only the other one is removed.", n=1, name=target) if already == 1 else
+                     t(request, "{n} were already in “{name}”: only the others are removed.", n=already, name=target))
+    if profiles:
+        parts.append(t(request, "1 profile updated.") if len(profiles) == 1 else t(request, "{n} profiles updated.", n=len(profiles)))
+    return _to_feeds(" ".join(parts))
+
+
+@router.post("/feeds/selection/delete")
+def delete_feeds(request: Request, feeds: str = Form(""), _=Depends(verify)):
+    chosen = _selection(request, feeds)
+    data = load_feeds()
+    n = len(feed_moves.take(data, chosen))
+    if not n:
+        return _to_feeds(t(request, "These feeds are not there any more: reload the page."), "warning")
+    save_feeds(data)
+    git_utils.commit(f"feat(feeds): remove {n} feed(s)", ["feeds.json"])
+    return _to_feeds(t(request, "1 feed deleted.") if n == 1 else t(request, "{n} feeds deleted.", n=n), "warning")
 
 
 _YT_CHANNEL_RE = re.compile(r"channel_id=(UC[\w-]+)")
