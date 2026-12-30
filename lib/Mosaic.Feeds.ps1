@@ -55,8 +55,78 @@ function Get-ShortErrorText {
     $line
 }
 
+# A failure that may be over a minute later: no answer in time, no connection, site overloaded (5xx) or asked too
+# often (429). Not a refusal (403), a missing page (404) or a text that is not a feed.
+function Test-PassingFeedError([System.Exception]$Exception) {
+    if ($Exception -is [System.OperationCanceledException]) { return $true }
+    if ($Exception -isnot [System.Net.Http.HttpRequestException]) { return $false }
+    $code = [int]($Exception.Response ? $Exception.Response.StatusCode : $Exception.StatusCode)
+    $code -in 0, 408, 425, 429 -or $code -ge 500
+}
+
+# Every feed of feeds.json, one after the other, then a second try for those that failed for a passing reason.
+# Returns the articles by category, one entry per feed (Url, Type, Category, Failed) and the totals.
+function Read-FeedCategory {
+    param([object[]]$Category, [int]$HoursBack, [int]$HoursBackYoutube, [int]$MaxPerFeed, [int]$RetryWaitSec = 10)
+
+    $articles = [System.Collections.Specialized.OrderedDictionary]::new()
+    $reads    = [System.Collections.Generic.List[object]]::new()
+    foreach ($cat in $Category) {
+        $articles[$cat.name] = [System.Collections.Generic.List[PSCustomObject]]::new()
+        Write-Log "── 📂 $($cat.name) ──"
+        foreach ($feed in $cat.feeds) {
+            # Skip non-RSS YouTube URLs (@handle pages, etc.)
+            if ($feed.url -match 'youtube\.com' -and $feed.url -notmatch 'youtube\.com/feeds/videos\.xml') {
+                Write-Log "  [WARN] Feed skipped (non-RSS YouTube URL): $($feed.name) — $($feed.url)" -Level WARN
+                continue
+            }
+            $isYt = $feed.url -match 'youtube\.com/feeds/videos\.xml'
+            $read = @{
+                Category = [string]$cat.name; Outcome = @{}; Items = $null; Time = $null
+                Request  = @{
+                    Url = $feed.url; FeedName = $feed.name; HoursBack = ($isYt ? $HoursBackYoutube : $HoursBack); MaxItems = $MaxPerFeed
+                    FeedType = ($isYt ? 'YouTube' : 'RSS'); Language = "$($feed.language)"
+                }
+            }
+            $request = $read.Request
+            $read.Items = Get-FeedItem @request -Outcome $read.Outcome -MayAskAgain
+            $read.Time  = Get-Date
+            $reads.Add($read)
+        }
+    }
+
+    $inARow = 0
+    foreach ($read in $reads | Where-Object { $_.Outcome.AskAgain }) {
+        $request = $read.Request
+        if ($inARow -ge 5) {   # the connection is probably down: asking every site again would take as long as the collection
+            Write-Log "Fetch error [$($request.FeedType)] $($request.FeedName): $($read.Outcome.Error)" -Level "WARN"
+            continue
+        }
+        $wait = $RetryWaitSec - ((Get-Date) - $read.Time).TotalSeconds
+        if ($wait -gt 0) { Start-Sleep -Milliseconds ([int]($wait * 1000)) }
+        $read.Outcome = @{}
+        $read.Items   = Get-FeedItem @request -Outcome $read.Outcome
+        $inARow = $read.Outcome.Error ? $inARow + 1 : 0
+    }
+
+    $total = @{ RSS = 0; YouTube = 0 }; $withItems = @{ RSS = 0; YouTube = 0 }
+    foreach ($read in $reads | Where-Object { $_.Items.Count -gt 0 }) {
+        foreach ($item in $read.Items) { $articles[$read.Category].Add($item) }
+        $total[$read.Request.FeedType] += $read.Items.Count
+        $withItems[$read.Request.FeedType]++
+    }
+    [pscustomobject]@{
+        Articles = $articles
+        Sources  = @($reads | ForEach-Object { [pscustomobject]@{ Url = [string]$_.Request.Url; Type = $_.Request.FeedType; Category = $_.Category; Failed = [bool]$_.Outcome.Error } })
+        RssArticles = $total.RSS; RssFeeds = $withItems.RSS; Videos = $total.YouTube; YoutubeFeeds = $withItems.YouTube
+    }
+}
+
+# -Outcome receives Error (the reason of a failure) and, with -MayAskAgain, AskAgain when a second try is worth it:
+# the failure is then not logged as an error yet.
 function Get-FeedItem {
-    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '')
+    param([string]$Url, [string]$FeedName, [int]$HoursBack, [int]$MaxItems, [string]$FeedType = "RSS", [string]$Language = '',
+          [hashtable]$Outcome = @{}, [switch]$MayAskAgain)
 
     $items = [System.Collections.Generic.List[PSCustomObject]]::new()
     try {
@@ -132,7 +202,14 @@ function Get-FeedItem {
         $unit = if ($FeedType -eq "YouTube") { "video(s)" } else { "article(s)" }
         Write-Log "[$FeedType] ${FeedName}: $($items.Count) $unit"
     }
-    catch { Write-Log "Fetch error [$FeedType] ${FeedName}: $(Get-ShortErrorText $_.Exception.Message)" -Level "WARN" }
+    catch {
+        $Outcome.Error = Get-ShortErrorText $_.Exception.Message
+        # YouTube has its own tries and its cache (lib/Mosaic.YouTube.ps1)
+        if ($MayAskAgain -and $FeedType -ne 'YouTube' -and (Test-PassingFeedError $_.Exception)) {
+            $Outcome.AskAgain = $true
+            Write-Log "[$FeedType] ${FeedName}: no answer for now ($($Outcome.Error)), second try at the end of the collection"
+        } else { Write-Log "Fetch error [$FeedType] ${FeedName}: $($Outcome.Error)" -Level "WARN" }
+    }
 
     return ,$items
 }
