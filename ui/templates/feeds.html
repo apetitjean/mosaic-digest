@@ -72,6 +72,7 @@
       <ul class="dropdown-menu dropdown-menu-end">
         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#addFeedModal" data-cat="{{ cat.name }}">{{ _("+ Feed") }}</button></li>
         <li><button type="button" class="dropdown-item" data-name="{{ cat.name }}" data-labels="{{ (cat.labels or {}) | tojson | forceescape }}" onclick="openRenameModal(this)">✏️ {{ _('Rename') }}</button></li>
+        {% if categories|length > 1 %}<li><button type="button" class="dropdown-item cat-merge" data-name="{{ cat.name }}">🔗 {{ _("Merge with…") }}</button></li>{% endif %}
         <li><hr class="dropdown-divider"></li>
         <li>
           <form method="post" action="/feeds/category/{{ cat.name | urlencode }}/delete">
@@ -156,6 +157,43 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
         <button type="submit" class="btn btn-primary">{{ _("Move") }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: merge two categories -->
+<div class="modal fade" id="mergeModal" tabindex="-1" aria-labelledby="mergeModalTitle">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="/feeds/merge" id="mergeForm">
+      <input type="hidden" name="source">
+      <input type="hidden" name="target">
+      <div class="modal-header">
+        <h5 class="modal-title text-break" id="mergeModalTitle"></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ _('Close') }}"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label" for="mergeWith">{{ _("Merge with") }}</label>
+        <select id="mergeWith" class="form-select" required>
+          <option value="">{{ _("Choose…") }}</option>
+          {% for cat in categories %}<option value="{{ cat.name }}">{{ cat.emoji }} {{ cat.name }}</option>{% endfor %}
+        </select>
+        <div class="d-none" id="mergeDetails">
+          <fieldset class="mt-3">
+            <legend class="form-label fs-6">{{ _("Category to keep") }}</legend>
+            {% for i in (1, 2) %}<div class="form-check">
+              <input class="form-check-input" type="radio" name="keep" value="{{ i }}" id="mergeKeep{{ i }}"{% if i == 1 %} checked{% endif %}>
+              <label class="form-check-label text-break" for="mergeKeep{{ i }}"></label>
+            </div>{% endfor %}
+          </fieldset>
+          <div class="alert alert-light border small mt-3 mb-0" aria-live="polite">
+            <ul class="mb-0 ps-3 text-break" id="mergeSummary"></ul>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ _("Cancel") }}</button>
+        <button type="submit" class="btn btn-primary" id="mergeSubmit" disabled>{{ _("Merge") }}</button>
       </div>
     </form>
   </div>
@@ -655,6 +693,52 @@ document.getElementById('moveCategory').addEventListener('change', updateNewCate
   window.addEventListener('pageshow', window.updateSelection);
 })();
 
+// ── Merge of two categories: the summary comes from the server, for the choice shown ──
+(function() {
+  var form = document.getElementById('mergeForm'), select = document.getElementById('mergeWith'), submit = document.getElementById('mergeSubmit');
+  var summary = document.getElementById('mergeSummary'), first = '', asked = 0;
+  function show(lines) {
+    summary.replaceChildren(...lines.map(function(line) {
+      var item = document.createElement('li');
+      item.textContent = line;
+      return item;
+    }));
+  }
+  async function update() {
+    var names = [first, select.value], keep = form.querySelector('[name=keep]:checked').value === '1' ? 0 : 1, number = ++asked;
+    submit.disabled = true;
+    document.getElementById('mergeDetails').classList.toggle('d-none', !select.value);
+    if (!select.value) return;
+    names.forEach(function(name, i) { form.querySelector('label[for=mergeKeep' + (i + 1) + ']').textContent = name; });
+    form.elements.target.value = names[keep];
+    form.elements.source.value = names[1 - keep];
+    show([{{ _("Reading…")|tojson }}]);
+    var lines = [{{ _("Network error.")|tojson }}], ok = false;
+    try {
+      const r = await fetch('/feeds/merge/summary?' + new URLSearchParams({source: names[1 - keep], target: names[keep]}));
+      const d = await r.json();
+      ok = r.ok;
+      lines = ok ? d.lines : [d.detail];
+    } catch (e) {}
+    if (number !== asked) return;   // another choice was made meanwhile
+    show(lines);
+    submit.disabled = !ok;
+  }
+  document.querySelectorAll('.cat-merge').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      first = btn.dataset.name;
+      document.getElementById('mergeModalTitle').textContent = {{ _("Merge “{name}”")|tojson }}.replace('{name}', function() { return first; });
+      Array.from(select.options).forEach(function(o) { o.disabled = o.value === first; });
+      select.value = '';
+      document.getElementById('mergeKeep1').checked = true;
+      update();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('mergeModal')).show();
+    });
+  });
+  select.addEventListener('change', update);
+  form.querySelectorAll('[name=keep]').forEach(function(r) { r.addEventListener('change', update); });
+})();
+
 // ── Folding, search and filters ───────────────────────────────────────────────
 (function() {
   var search = document.getElementById('feedSearch');
@@ -751,6 +835,7 @@ document.getElementById('moveCategory').addEventListener('change', updateNewCate
   document.getElementById('moveForm').addEventListener('submit', function() {
     openNext(document.getElementById('moveCategory').value.trim() || document.getElementById('moveNew').value.trim().replace(/\s+/g, ' '));
   });
+  document.getElementById('mergeForm').addEventListener('submit', function() { openNext(this.elements.target.value); });
   document.getElementById('renameCatForm').addEventListener('submit', function() {
     if (opened.has(decodeURIComponent(this.action.split('/feeds/category/')[1].split('/')[0]))) openNext(document.getElementById('renameCatInput').value.trim());
   });

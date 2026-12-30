@@ -189,6 +189,24 @@ def scenario(page, base: str, data: Path, shots: str | None) -> None:
     page.locator("#toastContainer .toast.show").wait_for(state="visible")
     assert new.count() == 0
 
+    # Merge: nothing can be sent before the summary, which follows the category to keep
+    category.get_by_role("button", name="Actions sur").click()
+    category.get_by_role("button", name="Fusionner avec").click()
+    merge = page.locator("#mergeModal")
+    merge.wait_for(state="visible")
+    page.wait_for_timeout(400)
+    assert page.locator("#mergeSubmit").is_disabled() and not page.locator("#mergeDetails").is_visible()
+    page.locator("#mergeWith").select_option("Topic 01")
+    merge.get_by_text("« Énergie & <b>climat » aura").wait_for(state="visible")
+    page.locator("#mergeKeep2").check()
+    merge.get_by_text("« Topic 01 » aura 10 flux").wait_for(state="visible")
+    if shots:
+        page.screenshot(path=str(Path(shots) / "feeds-merge.png"))
+    page.locator("#mergeSubmit").click()
+    page.locator("#toastContainer .toast.show").wait_for(state="visible")
+    assert "« Énergie & <b>climat » fusionnée dans « Topic 01 »" in page.locator("#toastContainer").inner_text()
+    assert category.count() == 0 and page.locator(".feed-cat[data-name='Topic 01'] .feed-row:visible").count() == 10
+
     for width in (375, 1280):
         page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"the page is wider than {width} px"

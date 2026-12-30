@@ -803,5 +803,21 @@
   "These feeds are not there any more: reload the page.": "Ces flux n'existent plus : rechargez la page.",
   "1 feed deleted.": "1 flux supprimé.",
   "{n} feeds deleted.": "{n} flux supprimés.",
-  "Choose…": "Choisir…"
+  "Choose…": "Choisir…",
+  "Merge with…": "Fusionner avec…",
+  "Merge with": "Fusionner avec",
+  "Merge": "Fusionner",
+  "Merge “{name}”": "Fusionner « {name} »",
+  "Category to keep": "Catégorie à garder",
+  "Choose two categories that exist.": "Choisissez deux catégories qui existent : rechargez la page si elle n'est pas à jour.",
+  "1 duplicate removed": "1 doublon retiré",
+  "{n} duplicates removed": "{n} doublons retirés",
+  "“{name}” will have 1 feed": "« {name} » aura 1 flux",
+  "“{name}” will have {n} feeds": "« {name} » aura {n} flux",
+  "Will also receive the feeds of “{name}”: ": "Recevront aussi les flux de « {name} » : ",
+  "Chose their feeds one by one and keep exactly their choice: ": "Ont choisi leurs flux un par un et gardent exactement leur choix : ",
+  "Already follow both and keep the same feeds: ": "Suivent déjà les deux et gardent les mêmes flux : ",
+  "The two sections become one: each subscriber's maximum number of articles per category applies once to it.": "Les deux rubriques n'en font plus qu'une : le nombre maximum d'articles par catégorie de chaque abonné s'y applique une seule fois.",
+  "No subscriber follows these categories.": "Aucun abonné ne suit ces catégories.",
+  "“{source}” merged into “{name}”.": "« {source} » fusionnée dans « {name} »."
 }
