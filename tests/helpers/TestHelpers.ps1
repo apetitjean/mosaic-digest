@@ -85,6 +85,8 @@ function Start-MosaicUi {
         UI_LANGUAGE = $null; FIRST_RUN_WINDOW_MINUTES = $null
         # No request to GitHub from the tests: the new release check (#9) is off unless a test turns it on
         UPDATE_CHECK = 'false'; UPDATE_CHECK_URL = $null
+        # Nor for the feed catalogue (#8): nothing answers at this address
+        FEED_CATALOG_URL = 'http://127.0.0.1:9/kite_feeds.json'
     }
     if ($Username) { $vars.UI_USERNAME = $Username; $vars.UI_PASSWORD = $Password }
     foreach ($k in $Environment.Keys) { $vars[$k] = $Environment[$k] }

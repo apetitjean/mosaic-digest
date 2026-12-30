@@ -3,7 +3,8 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h4 class="mb-0">{{ _("RSS feeds by category") }}</h4>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2 justify-content-end">
+    <a href="/feeds/catalog" class="btn btn-sm btn-primary">📚 {{ _("Browse the catalogue") }}</a>
     <a href="/feeds/import-youtube" class="btn btn-sm btn-danger">
       <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px"><path fill="white" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#ff0000" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg> {{ _("Import YouTube subscriptions") }}
     </a>
@@ -60,6 +61,8 @@
         <svg height="13" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:5px"><path fill="#ff0000" d="M23.5 6.2c-.3-1-1-1.8-2-2.1C19.7 3.7 12 3.7 12 3.7s-7.7 0-9.5.4c-1 .3-1.7 1.1-2 2.1C0 8 0 12 0 12s0 4 .5 5.8c.3 1 1 1.8 2 2.1 1.8.4 9.5.4 9.5.4s7.7 0 9.5-.4c1-.3 1.7-1.1 2-2.1C24 16 24 12 24 12s0-4-.5-5.8z"/><path fill="#fff" d="M9.7 15.5l6.3-3.5-6.3-3.5v7z"/></svg>
         {% endif %}
         <strong class="me-2">{{ feed.name }}</strong>
+        {% set origin = {'kagi': 'Kagi News', 'mosaic': 'Mosaic'}.get(feed.origin) %}
+        {% if origin %}<span class="badge text-bg-light border me-1" title="{{ _('Added from the catalogue: {name}', name=origin) }}">{{ origin }}</span>{% endif %}
         <a href="{{ feed.url }}" target="_blank" class="text-muted small">{{ feed.url[:70] }}{% if feed.url|length > 70 %}…{% endif %}</a>
       </span>
       <span class="d-flex gap-2">

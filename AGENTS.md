@@ -268,6 +268,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `ui/settings_store.py`, `ui/config.py` | `.env` access, constants (`APP_VERSION`) |
 | `ui/i18n.py`, `ui/locales/fr.json` | Interface translation |
 | `ui/update_check.py` | New release check (GitHub API, daily cache in `cache/update-check.json`, `UPDATE_CHECK`; `UPDATE_CHECK_URL` for the tests): dashboard banner, footer badge |
+| `ui/feed_catalog.py`, `feeds.catalog.json` | Feed catalogue (issue #8): the Mosaic selection (one source per line, name and language required, holds every source of `feeds.example.json`) and the Kagi News list (untrusted: public web addresses only, cached a day in `cache/feed-catalog.json`; `FEED_CATALOG_URL` for the tests). The page only reads and adds addresses of these lists. `origin` (`mosaic` / `kagi`) of a feed in `feeds.json` is for display only |
 | `ui/net.py` | Requests to other servers made for a page (issue #61): `within` / `together` (longest wait, DNS included), `CLICK_TIMEOUT`, `error_text` |
 | `ui/open_tracking.py` | Opens read from Cloudflare KV (`all_opens`, `user_opens`; `None` = Cloudflare cannot be read, `{}` = nothing or not set up) |
 | `ui/static/bootstrap-5.3.3/` | Bootstrap as published, with its license. To update: put the `dist/` files of the new version and its `LICENSE` in a folder named after the version, change the two paths of `base.html` and the hashes of `tests/unit/LocalResources.Tests.ps1` (published by jsDelivr or npm), remove the old folder |

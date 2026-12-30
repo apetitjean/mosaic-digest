@@ -58,7 +58,7 @@ async def damaged_file(request: Request, exc: storage.DamagedFileError):
 _WRITE_LOCK = asyncio.Lock()
 
 
-_UNLOCKED_POSTS = ("/feeds/youtube-info", "/feeds/test", "/feeds/detect", "/feeds/import-youtube",
+_UNLOCKED_POSTS = ("/feeds/youtube-info", "/feeds/test", "/feeds/detect", "/feeds/catalog/check", "/feeds/import-youtube",
                    "/settings/test-llm", "/settings/test-server", "/settings/test-mail",
                    "/settings/ollama-pull", "/feedback")
 

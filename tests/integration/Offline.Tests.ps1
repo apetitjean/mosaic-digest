@@ -5,7 +5,7 @@
 BeforeDiscovery {
     . "$PSScriptRoot/../helpers/TestHelpers.ps1"
     $skipUi = -not (Test-UiRequirement) -and -not (Test-UiRequired)
-    $pageCases = foreach ($p in '/', '/feeds', '/settings', '/logs', '/tracking', '/stats', '/feedback', '/users/new', '/users/alice') { @{ Page = $p } }
+    $pageCases = foreach ($p in '/', '/feeds', '/settings', '/logs', '/tracking', '/stats', '/feedback', '/feeds/catalog', '/users/new', '/users/alice') { @{ Page = $p } }
 }
 
 Describe 'Interface without Internet access' -Skip:$skipUi -Because 'the web interface requirements are not installed (pip install -r ui/requirements.txt)' {
@@ -20,7 +20,7 @@ Describe 'Interface without Internet access' -Skip:$skipUi -Because 'the web int
         $data = Join-Path $script:tmp 'data'
         New-Item -ItemType Directory -Path "$data/users/alice" -Force | Out-Null
         Copy-Item "$repo/prompts" $data -Recurse
-        Copy-Item "$repo/feeds.example.json" $data
+        Copy-Item "$repo/feeds.example.json", "$repo/feeds.catalog.json" $data
         # Everything that can call the Internet is configured: cloud models and open tracking
         @(
             'SETUP_COMPLETED=true', 'UI_LANGUAGE=en', 'OLLAMA_URL=http://ollama.example:11434'
@@ -32,7 +32,7 @@ Describe 'Interface without Internet access' -Skip:$skipUi -Because 'the web int
 
         $script:ui = Start-MosaicUi -DataDir $data -Port 18610 -Environment @{
             HTTP_PROXY = $proxy; HTTPS_PROXY = $proxy; ALL_PROXY = $proxy
-            NO_PROXY = $null; UPDATE_CHECK = 'true'
+            NO_PROXY = $null; UPDATE_CHECK = 'true'; FEED_CATALOG_URL = $null
         }
         function Measure-Request([scriptblock]$Request) {
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -51,6 +51,12 @@ Describe 'Interface without Internet access' -Skip:$skipUi -Because 'the web int
         $r = Measure-Request { Invoke-MosaicUi $script:ui -Path $Page -Lang 'en' }
         $r.Answer.StatusCode | Should-Be 200
         $r.Seconds | Should-BeLessThan 8
+    }
+
+    It 'keeps the Mosaic selection of the feed catalogue, and says that the other list cannot be read' {
+        $html = (Invoke-MosaicUi $script:ui -Path '/feeds/catalog' -Lang 'en').Content
+        $html | Should-MatchString 'source=mosaic'
+        $html | Should-MatchString 'could not be downloaded'
     }
 
     It 'says that the opens cannot be read, rather than showing none: <Page>' -ForEach @(@{ Page = '/tracking' }, @{ Page = '/users/alice' }) {
