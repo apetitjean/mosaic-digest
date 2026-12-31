@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.2: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.3: see CHANGELOG.md of the gh-pages branch -->
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -185,37 +185,38 @@
   <div class="wrap">
     <p class="eyebrow">À quoi s'attendre</p>
     <h2>Des temps réels, sur processeur, sans carte graphique</h2>
-    <p class="lead">Une IA locale sur processeur demande des minutes, pas des secondes, et c'est très bien pour une newsletter préparée pendant la nuit. Voici les mesures de 116 vraies newsletters sur 30 jours, sur le modeste serveur domestique décrit ci-dessous : <b>sur une autre machine, ces temps peuvent être nettement plus courts ou plus longs</b>. En six mois, Mosaic a cumulé <b>315 heures de calcul d'IA</b>, sur processeur, sans carte graphique.</p>
+    <p class="lead">Une IA locale sur processeur demande des minutes, pas des secondes, et c'est très bien pour une newsletter préparée pendant la nuit. Voici les mesures de 36 vraies newsletters sur 9 jours, sur le modeste serveur domestique décrit ci-dessous : <b>sur une autre machine, ces temps peuvent être nettement plus courts ou plus longs</b>. En six mois, Mosaic a cumulé <b>315 heures de calcul d'IA</b>, sur processeur, sans carte graphique.</p>
     <div class="hw">
       <span class="pill">🖥️ Intel Core i5-10505 (6 cœurs / 12 threads, processeur de bureau de 2020)</span>
-      <span class="pill">🦙 Conteneur Ollama : 8 vCPU · pic de mémoire sous 10 Go</span>
+      <span class="pill">🦙 Conteneur Ollama : 8 vCPU, 6 threads · pic de mémoire sous 10 Go</span>
       <span class="pill">🚫 Sans GPU</span>
       <span class="pill">Modèles : gemma4 e4b (notation) · e2b (résumés)</span>
     </div>
 
     <div class="card tablecard">
       <table>
-        <thead><tr><th></th><th>Mode par défaut<br><span style="text-transform:none;font-weight:400">raisonnement du modèle activé</span></th><th>Mode rapide<br><span style="text-transform:none;font-weight:400">raisonnement désactivé</span></th></tr></thead>
+        <thead><tr><th></th><th>Mode par défaut<br><span style="text-transform:none;font-weight:400">raisonnement du modèle activé · estimé</span></th><th>Mode rapide<br><span style="text-transform:none;font-weight:400">raisonnement désactivé · mesuré</span></th></tr></thead>
         <tbody>
           <tr><td>Éléments notés (articles et vidéos)</td><td class="num">100</td><td class="num">100</td></tr>
-          <tr><td>Notation</td><td class="num">~27 min <span class="note">(≈ 16 s par élément)</span></td><td class="num">~10 min <span class="note">(≈ 6 s par élément)</span></td></tr>
-          <tr><td>Résumés (~33 retenus)</td><td class="num">~12 min <span class="note">(≈ 22 s chacun)</span></td><td class="num">~7 min <span class="note">(≈ 12 s chacun)</span></td></tr>
-          <tr><td><b>Total par newsletter</b></td><td class="num"><b>~39 min</b></td><td class="num"><b>~16 min</b></td></tr>
+          <tr><td>Collecte des flux</td><td class="num">~1 min</td><td class="num">~1 min</td></tr>
+          <tr><td>Notation</td><td class="num">~13 min</td><td class="num">~5 min <span class="note">(≈ 3 s par élément)</span></td></tr>
+          <tr><td>Résumés (~23 retenus)</td><td class="num">~4 min</td><td class="num">~2 min <span class="note">(≈ 6 s chacun)</span></td></tr>
+          <tr><td><b>Total par newsletter</b></td><td class="num"><b>~18 min</b></td><td class="num"><b>~8 min</b></td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="bars" aria-hidden="true">
-      <div class="bar-row"><span class="lbl">Par défaut · 100 éléments</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>39 min</span></div>
-      <div class="bar-row"><span class="lbl">Rapide · 100 éléments</span><div class="track"><div class="fill b" style="width:27%"></div></div><span>16 min</span></div>
+      <div class="bar-row"><span class="lbl">Par défaut (estimé) · 100 éléments</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>18 min</span></div>
+      <div class="bar-row"><span class="lbl">Rapide · 100 éléments</span><div class="track"><div class="fill b" style="width:29%"></div></div><span>8 min</span></div>
     </div>
-    <p class="note">Calculé pour 100 éléments à partir des temps mesurés par élément sur 116 newsletters (17 novembre – 17 décembre 2026) ; sur les vraies newsletters de 90 à 110 éléments : 35 min par défaut, 18 min en mode rapide. La collecte des flux prend moins d'une minute, et un serveur occupé à d'autres tâches peut allonger une génération. Les totaux sur six mois couvrent la période du 23 juin au 19 décembre 2026. Tous ces chiffres viennent de l'installation de l'auteur et n'ont pas été vérifiés de façon indépendante.</p>
+    <p class="note">Mode rapide : calculé pour 100 éléments à partir des temps mesurés par élément sur 36 newsletters (23 – 31 décembre 2026) ; les vraies newsletters de 90 à 110 éléments ont pris 6 à 10 min. Mode par défaut : non remesuré, estimé d'après l'écart entre les deux modes relevé sur 116 newsletters avant le 17 décembre. Les temps plus longs affichés ici jusqu'au 31 décembre (39 et 16 min) ont été mesurés avec un réglage des threads qui ralentissait Ollama : il occupait tous les cœurs logiques qui lui étaient attribués. Un serveur occupé à d'autres tâches peut allonger une génération. Les totaux sur six mois couvrent la période du 23 juin au 19 décembre 2026. Tous ces chiffres viennent de l'installation de l'auteur et n'ont pas été vérifiés de façon indépendante.</p>
 
     <ul class="rules">
-      <li><b>Plus d'éléments, plus de temps.</b> Le modèle lit et note chaque article et chaque vidéo : la durée augmente avec le nombre de flux, de catégories et de vidéos de l'abonné. En mode rapide, comptez environ une minute de notation pour 10 éléments.</li>
+      <li><b>Plus d'éléments, plus de temps.</b> Le modèle lit et note chaque article et chaque vidéo : la durée augmente avec le nombre de flux, de catégories et de vidéos de l'abonné. En mode rapide, comptez environ une demi-minute de notation pour 10 éléments.</li>
       <li><b>Le mode rapide divise le temps par deux environ</b> : un simple interrupteur coupe le raisonnement du modèle (notation environ 2,5 fois plus rapide, résumés environ 40 % plus rapides). Il est désactivé par défaut car, sans raisonnement, certains modèles font des choix moins justes. Avec gemma4, il tourne tous les jours sans souci : essayez-le avec le vôtre.</li>
       <li><b>16 Go de RAM, c'est confortable.</b> Les modèles occupent environ 6 Go pendant la notation et 3 Go pendant les résumés, avec un bref pic sous 10 Go quand Ollama change de modèle. Le processeur tourne à pleine charge pendant toute la génération : plus de cœurs, des générations plus courtes.</li>
-      <li><b>Une newsletter à la fois.</b> Les générations s'enchaînent : chaque abonné supplémentaire ajoute 15 à 40 minutes de travail nocturne, selon le mode et le nombre d'articles et de vidéos. Mosaic lance chacune en avance sur l'heure de réception de l'abonné.</li>
+      <li><b>Une newsletter à la fois.</b> Les générations s'enchaînent : chaque abonné supplémentaire ajoute 2 à 12 minutes de travail nocturne en mode rapide, selon le nombre d'articles et de vidéos, et environ le double en mode par défaut. Mosaic lance chacune en avance sur l'heure de réception de l'abonné.</li>
       <li><b>Dans le cloud</b>, la même newsletter prend 10 à 25 secondes.</li>
     </ul>
   </div>
@@ -316,7 +317,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Faut-il une carte graphique ?</summary>
-        <p>Non. Mosaic a été conçu pour tourner sur un simple processeur : en production, toutes les newsletters sont générées sur un processeur de bureau de 2020, sans carte graphique, en 15 à 40 minutes chacune, pendant la nuit. Si vous n'avez pas de machine adaptée, un modèle dans le cloud fait le même travail en une quinzaine de secondes.</p>
+        <p>Non. Mosaic a été conçu pour tourner sur un simple processeur : en production, toutes les newsletters sont générées sur un processeur de bureau de 2020, sans carte graphique, en 2 à 12 minutes chacune en mode rapide (environ le double en mode par défaut), pendant la nuit. Si vous n'avez pas de machine adaptée, un modèle dans le cloud fait le même travail en une quinzaine de secondes.</p>
       </details>
       <details>
         <summary>J'ai une carte graphique : Mosaic peut-il s'en servir pour aller plus vite ?</summary>
@@ -350,7 +351,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Puis-je l'installer sur mon ordinateur plutôt que sur un serveur ?</summary>
-        <p>Oui, avec Docker Desktop sur macOS ou Windows. Mais l'ordinateur doit être allumé à l'heure de la génération, et il travaillera à pleine charge pendant 15 à 40 minutes par newsletter. Pour un usage quotidien, une machine qui reste allumée (petit serveur, ancien PC, NAS assez puissant) est plus pratique.</p>
+        <p>Oui, avec Docker Desktop sur macOS ou Windows. Mais l'ordinateur doit être allumé à l'heure de la génération, et il sera très occupé pendant plusieurs minutes par newsletter, davantage sur une machine lente. Pour un usage quotidien, une machine qui reste allumée (petit serveur, ancien PC, NAS assez puissant) est plus pratique.</p>
       </details>
       <details>
         <summary>Mosaic tourne-t-il sur un Mac Apple Silicon ? Combien de mémoire faut-il ?</summary>

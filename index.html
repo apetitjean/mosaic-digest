@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Mosaic website v1.2.2: see CHANGELOG.md of the gh-pages branch -->
+<!-- Mosaic website v1.2.3: see CHANGELOG.md of the gh-pages branch -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -184,37 +184,38 @@
   <div class="wrap">
     <p class="eyebrow">What to expect</p>
     <h2>Real timings, on a CPU, no GPU</h2>
-    <p class="lead">Local AI on a CPU takes minutes, not seconds, and that is fine for a newsletter prepared overnight. Here are the measurements of 116 real newsletters over 30 days, on the modest home server described below: <b>on another machine, these times can be much shorter or much longer</b>. In six months, Mosaic has run <b>315 hours of AI computing</b>, on a CPU, with no GPU.</p>
+    <p class="lead">Local AI on a CPU takes minutes, not seconds, and that is fine for a newsletter prepared overnight. Here are the measurements of 36 real newsletters over 9 days, on the modest home server described below: <b>on another machine, these times can be much shorter or much longer</b>. In six months, Mosaic has run <b>315 hours of AI computing</b>, on a CPU, with no GPU.</p>
     <div class="hw">
       <span class="pill">🖥️ Intel Core i5-10505 (6 cores / 12 threads, 2020 desktop CPU)</span>
-      <span class="pill">🦙 Ollama container: 8 vCPU · peak memory under 10 GB</span>
+      <span class="pill">🦙 Ollama container: 8 vCPU, 6 threads · peak memory under 10 GB</span>
       <span class="pill">🚫 No GPU</span>
       <span class="pill">Models: gemma4 e4b (scoring) · e2b (summaries)</span>
     </div>
 
     <div class="card tablecard">
       <table>
-        <thead><tr><th></th><th>Default mode<br><span style="text-transform:none;font-weight:400">model reasoning on</span></th><th>Fast mode<br><span style="text-transform:none;font-weight:400">reasoning off</span></th></tr></thead>
+        <thead><tr><th></th><th>Default mode<br><span style="text-transform:none;font-weight:400">model reasoning on · estimated</span></th><th>Fast mode<br><span style="text-transform:none;font-weight:400">reasoning off · measured</span></th></tr></thead>
         <tbody>
           <tr><td>Items scored (articles + videos)</td><td class="num">100</td><td class="num">100</td></tr>
-          <tr><td>Scoring</td><td class="num">~27 min <span class="note">(≈ 16 s per item)</span></td><td class="num">~10 min <span class="note">(≈ 6 s per item)</span></td></tr>
-          <tr><td>Summaries (~33 kept)</td><td class="num">~12 min <span class="note">(≈ 22 s each)</span></td><td class="num">~7 min <span class="note">(≈ 12 s each)</span></td></tr>
-          <tr><td><b>Total per newsletter</b></td><td class="num"><b>~39 min</b></td><td class="num"><b>~16 min</b></td></tr>
+          <tr><td>Collecting the feeds</td><td class="num">~1 min</td><td class="num">~1 min</td></tr>
+          <tr><td>Scoring</td><td class="num">~13 min</td><td class="num">~5 min <span class="note">(≈ 3 s per item)</span></td></tr>
+          <tr><td>Summaries (~23 kept)</td><td class="num">~4 min</td><td class="num">~2 min <span class="note">(≈ 6 s each)</span></td></tr>
+          <tr><td><b>Total per newsletter</b></td><td class="num"><b>~18 min</b></td><td class="num"><b>~8 min</b></td></tr>
         </tbody>
       </table>
     </div>
 
     <div class="bars" aria-hidden="true">
-      <div class="bar-row"><span class="lbl">Default · 100 items</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>39 min</span></div>
-      <div class="bar-row"><span class="lbl">Fast · 100 items</span><div class="track"><div class="fill b" style="width:27%"></div></div><span>16 min</span></div>
+      <div class="bar-row"><span class="lbl">Default (estimated) · 100 items</span><div class="track"><div class="fill a" style="width:65%"></div></div><span>18 min</span></div>
+      <div class="bar-row"><span class="lbl">Fast · 100 items</span><div class="track"><div class="fill b" style="width:29%"></div></div><span>8 min</span></div>
     </div>
-    <p class="note">Computed for 100 items from the per-item times measured on 116 newsletters (17 November – 17 December 2026); on the real newsletters of 90 to 110 items: 35 min in default mode, 18 min in fast mode. Collecting the feeds takes under a minute, and a server busy with other work can make a run longer. The six-month totals cover 23 June to 19 December 2026. All these figures come from the author's own installation and have not been independently verified.</p>
+    <p class="note">Fast mode: computed for 100 items from the per-item times measured on 36 newsletters (23 – 31 December 2026); the real newsletters of 90 to 110 items took 6 to 10 min. Default mode: not measured again, estimated from the gap between the two modes measured on 116 newsletters before 17 December. The longer times shown here until 31 December (39 and 16 min) were measured with a CPU thread setting that slowed Ollama down: it took every logical core it was given. A server busy with other work can make a run longer. The six-month totals cover 23 June to 19 December 2026. All these figures come from the author's own installation and have not been independently verified.</p>
 
     <ul class="rules">
-      <li><b>More items, more time.</b> Every article and video is read and scored by the model: the time grows with the number of feeds, categories and videos of the reader. In fast mode, count about one minute of scoring per 10 items.</li>
+      <li><b>More items, more time.</b> Every article and video is read and scored by the model: the time grows with the number of feeds, categories and videos of the reader. In fast mode, count about half a minute of scoring per 10 items.</li>
       <li><b>Fast mode roughly halves the time</b>: one switch turns off the model's reasoning (scoring about 2.5× faster, summaries about 40 %). It is off by default because, without reasoning, some models make less accurate choices. With gemma4, it runs every day without trouble: try it with yours.</li>
       <li><b>16 GB of RAM is comfortable.</b> The models use about 6 GB while scoring and 3 GB while summarising, with a short peak under 10 GB when Ollama switches models. The CPU runs at full load for the whole generation: more cores, shorter runs.</li>
-      <li><b>One newsletter at a time.</b> Generations queue up, so each extra reader adds 15 to 40 minutes of night work, depending on the mode and the number of articles and videos. Mosaic starts each one ahead of the reader's delivery time.</li>
+      <li><b>One newsletter at a time.</b> Generations queue up, so each extra reader adds 2 to 12 minutes of night work in fast mode, depending on the number of articles and videos, and about twice as much in default mode. Mosaic starts each one ahead of the reader's delivery time.</li>
       <li><b>In the cloud</b>, the same newsletter takes 10 to 25 seconds.</li>
     </ul>
   </div>
@@ -315,7 +316,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Do I need a GPU?</summary>
-        <p>No. Mosaic was designed to run on a plain CPU: in production, every newsletter is generated overnight on a 2020 desktop CPU, with no GPU, in 15 to 40 minutes each. If you have no suitable machine, a cloud model does the same job in about fifteen seconds.</p>
+        <p>No. Mosaic was designed to run on a plain CPU: in production, every newsletter is generated overnight on a 2020 desktop CPU, with no GPU, in 2 to 12 minutes each in fast mode (about twice as long in default mode). If you have no suitable machine, a cloud model does the same job in about fifteen seconds.</p>
       </details>
       <details>
         <summary>I have a GPU: can Mosaic use it to go faster?</summary>
@@ -349,7 +350,7 @@ docker compose up -d
       </details>
       <details>
         <summary>Can I install it on my computer rather than on a server?</summary>
-        <p>Yes, with Docker Desktop on macOS or Windows. But the computer must be on at generation time, and it will run at full load for 15 to 40 minutes per newsletter. For daily use, a machine that stays on (a small server, an old PC, a powerful enough NAS) is more convenient.</p>
+        <p>Yes, with Docker Desktop on macOS or Windows. But the computer must be on at generation time, and it will be busy for several minutes per newsletter, more on a slow machine. For daily use, a machine that stays on (a small server, an old PC, a powerful enough NAS) is more convenient.</p>
       </details>
       <details>
         <summary>Does Mosaic run on an Apple Silicon Mac? How much memory does it need?</summary>

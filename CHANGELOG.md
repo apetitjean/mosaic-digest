@@ -1,5 +1,13 @@
 # Changelog — Mosaic website
 
+## [1.2.3] - 2026-12-31 — Timings measured again
+
+- Fast mode: about 8 minutes for 100 items instead of 16, measured on 36 newsletters (23 to 31 December)
+  since Ollama no longer takes every logical core it is given. Default mode: about 18 minutes instead
+  of 39, an estimate, marked as such, since it was not measured again.
+- "15 to 40 minutes" per newsletter becomes 2 to 12 minutes in fast mode, in the list and the FAQ.
+- The note under the table says why the earlier timings were longer.
+
 ## [1.2.2] - 2026-12-30 — Feed catalogue (Mosaic 1.9.0)
 
 - FAQ on privacy: the feed catalogue is listed among the optional connections (GitHub for the list of
