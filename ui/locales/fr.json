@@ -308,7 +308,7 @@
   "Choose a file": "Choisir un fichier",
   "No file chosen": "Aucun fichier choisi",
   "(set — leave empty to keep)": "(défini — laisser vide pour le garder)",
-  "0 = Ollama's choice (about the number of physical cores). Set the number of cores given to Ollama when its machine or container has more threads than that.": "0 = choix d'Ollama (environ le nombre de cœurs physiques). Indiquez le nombre de cœurs attribués à Ollama quand sa machine ou son conteneur voit plus de threads que cela.",
+  "0 = Ollama's choice (about the number of physical cores), right in most cases. If you set a number, keep it below the logical cores (vCPUs) Ollama may use: taking them all can make it much slower.": "0 = choix d'Ollama (environ le nombre de cœurs physiques), adapté dans la plupart des cas. Si vous indiquez un nombre, restez en dessous du nombre de cœurs logiques (vCPU) dont Ollama dispose : les prendre tous peut le rendre beaucoup plus lent.",
   "10 characters at least.": "10 caractères au moins.",
   "A category with this name already exists.": "Une catégorie porte déjà ce nom.",
   "A few questions to get your first newsletter going. Every answer can be changed later in Settings, or in the .env file.": "Quelques questions pour lancer votre première newsletter. Chaque réponse se modifie ensuite dans Réglages, ou dans le fichier .env.",

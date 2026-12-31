@@ -233,7 +233,7 @@
       <div class="col-md-4">
         <label class="form-label small mb-1" for="num_thread">{{ _("CPU threads") }}</label>
         <input type="number" name="num_thread" id="num_thread" class="form-control form-control-sm" min="0" max="256" value="{{ s.num_thread }}">
-        <div class="form-text">{{ _("0 = Ollama's choice (about the number of physical cores). Set the number of cores given to Ollama when its machine or container has more threads than that.") }}</div>
+        <div class="form-text">{{ _("0 = Ollama's choice (about the number of physical cores), right in most cases. If you set a number, keep it below the logical cores (vCPUs) Ollama may use: taking them all can make it much slower.") }}</div>
       </div>
     </div>
   </div>

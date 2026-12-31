@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Fixed
+- CPU threads of Ollama (`OLLAMA_NUM_THREAD`): the Settings page, `.env.example`, the README and the example Modelfile advised to use every core given to Ollama, which can make it much slower. They now advise to keep `0` (Ollama's choice) or, if a number is set, to stay below the logical cores Ollama may use. The example Modelfile no longer sets 8 threads. An existing setting is not changed.
+
 ## [1.9.1] - 2026-12-30
 
 ### Added
