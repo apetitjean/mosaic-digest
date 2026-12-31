@@ -78,7 +78,7 @@ Models are set globally (`.env`, or the Settings page) and can be overridden per
 
 ## Requirements
 
-- A server with Docker and Docker Compose (Linux, or Docker Desktop on macOS / Windows): PowerShell 7, Python and the libraries come in the images
+- A server with Docker and Docker Compose (Linux, or Docker Desktop on macOS / Windows), x64 or arm64: PowerShell 7, Python and the libraries come in the images
 - An LLM: Ollama (on the same machine, another one, or the optional container of `docker-compose.yml`), any OpenAI-compatible server, or a cloud API (OpenRouter, OpenAI…)
 - Optional: an SMTP server to send the e-mails (your mail provider, a transactional relay…); without one, newsletters are archived and read in the interface
 - Optional: an OpenRouter account, or the key of an OpenAI-compatible API, for cloud models

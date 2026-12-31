@@ -73,8 +73,14 @@ jobs:
           if-no-files-found: ignore
 
   docker:
-    name: Docker images
-    runs-on: ubuntu-24.04
+    name: Docker images (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Compose file is valid
@@ -83,10 +89,28 @@ jobs:
           docker compose config --quiet
       - name: Build
         run: docker compose --profile test build
+      - name: PowerShell of the worker image is the version of docker/worker.Dockerfile
+        run: |
+          expected=$(sed -n 's/^ARG PS_VERSION=//p' docker/worker.Dockerfile)
+          actual=$(docker compose run --rm --no-deps -T worker pwsh -NoProfile -Command '"$($PSVersionTable.PSVersion)"')
+          echo "expected $expected, found $actual"
+          [ -n "$expected" ] && [ "$actual" = "$expected" ]
       - name: No test tool in the production worker image
         run: docker compose run --rm --no-deps -T worker pwsh -NoProfile -Command "if (Get-Module -ListAvailable -Name Pester) { throw 'Pester is in the production worker image' }; 'no Pester'"
       - name: Pester in the worker test image
         run: docker compose run --rm --no-deps -T worker-test pwsh -NoProfile -File tests/Invoke-Tests.ps1 -Suite Unit -Verbosity Normal -ResultPath /tmp/junit.xml
+      - name: The worker starts and keeps running
+        run: |
+          docker compose up -d --no-deps worker
+          for i in $(seq 30); do
+            docker compose logs worker | grep -q '\[worker\] Started' && break
+            sleep 2
+          done
+          sleep 5
+          docker compose logs worker
+          docker compose logs worker | grep -q '\[worker\] Started'
+          [ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$(docker compose ps -aq worker)")" = "true 0" ]
+          docker compose down
 
   secrets:
     name: Secret scan

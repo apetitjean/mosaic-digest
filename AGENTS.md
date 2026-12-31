@@ -68,7 +68,7 @@ Mosaic is public open source: anyone must be able to install it on a Linux + Doc
   - Report: JUnit (`test-results/`, not versioned); in GitHub Actions, a summary table on the page of the run.
   - Browser regression tests: `python tests/browser/run_tests.py` runs every script in `tests/browser/` exactly once (Playwright + Chromium, local fake responses and temporary data). CI installs Playwright 1.58.0 and Chromium before this command.
 - **A real run without e-mail**: `-MockAI` or `-TestMode` (see the README, *Testing without sending e-mail*).
-- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax, Python syntax, the Pester unit and interface tests (JUnit reports kept as artifacts, summary on the page of the run), the Docker builds (no Pester in the production worker image; the unit tests run in its test image) and a secret scan (gitleaks).
+- Continuous integration (`.github/workflows/ci.yml`) runs on every push: PowerShell syntax, Python syntax, the Pester unit and interface tests (JUnit reports kept as artifacts, summary on the page of the run), the Docker builds on x64 and arm64 (expected PowerShell version, worker started, no Pester in the production worker image; the unit tests run in its test image) and a secret scan (gitleaks).
 
 ## Localisation
 
@@ -185,7 +185,7 @@ The pages as the administrator sees them: README, *Admin interface*. Implementat
 
 ## Docker install (`docker-compose.yml`)
 
-- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`, PowerShell 7.5; Python 3 for direct SMTP and the state database): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`, log rotation after each pass and archive retention once a day, issue #25); `ollama` only with `--profile ollama`; `worker-test` (stage `test` of the same Dockerfile: the worker image plus Pester) only with `--profile test` or `docker compose run`, for the tests. The default `worker` image is the last stage, `runtime`, without Pester.
+- `ui` (FastAPI, `ui/Dockerfile`): repository mounted on `/data`; `worker` (`docker/worker.Dockerfile`: Ubuntu 24.04, PowerShell 7.6 LTS at a fixed version, taken from its GitHub release and checked by SHA-256, x64 and arm64, see the comment at the top of the file to update it; Python 3 for direct SMTP and the state database): repository mounted on `/opt/mosaic`, runs `tools/Start-MosaicWorker.ps1` (scheduler every minute, YouTube cache at `YT_CACHE_REFRESH_UTC`, log rotation after each pass and archive retention once a day, issue #25); `ollama` only with `--profile ollama`; `worker-test` (stage `test` of the same Dockerfile: the worker image plus Pester) only with `--profile test` or `docker compose run`, for the tests. The default `worker` image is the last stage, `runtime`, without Pester.
 - Shared log in the `logs` volume (`MOSAIC_LOG_FILE=/var/log/mosaic/newsletter.log`); every script and the interface honour `MOSAIC_LOG_FILE`.
 - The scheduler starts `pwsh` itself (`PWSH`), so "Generate now" works through the worker: the interface only writes the trigger file.
 - Demo: `tools/Invoke-Demo.ps1` (temporary `demo-<lang>` reader, `-MockAI`, HTML in `demo/` via `MOSAIC_TEST_OUTPUT_DIR`).
