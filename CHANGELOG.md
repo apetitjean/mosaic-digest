@@ -6,8 +6,10 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 
 ### Changed
 - Worker image: PowerShell 7.6.11 (LTS, supported until November 2028) instead of 7.5, which Microsoft no longer supports since 2026-11-10. It is now installed on Ubuntu 24.04 from the PowerShell release on GitHub, at a fixed version checked by SHA-256, because the Microsoft image used until now had stayed at 7.5.0. The image is also built natively for arm64. To update: `docker compose up -d --build`; no setting changes.
+- Less memory with Ollama: the scoring model is unloaded before the summaries when they use another model, instead of staying in memory beside it for 5 minutes.
 
 ### Fixed
+- Recommended models (`gemma4:e4b`, `gemma4:e2b`) much slower than expected without a graphics card: their current files contain a draft model, meant to write faster, which slows a processor down. Mosaic now turns it off when Ollama runs the model without a graphics card; nothing changes with one, or for a model without a draft model. New optional setting `OLLAMA_DRAFT` (`true` or `false`) to decide yourself.
 - CPU threads of Ollama (`OLLAMA_NUM_THREAD`): the Settings page, `.env.example`, the README and the example Modelfile advised to use every core given to Ollama, which can make it much slower. They now advise to keep `0` (Ollama's choice) or, if a number is set, to stay below the logical cores Ollama may use. The example Modelfile no longer sets 8 threads. An existing setting is not changed.
 
 ## [1.9.1] - 2026-12-30

@@ -431,6 +431,8 @@ foreach ($userDir in $userDirs) {
         $aiResult = $null
         if ($articlesOnly.Count -gt 0) {
             try {
+                Clear-ScoringModel -Scoring (Resolve-PassModel -Profile $profile -Pass Scoring -Variant $variant) `
+                                   -Summary (Resolve-PassModel -Profile $profile -Pass Summary -Variant $variant)
                 $aiResult = Invoke-LlmSummary -ArticlesByCategory $articlesOnly `
                                                  -PromptTemplate $promptTemplate `
                                                  -Profile $profile `

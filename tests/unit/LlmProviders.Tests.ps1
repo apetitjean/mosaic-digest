@@ -258,3 +258,119 @@ Describe 'Resolve-PassModel: provider, model, reasoning and context of one pass 
     }
 }
 
+
+Describe 'Ollama without a graphics card: draft model and memory' {
+    BeforeAll {
+        # A fake Ollama: what /api/show says of the model and where /api/ps says it is loaded depend on the test
+        function Invoke-RestMethod {
+            param($Uri, $Method, $Body, $ContentType, $TimeoutSec)
+            $sent = if ($Body) { [System.Text.Encoding]::UTF8.GetString([byte[]]$Body) | ConvertFrom-Json -AsHashtable } else { $null }
+            $script:asked.Add([pscustomobject]@{ Path = ([uri]$Uri).AbsolutePath; Body = $sent })
+            switch -Regex ($Uri) {
+                '/api/show$' { if ($script:showFails) { throw 'HTTP 500' }; return [pscustomobject]@{ parameters = $script:parameters; modelfile = $script:modelfile } }
+                '/api/ps$'   { return [pscustomobject]@{ models = @([pscustomobject]@{ name = 'm:latest'; model = 'm:latest'; size = 8e9; size_vram = $script:vram; context_length = 48000 }) } }
+                default      { if ($script:generateFails) { throw 'HTTP 500' }; return [pscustomobject]@{ response = 'ok' } }
+            }
+        }
+        function Invoke-TestCall([string]$Model = 'm') { Invoke-LLMCall -Provider ollama -Model $Model -Prompt 'p' -NumCtx 48000 }
+        function Get-PromptBody { @($script:asked | Where-Object { $_.Path -eq '/api/generate' -and $_.Body.prompt }) | ForEach-Object Body }
+    }
+    BeforeEach {
+        $script:asked = [System.Collections.Generic.List[object]]::new()
+        $script:parameters = "draft_num_predict              3`ntemperature                    1"; $script:modelfile = ''
+        $script:vram = 0; $script:showFails = $false; $script:generateFails = $false; $script:LlmPass = ''
+        Import-LlmSetting -Config @{ OLLAMA_URL = 'http://ollama.invalid'; OLLAMA_NUM_THREAD = '6' }
+    }
+
+    It 'turns the draft model off when the model is loaded without a graphics card' {
+        Invoke-TestCall | Should-BeString 'ok'
+        (Get-PromptBody).options.draft_num_predict | Should-Be 0
+    }
+
+    It 'loads the model for the check with the options of the call, so that it is loaded once' {
+        $null = Invoke-TestCall
+        $load = @($script:asked | Where-Object { $_.Path -eq '/api/generate' -and -not $_.Body.prompt })
+        $load.Count | Should-Be 1
+        $load[0].Body.options.num_ctx | Should-Be 48000
+        $load[0].Body.options.num_thread | Should-Be 6
+        $load[0].Body.options.draft_num_predict | Should-Be 0
+    }
+
+    It 'checks each model once per run' {
+        $null = Invoke-TestCall; $null = Invoke-TestCall
+        @($script:asked | Where-Object Path -EQ '/api/show').Count | Should-Be 1
+        @(Get-PromptBody).Count | Should-Be 2
+        @(Get-PromptBody)[1].options.draft_num_predict | Should-Be 0
+    }
+
+    It 'keeps the draft model on a graphics card, even a partial one' {
+        $script:vram = 2e9
+        $null = Invoke-TestCall
+        (Get-PromptBody).options.ContainsKey('draft_num_predict') | Should-BeFalse
+    }
+
+    It 'changes nothing for a model without a draft model' {
+        $script:parameters = 'temperature 1'
+        $null = Invoke-TestCall
+        (Get-PromptBody).options.ContainsKey('draft_num_predict') | Should-BeFalse
+        @($script:asked | Where-Object Path -EQ '/api/generate').Count | Should-Be 1
+    }
+
+    It 'recognises a draft model named in the Modelfile only, and one already turned off' {
+        $script:parameters = 'temperature 1'; $script:modelfile = "FROM /a/b`nDRAFT /a/c"
+        $null = Invoke-TestCall
+        (Get-PromptBody).options.draft_num_predict | Should-Be 0
+        Import-LlmSetting -Config @{ OLLAMA_URL = 'http://ollama.invalid' }
+        $script:asked.Clear(); $script:parameters = 'draft_num_predict 0'
+        $null = Invoke-TestCall
+        @($script:asked | Where-Object Path -EQ '/api/generate').Count | Should-Be 1
+    }
+
+    It 'sends the call as before when Ollama does not answer the check' {
+        $script:showFails = $true
+        Invoke-TestCall | Should-BeString 'ok'
+        (Get-PromptBody).options.ContainsKey('draft_num_predict') | Should-BeFalse
+    }
+
+    It 'OLLAMA_DRAFT=false turns it off everywhere, true leaves it to the model, without any check' {
+        $script:vram = 8e9
+        Import-LlmSetting -Config @{ OLLAMA_URL = 'http://ollama.invalid'; OLLAMA_DRAFT = 'false' }
+        $null = Invoke-TestCall
+        (Get-PromptBody).options.draft_num_predict | Should-Be 0
+        $script:asked.Count | Should-Be 1
+        $script:asked.Clear(); $script:vram = 0
+        Import-LlmSetting -Config @{ OLLAMA_URL = 'http://ollama.invalid'; OLLAMA_DRAFT = 'true' }
+        $null = Invoke-TestCall
+        (Get-PromptBody).options.ContainsKey('draft_num_predict') | Should-BeFalse
+        $script:asked.Count | Should-Be 1
+    }
+
+    Context 'Clear-ScoringModel' {
+        BeforeAll {
+            function New-PassModel([string]$Provider, [string]$Model) { [pscustomobject]@{ Provider = $Provider; Model = $Model; Think = $null; NumCtx = 0 } }
+        }
+
+        It 'unloads the scoring model when the summaries use another Ollama model' {
+            Clear-ScoringModel -Scoring (New-PassModel ollama 'big') -Summary (New-PassModel ollama 'small')
+            $script:asked.Count | Should-Be 1
+            $script:asked[0].Path | Should-BeString '/api/generate'
+            $script:asked[0].Body.model | Should-BeString 'big'
+            $script:asked[0].Body.keep_alive | Should-Be 0
+            $script:asked[0].Body.ContainsKey('prompt') | Should-BeFalse
+        }
+
+        It 'does nothing with one model for both passes, or a pass outside Ollama' {
+            Clear-ScoringModel -Scoring (New-PassModel ollama 'same') -Summary (New-PassModel ollama 'same')
+            Clear-ScoringModel -Scoring (New-PassModel ollama 'same:latest') -Summary (New-PassModel ollama 'same')
+            Clear-ScoringModel -Scoring (New-PassModel openai 'big') -Summary (New-PassModel ollama 'small')
+            Clear-ScoringModel -Scoring (New-PassModel ollama 'big') -Summary (New-PassModel openrouter 'small')
+            $script:asked.Count | Should-Be 0
+        }
+
+        It 'never stops the newsletter' {
+            $script:generateFails = $true
+            Clear-ScoringModel -Scoring (New-PassModel ollama 'big') -Summary (New-PassModel ollama 'small')
+            $script:asked.Count | Should-Be 1
+        }
+    }
+}

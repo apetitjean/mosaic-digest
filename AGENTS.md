@@ -227,6 +227,8 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 ## Known pitfalls
 
 - **Short context** truncates long prompts → failed scoring or summaries. Ollama's own default is far too small: keep `OLLAMA_NUM_CTX_*` or a Modelfile with a large `num_ctx`.
+- **Draft model on a processor**: the public `gemma4` models contain a draft model (speculative decoding) that made writing 1.3 to 2.8 times slower without a graphics card. `Test-DraftModelOff` sends `draft_num_predict: 0` in that case only (`OLLAMA_DRAFT` forces it). A change of this option makes Ollama load the model again: always send the same value.
+- **Two models in memory**: Ollama keeps a model 5 minutes after its last call. `Clear-ScoringModel` unloads the scoring model before the summaries when they use another one.
 - **Broken LLM JSON**: `SUMMARY_RETRIES` new attempts (temperature 0.3, then 0.1 + strict prompt for the last one). Title-only fallback after that.
 - **RSS feed in 404**: shown in the UI with a ⚠ badge. No automatic removal — admin decision.
 - **`[int](x/60)` rounds**: for an integer division in PowerShell, use `[int][math]::Floor(x/60)`.
