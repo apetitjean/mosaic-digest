@@ -33,6 +33,11 @@ function Import-LlmSetting {
     $script:OllamaNumCtxSummary = if ($null -ne $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -and $cfg['OLLAMA_NUM_CTX_SUMMARIES'] -ne '') { [int]$cfg['OLLAMA_NUM_CTX_SUMMARIES'] } else { 20480 }
     # CPU threads Ollama uses per call (num_thread); 0 = Ollama's choice (about the number of physical cores)
     $script:OllamaNumThread = if ($cfg['OLLAMA_NUM_THREAD'] -match '^\d+$') { [int]$cfg['OLLAMA_NUM_THREAD'] } else { 0 }
+    # Draft model shipped inside some models (gemma4:e4b, gemma4:e2b…) to write faster: it does on a graphics card,
+    # but slows a processor down. auto = turned off when Ollama runs the model without a graphics card.
+    $draft = ConvertTo-OptionalBool "$($cfg['OLLAMA_DRAFT'])".Trim()
+    $script:OllamaDraft = if ($null -eq $draft) { 'auto' } elseif ($draft) { 'on' } else { 'off' }
+    $script:DraftOffCache = @{}
     # Model reasoning per pass: "false" disables it (much faster generation), "true" enables it;
     # missing or any other value = the model's default behaviour (no `think` parameter sent to Ollama).
     # A model without reasoning scores about 2 points lower: SCORE_OFFSET (+2, read by the newsletter) shifts the scores once.
@@ -144,10 +149,10 @@ function Get-CpuHeat {
 }
 
 # What Ollama really loaded for a model, asked right after a call while it is still in memory (/api/ps): memory
-# used, share on the graphics card, context window in force. Only for the passes of a newsletter; never throws.
+# used, share on the graphics card, context window in force. Only for the passes of a newsletter, unless -Always; never throws.
 function Get-OllamaLoadedModel {
-    param([string]$Model)
-    if (-not $script:LlmPass) { return $null }
+    param([string]$Model, [switch]$Always)
+    if (-not $Always -and -not $script:LlmPass) { return $null }
     try {
         $r = Invoke-RestMethod -Uri ($script:OllamaUrl -replace '/api/.*$', '/api/ps') -TimeoutSec 5
         $names = @($Model, "${Model}:latest")
@@ -159,6 +164,48 @@ function Get-OllamaLoadedModel {
             ContextLength = [int]$m.context_length
         }
     } catch { return $null }
+}
+
+# True when the draft model of this model must be turned off (OLLAMA_DRAFT). In auto, the model is loaded without its
+# draft model, with the options of the call to come (so the call does not load it again), then /api/ps tells whether it
+# uses a graphics card. Asked once per model and per run; any problem leaves the model as it is. Never throws.
+function Test-DraftModelOff {
+    param([string]$Model, [System.Collections.IDictionary]$Options)
+    if ($script:OllamaDraft -eq 'off') { return $true }
+    if ($script:OllamaDraft -ne 'auto') { return $false }
+    if ($script:DraftOffCache.ContainsKey($Model)) { return $script:DraftOffCache[$Model] }
+    $off = $false
+    try {
+        $info = Invoke-OllamaRequest -Path '/api/show' -Payload @{ model = $Model } -TimeoutSec 10
+        $hasDraft = if ("$($info.parameters)" -match '(?m)^\s*draft_num_predict\s+(-?\d+)') { [int]$Matches[1] -ne 0 }
+                    else { "$($info.modelfile)" -match '(?m)^\s*DRAFT\s' }
+        if ($hasDraft) {
+            $load = [ordered]@{ draft_num_predict = 0 }
+            foreach ($k in $Options.Keys) { $load[$k] = $Options[$k] }
+            $null = Invoke-OllamaRequest -Path '/api/generate' -Payload @{ model = $Model; stream = $false; options = $load } -TimeoutSec 600
+            $loaded = Get-OllamaLoadedModel -Model $Model -Always
+            $off = $null -ne $loaded -and $loaded.GpuPercent -eq 0
+            if ($off) { Write-Log "${Model}: no graphics card, its draft model is turned off (faster on a processor)" }
+        }
+    } catch { Write-Log "Draft model of $Model not checked: $_" -Level 'DEBUG' }
+    $script:DraftOffCache[$Model] = $off
+    return $off
+}
+
+function Invoke-OllamaRequest {
+    param([string]$Path, [System.Collections.IDictionary]$Payload, [int]$TimeoutSec)
+    Invoke-RestMethod -Uri ($script:OllamaUrl -replace '/api/.*$', $Path) -Method POST -TimeoutSec $TimeoutSec `
+        -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes(($Payload | ConvertTo-Json -Depth 5)))
+}
+
+# Frees the memory of the scoring model before the summaries: Ollama keeps a model for 5 minutes after its last call,
+# so both would be in memory together. Nothing to do when the two passes share a model. Never throws.
+function Clear-ScoringModel {
+    param($Scoring, $Summary)   # Resolve-PassModel of each pass
+    if ($Scoring.Provider -ne 'ollama' -or $Summary.Provider -ne 'ollama') { return }
+    if (($Scoring.Model -replace ':latest$') -eq ($Summary.Model -replace ':latest$')) { return }
+    try { $null = Invoke-OllamaRequest -Path '/api/generate' -Payload @{ model = $Scoring.Model; stream = $false; keep_alive = 0 } -TimeoutSec 60 }
+    catch { Write-Log "Scoring model not unloaded before the summaries: $_" -Level 'DEBUG' }
 }
 
 # One LLM call, whatever the provider
@@ -186,6 +233,7 @@ function Invoke-LLMCall {
             }
             if ($NumCtx -gt 0) { $payload.options['num_ctx'] = $NumCtx }
             if ($script:OllamaNumThread -gt 0) { $payload.options['num_thread'] = $script:OllamaNumThread }
+            if (Test-DraftModelOff -Model $Model -Options $payload.options) { $payload.options['draft_num_predict'] = 0 }
             if ($Think -is [bool]) { $payload['think'] = $Think }
             if ($JsonSchema) { $payload['format'] = $JsonSchema }
             $body = $payload | ConvertTo-Json -Depth 20

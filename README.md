@@ -225,6 +225,7 @@ One file for the generator and the web interface, written by the setup wizard an
 | `DEFAULT_LANGUAGE` | Newsletter language of the profiles without one | `en` |
 | `OLLAMA_URL` | Ollama API URL | `http://host.docker.internal:11434` |
 | `OLLAMA_NUM_THREAD` | CPU threads per Ollama call (`num_thread`); `0` lets Ollama choose (about the number of physical cores), right in most cases. If you set a number, keep it below the logical cores (vCPUs) Ollama may use: taking them all can make it much slower | `0` |
+| `OLLAMA_DRAFT` | Some models (`gemma4:e4b`, `gemma4:e2b`) contain a small draft model meant to write faster (speculative decoding). It helps a graphics card but can slow a processor down a lot. Unset: turned off when Ollama runs the model without a graphics card. `true`: always left to the model; `false`: always off. Not related to the fast mode | — |
 | `OLLAMA_MODEL_SCORING` | Scoring model (of the chosen provider, despite the name) | `gemma4:e4b` |
 | `OLLAMA_MODEL_SUMMARIES` | Summaries model (same) | `gemma4:e2b` |
 | `OLLAMA_NUM_CTX_SCORING` / `OLLAMA_NUM_CTX_SUMMARIES` | Context window sent with each call (tokens; Settings > AI settings > Advanced settings); `0` keeps the model's own setting, only for a model whose Modelfile sets `num_ctx` (otherwise Ollama's small default cuts the text: the page warns) | `48000` / `20480` |
