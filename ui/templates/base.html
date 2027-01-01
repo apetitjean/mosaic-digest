@@ -28,6 +28,9 @@
       <span class="navbar-text ms-3 small">
         {% for code, label in ui_languages.items() %}<a href="/lang/{{ code }}" class="text-decoration-none {% if ui_lang() == code %}fw-bold text-white{% else %}text-secondary{% endif %}" title="{{ label }}">{{ code|upper }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
       </span>
+      {% if request.state.session %}
+      <form method="post" action="/logout" class="d-flex ms-lg-3"><button type="submit" class="nav-link small">{{ _("Sign out") }}</button></form>
+      {% endif %}
     </div>
   </div>
 </nav>
@@ -49,7 +52,7 @@
 </div>
 
 <div class="container pb-5">
-  {%- set gerr = git_error() %}{% if gerr %}
+  {%- set gerr = git_error() if not signed_out %}{% if gerr %}
   <div class="alert alert-warning mb-4" id="gitAutocommitError">
     <strong>{{ _("GIT_AUTOCOMMIT: the last change could not be committed ({at}).", at=gerr.at) }}</strong>
     {{ _("The change itself is saved. Git said:") }} <code>{{ gerr.message }}</code>
@@ -57,9 +60,11 @@
   {%- endif %}
   {% block content %}{% endblock %}
 </div>
+{% if not signed_out %}
 <footer class="text-center text-muted py-3 small">Mosaic v{{ version }} · <a href="/feedback" class="text-muted">{{ _("Give feedback") }}</a>
   {%- set upd = update_info() %}{% if upd %} · <a href="{{ upd.url }}" target="_blank" rel="noopener" class="badge bg-info text-dark text-decoration-none">{{ _("Mosaic {version} is available", version=upd.latest) }}</a>{% endif %}
 </footer>
+{% endif %}
 <script src="/static/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
 <script>
 // ── Toast helper ──────────────────────────────────────────────────────────────
@@ -92,6 +97,20 @@ function showToast(msg, type) {
   t.show();
   el.addEventListener('hidden.bs.toast', function() { el.remove(); });
 }
+
+// ── Session ended while the page is open: said once, the page and what is typed in it stay ──
+(function() {
+  var plain = window.fetch, told = false;
+  window.fetch = function() {
+    return plain.apply(this, arguments).then(function(r) {
+      if (r.status === 401 && !told && new URL(r.url).origin === location.origin) {
+        told = true;
+        showToast({{ _('Your session has ended. Sign in again in another tab, then go on here.')|tojson }}, 'warning');
+      }
+      return r;
+    });
+  };
+})();
 
 // ── Confirm modal helper ──────────────────────────────────────────────────────
 function confirmThen(msg, callback) {

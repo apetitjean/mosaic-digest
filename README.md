@@ -105,7 +105,7 @@ git clone https://github.com/apetitjean/mosaic-digest.git /opt/mosaic && cd /opt
 docker compose up -d              # web interface on http://<server>:8080
 ```
 
-Open `http://<server>:8080`: the first page creates the **administrator account** (user name and password, stored hashed; the EN/FR switch of the menu bar already works there, and the page follows the language of the browser). For safety it stays open only 30 minutes after the start (`FIRST_RUN_WINDOW_MINUTES`; after that, `docker compose restart ui`). Your browser then asks for these credentials, and a **setup wizard** asks, in order:
+Open `http://<server>:8080`: the first page creates the **administrator account** (user name and password, stored hashed; the EN/FR switch of the menu bar already works there, and the page follows the language of the browser). For safety it stays open only 30 minutes after the start (`FIRST_RUN_WINDOW_MINUTES`; after that, `docker compose restart ui`). You are then signed in, and a **setup wizard** asks, in order:
 
 1. the interface language, the default newsletter language and the time zone (a list by continent);
 2. the AI engine: first where it runs (local Ollama, an OpenAI-compatible server or OpenRouter), then the address or key with a connection test that lists the models of the server, one box per pass to pick its model (recommended ones marked), the install of a missing model on Ollama (`gemma4:e4b` and `gemma4:e2b` suggested) with a progress bar, after a confirmation giving its size (and a note when it, or a variant of it, is already installed), and for Ollama the CPU threads and a fast mode per pass (off by default: faster, quality depends on the model); the context sizes keep their defaults (Settings > AI settings > Advanced settings);
@@ -181,8 +181,9 @@ Each pass (scoring, summaries) uses one of three providers, chosen in **Settings
 
 ## Security
 
-- **Keep the web interface on your local network**, or behind a reverse proxy with HTTPS (Caddy, nginx, Traefik…). It uses HTTP Basic authentication: over plain HTTP the password crosses the network in clear. Never expose port 8080 directly to the Internet.
-- Forms posted from another site are refused (a browser re-sends the HTTP Basic credentials by itself). Behind a reverse proxy, pass the original `Host` header (or `X-Forwarded-Host`).
+- **Keep the web interface on your local network**, or behind a reverse proxy with HTTPS (Caddy, nginx, Traefik…). Over plain HTTP the password crosses the network in clear when you sign in, and so does the session cookie at each page. Never expose port 8080 directly to the Internet.
+- **Sign-in**: the page `/login` opens a session. With *Stay signed in*, the browser stays signed in until 30 days without a visit, even after a restart; without it, until it closes (24 hours without a visit at most). *Sign out* ends the session on the server, and a new user name or password ends those of the other browsers. Scripts can still send HTTP Basic credentials (`curl -u`).
+- Forms posted from another site are refused. Behind a reverse proxy, pass the original `Host` header (or `X-Forwarded-Host`).
 - Subscriber names taken from URLs and forms are checked: a request can only reach the folder of an existing subscriber, never a path outside `users/<subscriber>`.
 - **Ollama has no authentication**: keep it off the Internet (see [Connecting an LLM](#connecting-an-llm)).
 - `.env` holds the secrets (SMTP password, API keys): each time the interface writes it, the file becomes readable by its owner only (`0600`), even if it was readable by others before, and `.gitignore` keeps it out of git.
@@ -365,6 +366,7 @@ Moving feeds to another category on the Feeds page updates the readers' profiles
 
 | Route | Description |
 |-------|-------------|
+| `/login` | Sign-in, with *Stay signed in* |
 | `/` | Dashboard: readers, generation status |
 | `/feeds` | Categories (folded, in alphabetical order) and their feeds: number of readers, feeds that the last newsletter could not read, duplicates, search and filters; ⋯ on a line opens its actions; ticked feeds are moved to another category or deleted together, and two categories can be merged |
 | `/feeds/catalog` | Sources to add, by topic: the Mosaic selection (`feeds.catalog.json`) and the public list of [Kagi News](https://github.com/kagisearch/kite-public) (MIT licence, not checked by Mosaic), with the site, origin, latest article and titles of each feed. Nothing is added without a click |

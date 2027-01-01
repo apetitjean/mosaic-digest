@@ -7,6 +7,7 @@ prompts/). The *state* the interface and the worker change all the time lives he
     delivery          delivery status of each newsletter                           — was archives/<n>/delivery.json
     digest_cache      articles of the week for the Sunday digest                   — was users/<n>/weekly_digest_cache.json
     kv                small documents: the scheduler queue ("scheduler.queue")    — was queue.json
+                      sign-in sessions of the interface ("ui.sessions", ui/sessions.py)
     scoring_outcome   latest scoring outcome of each subscriber (issue #28)
     scoring_history   score of every item of every newsletter
     newsletter_runs   one record per newsletter generated (issue #29)
@@ -405,6 +406,15 @@ def kv_get(conn, key: str):
         return json.loads(row["value"])
     except ValueError:
         return None
+
+
+def kv_update(conn, key: str, change):
+    """Value of key replaced by change(value) in one transaction (value: None when there is none)."""
+    with _Tx(conn):
+        value = change(kv_get(conn, key))
+        conn.execute("INSERT OR REPLACE INTO kv (key, value, updated) VALUES (?, ?, ?)",
+                     (key, json.dumps(value, ensure_ascii=False), _now()))
+    return value
 
 
 def kv_set(conn, key: str, value) -> None:

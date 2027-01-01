@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %} — {{ _("Sign in") }}{% endblock %}
+{% block content %}
+<div class="card p-4 mx-auto" style="max-width:24rem">
+  <h4 class="mb-3">{{ _("Sign in") }}</h4>
+  {% if unsaved %}<div class="alert alert-warning small">{{ _("Your session had ended: the last change was not saved. Sign in, then make it again.") }}</div>{% endif %}
+  {% if error %}<div class="alert alert-danger small" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="l_user">{{ _("User name") }}</label>
+      <input name="username" id="l_user" class="form-control" value="{{ username }}" required autocomplete="username" autocapitalize="none" {% if not username %}autofocus{% endif %}>
+    </div>
+    <div class="mb-3">
+      <label class="form-label fw-semibold" for="l_pw">{{ _("Password") }}</label>
+      <input type="password" name="password" id="l_pw" class="form-control" required autocomplete="current-password" {% if username %}autofocus{% endif %}>
+    </div>
+    <div class="form-check mb-3">
+      <input type="checkbox" name="remember" id="l_remember" class="form-check-input" {% if remember %}checked{% endif %}>
+      <label class="form-check-label" for="l_remember">{{ _("Stay signed in") }}</label>
+      <div class="form-text">{{ _("On this browser, until {n} days without a visit. Leave it empty on a shared computer.", n=days) }}</div>
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn btn-primary w-100">{{ _("Sign in") }}</button>
+  </form>
+  <p class="small text-muted mt-3 mb-0">{{ _("Forgotten password:") }} <code>docker compose exec ui python manage.py set-password</code></p>
+</div>
+{% endblock %}

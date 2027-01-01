@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 import config
 import git_utils
 import net
+import sessions
 import storage
 import i18n
 import settings_store
@@ -374,7 +375,12 @@ def save_settings_security(
         settings_store.set_admin(username, password)
     else:
         settings_store.set_values({"UI_USERNAME": username})
-    return _after_save(request, next, "security", t(request, "Account saved."))
+    resp = _after_save(request, next, "security", t(request, "Account saved."))
+    # The sessions of the old credentials are over: this browser gets a new one
+    session = getattr(request.state, "session", None)
+    if session:
+        sessions.set_cookie(request, resp, sessions.create(session["remember"], alone=True), session["remember"])
+    return resp
 
 
 @router.post("/settings/ai-engine")

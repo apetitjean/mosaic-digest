@@ -2,6 +2,11 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Added
+- Sign-in page with *Stay signed in*, instead of the password window of the browser, which asked again each time it was restarted. With the box ticked, the browser stays signed in until 30 days without a visit. A *Sign out* button ends the session, and a new user name or password signs out the other browsers. Scripts that send HTTP Basic credentials work as before. No setting changes.
+
 ## [1.9.2] - 2027-01-01
 
 ### Changed

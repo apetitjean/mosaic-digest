@@ -43,7 +43,7 @@ def main(argv=None) -> int:
     if not re.fullmatch(r"[A-Za-z0-9._@-]{1,40}", user):
         sys.exit("User name: letters, digits and . _ @ - only.")
     settings_store.set_admin(user, password)
-    print(f"Password of {user} saved in {settings_store.env_file()} (hashed). Your browser asks for it at the next page.")
+    print(f"Password of {user} saved in {settings_store.env_file()} (hashed). Every browser has to sign in again.")
     return 0
 
 

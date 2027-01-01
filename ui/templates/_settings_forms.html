@@ -83,7 +83,7 @@
       <input type="password" name="password2" id="admin_pw2" class="form-control" minlength="10" {% if required %}required{% endif %} autocomplete="new-password">
     </div>
   </div>
-  <div class="form-text">{{ _("After saving, your browser asks for the new credentials. Forgotten password: docker compose exec ui python manage.py set-password") }}</div>
+  <div class="form-text">{{ _("A new user name or password signs out the other browsers. Forgotten password: docker compose exec ui python manage.py set-password") }}</div>
   <input type="hidden" name="next" value="{{ next }}">
   <div class="d-flex gap-2 mt-3">
     {% if prev %}<a href="{{ prev }}" class="btn btn-outline-secondary">{{ _("← Previous") }}</a>{% endif %}

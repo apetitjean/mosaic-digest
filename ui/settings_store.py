@@ -193,6 +193,13 @@ def username() -> str:
     return get("UI_USERNAME", "admin")
 
 
+def credentials_id() -> str:
+    """Changes with the user name or the stored password: the sessions are tied to it (ui/sessions.py)."""
+    mode = password_mode()
+    stored = {"hash": lambda: get("UI_PASSWORD_HASH"), "file": password_file_value, "plain": lambda: get("UI_PASSWORD")}
+    return "\0".join((username(), mode, stored[mode]() if mode in stored else ""))
+
+
 def check_credentials(user: str, password: str) -> bool:
     ok_user = secrets.compare_digest(user.encode(), username().encode())
     mode = password_mode()

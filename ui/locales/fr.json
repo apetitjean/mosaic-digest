@@ -525,8 +525,6 @@
   "Welcome": "Bienvenue",
   "First, create the administrator account that protects this interface. The setup wizard follows.": "Créez d'abord le compte administrateur qui protège cette interface. L'assistant de configuration suit.",
   "Account {name} created.": "Compte {name} créé.",
-  "Your browser now asks for the user name and password you just chose: type them to open the setup wizard.": "Votre navigateur va maintenant demander l'identifiant et le mot de passe que vous venez de choisir : saisissez-les pour ouvrir l'assistant de configuration.",
-  "Sign in and start the wizard →": "Se connecter et lancer l'assistant →",
   "Account creation is closed.": "La création du compte est fermée.",
   "For safety, the account can only be created in the {m} minutes after the start of Mosaic. Restart it to open this page again:": "Par sécurité, le compte ne peut être créé que dans les {m} minutes qui suivent le démarrage de Mosaic. Redémarrez-le pour rouvrir cette page :",
   "Or set the account in advance in the environment (UI_USERNAME and UI_PASSWORD_HASH, or UI_PASSWORD_FILE): see the README.": "Ou fournissez le compte à l'avance dans l'environnement (UI_USERNAME et UI_PASSWORD_HASH, ou UI_PASSWORD_FILE) : voir le README.",
@@ -534,7 +532,6 @@
   "Until it exists, anyone who reaches this page can create the account: it stays open {m} minutes after the start of Mosaic.": "Tant qu'il n'existe pas, quiconque atteint cette page peut créer le compte : elle reste ouverte {m} minutes après le démarrage de Mosaic.",
   "Mosaic has no other account: subscribers only receive e-mails. Forgotten password: docker compose exec ui python manage.py set-password": "Mosaic n'a pas d'autre compte : les abonnés reçoivent seulement des mails. Mot de passe oublié : docker compose exec ui python manage.py set-password",
   "The current password comes from UI_PASSWORD_FILE. Saving a new one here stores it hashed in .env (UI_PASSWORD_HASH), which then wins over the file.": "Le mot de passe actuel vient de UI_PASSWORD_FILE. En enregistrer un nouveau ici le stocke haché dans .env (UI_PASSWORD_HASH), qui prime alors sur le fichier.",
-  "After saving, your browser asks for the new credentials. Forgotten password: docker compose exec ui python manage.py set-password": "Après l'enregistrement, votre navigateur demande les nouveaux identifiants. Mot de passe oublié : docker compose exec ui python manage.py set-password",
   "To change the user name or the password later: Settings > Security. Forgotten password: docker compose exec ui python manage.py set-password": "Pour changer plus tard l'identifiant ou le mot de passe : Réglages > Sécurité. Mot de passe oublié : docker compose exec ui python manage.py set-password",
   "Delivery": "Envoi",
   "Describe the reader: job, topics followed closely, topics to leave out, kind of articles preferred…": "Décrivez le lecteur : métier, sujets suivis de près, sujets à écarter, type d'articles préféré…",
@@ -822,5 +819,15 @@
   "“{source}” merged into “{name}”.": "« {source} » fusionnée dans « {name} ».",
   "Drag ⠿ to choose the order of the categories in the newsletter (keyboard: ↑ and ↓ keys), then save.": "Faites glisser ⠿ pour choisir l'ordre des catégories dans la newsletter (au clavier : touches ↑ et ↓), puis enregistrez.",
   "Move “{name}”": "Déplacer « {name} »",
-  "“{name}”: position {i} of {n}. Save to keep this order.": "« {name} » : position {i} sur {n}. Enregistrez pour garder cet ordre."
+  "“{name}”: position {i} of {n}. Save to keep this order.": "« {name} » : position {i} sur {n}. Enregistrez pour garder cet ordre.",
+  "Start the wizard →": "Lancer l'assistant →",
+  "A new user name or password signs out the other browsers. Forgotten password: docker compose exec ui python manage.py set-password": "Un nouvel identifiant ou mot de passe déconnecte les autres navigateurs. Mot de passe oublié : docker compose exec ui python manage.py set-password",
+  "Sign in": "Se connecter",
+  "Sign out": "Se déconnecter",
+  "Stay signed in": "Rester connecté",
+  "Forgotten password:": "Mot de passe oublié :",
+  "Wrong user name or password.": "Identifiant ou mot de passe incorrect.",
+  "On this browser, until {n} days without a visit. Leave it empty on a shared computer.": "Sur ce navigateur, jusqu'à {n} jours sans visite. Ne cochez pas sur un ordinateur partagé.",
+  "Your session had ended: the last change was not saved. Sign in, then make it again.": "Votre session était terminée : la dernière modification n'a pas été enregistrée. Connectez-vous, puis refaites-la.",
+  "Your session has ended. Sign in again in another tab, then go on here.": "Votre session est terminée. Reconnectez-vous dans un autre onglet, puis continuez ici."
 }

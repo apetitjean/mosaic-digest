@@ -8,11 +8,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 import config
 import config_check
+import sessions
 import storage
 import settings_store
 import update_check
 from i18n import t
-from routers import dashboard, feeds, logs, settings, setup, stats, users
+from routers import dashboard, feeds, login, logs, settings, setup, stats, users
 
 def announce_first_run():
     """No account yet: say in the log how to create it (browser within the window, or set it in advance)."""
@@ -75,7 +76,7 @@ async def one_write_at_a_time(request: Request, call_next):
 async def same_origin_writes(request: Request, call_next):
     """Cross-site request forgery guard. The browser re-sends the HTTP Basic credentials by itself, so a page
     of another site could post a form here: a write (POST…) whose Origin (or Referer) names another host is
-    refused. Requests without either header (scripts, curl) are not browser forms and go through."""
+    refused (SameSite already keeps the session cookie out of such a form). Requests without either header (scripts, curl) are not browser forms and go through."""
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         source = request.headers.get("origin") or request.headers.get("referer")
         if source:
@@ -86,8 +87,20 @@ async def same_origin_writes(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def renew_session_cookie(request: Request, call_next):
+    """The cookie of "Stay signed in" has a date: sent again when a visit has started the days again, unless the
+    page has just set or removed it."""
+    response = await call_next(request)
+    session = getattr(request.state, "session", None)
+    if (session and session["renewed"] and session["remember"]
+            and not any(c.startswith(f"{sessions.COOKIE}=") for c in response.headers.getlist("set-cookie"))):
+        sessions.set_cookie(request, response, request.cookies[sessions.COOKIE], True)
+    return response
+
+
 # Bootstrap, shipped with Mosaic (issue #61); no sign-in: the first-run page needs it, and the files are public
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
 
-for _router in (dashboard, feeds, users, settings, setup, logs, stats):
+for _router in (login, dashboard, feeds, users, settings, setup, logs, stats):
     app.include_router(_router.router)
