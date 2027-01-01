@@ -8,8 +8,7 @@
 <div class="card p-4" style="max-width:40rem">
 {% if created %}
   <div class="alert alert-success">✓ {{ _("Account {name} created.", name=created) }}</div>
-  <p>{{ _("Your browser now asks for the user name and password you just chose: type them to open the setup wizard.") }}</p>
-  <div><a href="/setup" class="btn btn-primary">{{ _("Sign in and start the wizard →") }}</a></div>
+  <div><a href="/setup" class="btn btn-primary">{{ _("Start the wizard →") }}</a></div>
   <p class="small text-muted mt-3 mb-0">{{ _("To change the user name or the password later: Settings > Security. Forgotten password: docker compose exec ui python manage.py set-password") }}</p>
 {% elif not open %}
   <div class="alert alert-warning mb-0">

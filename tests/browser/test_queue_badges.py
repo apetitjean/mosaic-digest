@@ -7,6 +7,7 @@ Requires the UI requirements, Playwright, and its Chromium browser. No external 
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -70,7 +71,8 @@ def main() -> int:
                         headless=True, executable_path=chromium_executable(),
                         args=["--no-sandbox", "--disable-dev-shm-usage"])
                     page = browser.new_context(
-                        http_credentials={"username": "test", "password": "queue-test"}, locale="en-US").new_page()
+                        extra_http_headers={"Authorization": "Basic " + base64.b64encode(b"test:queue-test").decode()},
+                        locale="en-US").new_page()
                     page.goto(base + "/", wait_until="networkidle")
                     badges = page.evaluate(BADGES)
                     assert badges == {"ann": "Running", "ben": "Queue #2", "cat": "Queue #1", "dan": ""}, badges

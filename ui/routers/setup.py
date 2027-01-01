@@ -5,6 +5,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 import config
 import git_utils
 import i18n
+import sessions
 import settings_store
 from i18n import t
 from web import templates, verify
@@ -63,7 +64,9 @@ def welcome_create(request: Request, username: str = Form(""), password: str = F
     if error:
         return _welcome(request, error=error, username=username)
     settings_store.set_admin(username, password)
-    return _welcome(request, created=username)
+    resp = _welcome(request, created=username)
+    sessions.set_cookie(request, resp, sessions.create(False), False)   # the wizard follows without typing them again
+    return resp
 
 
 @router.get("/setup", response_class=HTMLResponse)
