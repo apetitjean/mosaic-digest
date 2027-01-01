@@ -2,7 +2,7 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
-## [Unreleased]
+## [1.9.2] - 2027-01-01
 
 ### Changed
 - Worker image: PowerShell 7.6.11 (LTS, supported until November 2028) instead of 7.5, which Microsoft no longer supports since 2026-11-10. It is now installed on Ubuntu 24.04 from the PowerShell release on GitHub, at a fixed version checked by SHA-256, because the Microsoft image used until now had stayed at 7.5.0. The image is also built natively for arm64. To update: `docker compose up -d --build`; no setting changes.
