@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import itertools
 import json
 import os
 import sqlite3
@@ -485,32 +486,77 @@ DURATION_RUNS = 2
 DURATION_MAX_MINUTES = 180   # a run gone wrong never moves the next start by more than this
 
 
+def _generations(conn, user: str):
+    """Start, end and records of the last generations of a subscriber, latest first. Dry runs and newsletters without
+    content are left out. One generation writes a record per variant; their times overlap (each start is moved back by
+    the collection time), which is how they are put together."""
+    rows = conn.execute("SELECT started, finished, record FROM newsletter_runs WHERE user = ? AND finished IS NOT NULL "
+                        "AND result IN ('sent', 'archived', 'failed') ORDER BY started DESC, id DESC LIMIT 50", (user,))
+    last = None
+    for r in rows:
+        try:
+            start = datetime.datetime.strptime(r["started"][:19], "%Y-%m-%dT%H:%M:%S")
+            end = datetime.datetime.strptime(r["finished"][:19], "%Y-%m-%dT%H:%M:%S")
+        except ValueError:
+            continue
+        if last and end >= last[0]:
+            last = (min(start, last[0]), max(end, last[1]), last[2] + [r["record"]])
+            continue
+        if last:
+            yield last
+        last = (start, end, [r["record"]])
+    if last:
+        yield last
+
+
+def _run_users(conn) -> list:
+    return [r["user"] for r in conn.execute("SELECT DISTINCT user FROM newsletter_runs")]
+
+
 def run_durations(conn) -> dict:
     """{subscriber: minutes} — the longest of the last two generations of each subscriber, for the start time of the
-    next one (scheduler) and the time shown by the interface. Dry runs and newsletters without content are left
-    out. One generation writes a record per variant; their times overlap (each start is moved back by the
-    collection time), which is how they are put together."""
+    next one (scheduler) and the time shown by the interface."""
     out = {}
-    for user in [r["user"] for r in conn.execute("SELECT DISTINCT user FROM newsletter_runs")]:
-        rows = conn.execute("SELECT started, finished FROM newsletter_runs WHERE user = ? AND finished IS NOT NULL "
-                            "AND result IN ('sent', 'archived', 'failed') ORDER BY started DESC, id DESC LIMIT 50", (user,))
-        groups = []   # [start, end] of each generation, latest first
-        for r in rows:
-            try:
-                start = datetime.datetime.strptime(r["started"][:19], "%Y-%m-%dT%H:%M:%S")
-                end = datetime.datetime.strptime(r["finished"][:19], "%Y-%m-%dT%H:%M:%S")
-            except ValueError:
-                continue
-            if groups and end >= groups[-1][0]:
-                groups[-1] = [min(start, groups[-1][0]), max(end, groups[-1][1])]
-            elif len(groups) == DURATION_RUNS:
-                break
-            else:
-                groups.append([start, end])
-        if groups:
-            seconds = max((end - start).total_seconds() for start, end in groups)
-            out[user] = int(min(DURATION_MAX_MINUTES, max(1, -(-seconds // 60))))
+    for user in _run_users(conn):
+        seconds = [(end - start).total_seconds() for start, end, _ in itertools.islice(_generations(conn, user), DURATION_RUNS)]
+        if seconds:
+            out[user] = int(min(DURATION_MAX_MINUTES, max(1, -(-max(seconds) // 60))))
     return out
+
+
+# Generations behind the range shown while the feeds are chosen. Replayed on real history: fewer of them miss the
+# real time more often, more of them change nothing. Below the minimum, no time is shown.
+ESTIMATE_RUNS = 7
+ESTIMATE_RUNS_MIN = 3
+
+
+def _run_costs(conn, user: str):
+    """(start, models, fixed seconds, seconds per feed) of the last generations of a subscriber, latest first: the
+    scoring and the summaries grow with the feeds, the rest does not."""
+    for start, end, records in _generations(conn, user):
+        feeds, growing, models = 0, 0.0, set()
+        for record in map(json.loads, records):
+            sources, times = record.get("sources") or {}, record.get("times") or {}
+            feeds = max(feeds, (sources.get("rss") or 0) + (sources.get("youtube") or 0))
+            growing += (times.get("scoring") or 0) + (times.get("summaries") or 0)
+            models.update((p.get("pass"), p.get("provider"), p.get("model"), p.get("mode"))
+                          for p in record.get("llm") or [] if p.get("pass") in ("scoring", "summaries"))
+        if feeds and growing:
+            yield start, models, max(0, round((end - start).total_seconds() - growing)), round(growing / feeds, 1)
+
+
+def run_costs(conn, user: str) -> list:
+    """[[fixed seconds, seconds per feed], …] — what the last generations cost, for the time shown while the feeds of
+    this subscriber are chosen. Only those made with the models of the last one; a short history is completed with the
+    other subscribers. Empty when there is too little to tell."""
+    own = list(itertools.islice(_run_costs(conn, user), ESTIMATE_RUNS))
+    runs = [r for r in own if r[1] == own[0][1]]
+    if len(runs) < ESTIMATE_RUNS_MIN:
+        others = sorted((r for u in _run_users(conn) if u != user for r in itertools.islice(_run_costs(conn, u), ESTIMATE_RUNS)),
+                        key=lambda r: r[0], reverse=True)
+        models = (runs or others or [(None, None)])[0][1]
+        runs = (runs + [r for r in others if r[1] == models])[:ESTIMATE_RUNS]
+    return [[fixed, per_feed] for _, _, fixed, per_feed in runs] if len(runs) >= ESTIMATE_RUNS_MIN else []
 
 
 # ─── Subscribers renamed or deleted (interface) ──────────────────────────────
