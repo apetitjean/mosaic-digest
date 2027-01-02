@@ -106,6 +106,54 @@ function Build-ArticleIndex {
     return [PSCustomObject]@{ KeyMap = $map; Text = $sb.ToString(); Count = $n }
 }
 
+# JSON block of an answer: without code fence, text around it or control characters. Comments (// ...) stay:
+# ConvertFrom-Json accepts them, and removing them would cut a web address inside a text.
+function Get-AnswerJson {
+    param([string]$Raw)
+    $text = $Raw.Trim() -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
+    if ($text -match '(?s)(\{.*\})') { $text = $Matches[1] }
+    return $text -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
+}
+
+function Read-SummaryAnswer {
+    <#
+    .SYNOPSIS
+        Reads a summaries answer strictly, then entry by entry when it is not valid JSON.
+    .DESCRIPTION
+        Returns Summaries (short key -> text), Strict, Error (of the strict reading) and Json (the text read).
+        Small models write bare double quotes inside a summary, or forget the final brace. Repair: a summary starts
+        after "Cnn": " and ends at the quote followed by the next "Cnn": " or by the closing braces that end the
+        answer. A last summary without them may have been cut: it is left out, so that it is asked for again.
+        A JSON schema is not used here: it stops the summary at the first bare quote, and the text is cut silently.
+    #>
+    param([string]$Raw, [string[]]$Keys)
+
+    $json = Get-AnswerJson $Raw
+    $result = [PSCustomObject]@{ Summaries = @{}; Strict = $false; Error = ''; Json = $json }
+    try {
+        $answer = $json | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $answer) { throw 'empty answer' }
+        $result.Strict = $true
+        # "summaries"; "resumes" is the key of the prompts customised before issue #19
+        $texts = if ($answer.summaries) { $answer.summaries } else { $answer.resumes }
+        if ($texts) { foreach ($p in $texts.PSObject.Properties) { $result.Summaries[$p.Name] = $p.Value } }
+        return $result
+    }
+    catch { $result.Error = "$_" }
+
+    $comment = '(?://[^\n]*\n\s*)?'
+    $entry = '(?s)"(C\d+)"\s*:\s*"(.*?)"\s*(?:,\s*)?' + $comment + '(?="C\d+"\s*:\s*"|\}[\s}]*\z)'
+    foreach ($m in [regex]::Matches($json, $entry)) {
+        $key = $m.Groups[1].Value
+        if ($key -notin $Keys) { continue }
+        # Escape the bare quotes only, then let the JSON reader decode the text (\n, \u20ac, \\)
+        $text = [regex]::Replace($m.Groups[2].Value, '\\.|"', { param($q) if ($q.Value -eq '"') { '\"' } else { $q.Value } })
+        try { $result.Summaries[$key] = [string]("`"$text`"" | ConvertFrom-Json -NoEnumerate -ErrorAction Stop) }
+        catch { continue }   # unreadable text: a missing summary, asked for again
+    }
+    return $result
+}
+
 function Invoke-LlmSummary {
     param(
         [System.Collections.Specialized.OrderedDictionary]$ArticlesByCategory,
@@ -203,34 +251,25 @@ function Invoke-LlmSummary {
         Write-Log "LLM summaries call ($effectiveProvider/$effectiveModel, $articleCount articles, attempt $attempt/$maxAttempts)..." -UserName $Profile.name
         $rawOrig = (Invoke-LLMCall -Provider $effectiveProvider -Model $effectiveModel -Prompt $prompt -Temperature $effectiveTemp -Think $PassModel.Think -NumCtx $PassModel.NumCtx).Trim()
         Write-Log "DEBUG summaries — raw LLM answer ($($rawOrig.Length) chars):`n$rawOrig" -Level "DEBUG" -UserName $Profile.name
-        $raw = $rawOrig
-        $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
-        # Keep only the JSON block between { } (ignores text before/after)
-        if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
-        # Remove JS-style comments
-        $raw = $raw -replace '(?m)//[^\n]*', ''
-        # Remove non-JSON control characters (U+0000-U+001F except \t \n \r)
-        $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
-        Write-Log "LLM OK — $($raw.Length) chars of JSON" -UserName $Profile.name
+        $answer = Read-SummaryAnswer -Raw $rawOrig -Keys @($keyMap.Keys)
+        Write-Log "LLM OK — $($answer.Json.Length) chars of JSON" -UserName $Profile.name
 
-        try {
-            $result = $raw | ConvertFrom-Json
-            # "summaries"; "resumes" is the key of the prompts customised before issue #19
-            $answered = if ($result.summaries) { $result.summaries } else { $result.resumes }
-            if ($answered) {
-                foreach ($p in $answered.PSObject.Properties) {
-                    if ([string]::IsNullOrWhiteSpace([string]$p.Value)) { continue }   # an empty summary is a missing one
-                    $originalKey = if ($keyMap.Contains($p.Name)) { $keyMap[$p.Name] } else { $p.Name }
-                    $summaryHt[$originalKey] = $p.Value
-                }
+        if (-not $answer.Strict) {
+            if ($answer.Summaries.Count -eq 0) {
+                $left = if ($attempt -lt $maxAttempts) { 'retrying...' } else { 'no attempt left' }
+                Write-Log "Invalid summaries JSON (attempt $attempt/$maxAttempts): $($answer.Error) — $left" -Level "WARN" -UserName $Profile.name
+                Write-Log "Raw JSON (500c): $($answer.Json.Substring(0, [Math]::Min(500, $answer.Json.Length)))" -Level "DEBUG" -UserName $Profile.name
+                continue
             }
-            $readable = $true
-        } catch {
-            $left = if ($attempt -lt $maxAttempts) { 'retrying...' } else { 'no attempt left' }
-            Write-Log "Invalid summaries JSON (attempt $attempt/$maxAttempts): $_ — $left" -Level "WARN" -UserName $Profile.name
-            Write-Log "Raw JSON (500c): $($raw.Substring(0, [Math]::Min(500, $raw.Length)))" -Level "DEBUG" -UserName $Profile.name
-            continue
+            Write-Log "Summaries JSON repaired: $($answer.Summaries.Count)/$articleCount recovered (attempt $attempt/$maxAttempts): $($answer.Error)" -UserName $Profile.name
         }
+        foreach ($shortKey in $answer.Summaries.Keys) {
+            $text = $answer.Summaries[$shortKey]
+            if ([string]::IsNullOrWhiteSpace([string]$text)) { continue }   # an empty summary is a missing one
+            $originalKey = if ($keyMap.Contains($shortKey)) { $keyMap[$shortKey] } else { $shortKey }
+            $summaryHt[$originalKey] = $text
+        }
+        $readable = $true
 
         # ── VALIDATION: every article must have a summary (invariant 2) ─────────────────────
         $missing = @($keyMap.Keys | Where-Object { -not $summaryHt.ContainsKey($keyMap[$_]) })
@@ -283,12 +322,7 @@ function New-HighlightPrompt {
 # Sentences of a highlights answer; throws when the answer is not readable JSON.
 function Read-HighlightAnswer {
     param([string]$Raw)
-    $raw = $Raw.Trim()
-    $raw = $raw -replace '(?s)^```json\s*', '' -replace '(?s)^```\s*', '' -replace '(?s)\s*```$', ''
-    if ($raw -match '(?s)(\{.*\})') { $raw = $Matches[1] }
-    $raw = $raw -replace '(?m)//[^\n]*', ''
-    $raw = $raw -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ''
-    $result = $raw | ConvertFrom-Json
+    $result = Get-AnswerJson $Raw | ConvertFrom-Json
     # "highlights"; "faits" is the key of the prompts customised before issue #19
     return @(@($(if ($result.highlights) { $result.highlights } else { $result.faits })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
 }

@@ -49,7 +49,11 @@ def check_page(page, base: str, path: str, shots: str | None) -> dict:
     if shots:
         page.screenshot(path=str(Path(shots) / f"page{path.replace('/', '-')}.png"))
     # The dialogs and the messages need the script of Bootstrap
-    page.evaluate("confirmThen('Offline question', () => { window.confirmed = true; })")
+    page.evaluate("""() => {
+        document.getElementById('confirmModal').addEventListener('shown.bs.modal', () => { window.opened = true; }, { once: true });
+        confirmThen('Offline question', () => { window.confirmed = true; });
+    }""")
+    page.wait_for_function("window.opened === true")   # Bootstrap ignores a closing asked during the opening
     page.locator("#confirmOk").click()
     page.wait_for_function("window.confirmed === true")
     page.locator("#confirmModal").wait_for(state="hidden")

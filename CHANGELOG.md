@@ -7,6 +7,10 @@ All notable changes to Mosaic, following [Semantic Versioning](https://semver.or
 ### Added
 - Sign-in page with *Stay signed in*, instead of the password window of the browser, which asked again each time it was restarted. With the box ticked, the browser stays signed in until 30 days without a visit. A *Sign out* button ends the session, and a new user name or password signs out the other browsers. Scripts that send HTTP Basic credentials work as before. No setting changes.
 
+### Fixed
+- Summaries asked again for a whole batch because of one misplaced quote: a small model sometimes writes bare double quotes inside a summary, or forgets the final brace, and the answer is then not valid JSON. Mosaic now recovers the summaries from that answer, without a new call, and asks again only for those it cannot recover. The log shows `Summaries JSON repaired: 15/15 recovered`.
+- A web address in a summary or a highlight (`https://…`) made the whole answer unreadable: what follows `//` was removed as a comment.
+
 ## [1.9.2] - 2027-01-01
 
 ### Changed
