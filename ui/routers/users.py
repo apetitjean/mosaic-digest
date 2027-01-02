@@ -20,7 +20,7 @@ from core import (
     ARCHIVE_HTML_RE, LOG_FILE, USER_DIR_RE, _clamp_highlights, _config_problems, _confined,
     _normalize_frequency, _resolve_user_dir, category_names, default_newsletter_language,
     delivery_status, language_code, latest_newsletter, list_users, load_feeds, load_user,
-    read_env_value, ready_in_minutes, run_minutes, save_user, source_language_options, state, unknown_categories, user_dirname,
+    read_env_value, ready_in_minutes, run_costs, run_minutes, save_user, source_language_options, state, unknown_categories, user_dirname,
     user_job_pending,
 )
 import state_db
@@ -288,7 +288,8 @@ def user_page(username: str, request: Request, _=Depends(verify)):
     # Start time shown in the page
     delivery_time = profile.get("delivery_time", "")
     start_time_display = ""
-    expected_minutes = run_minutes(dirname)
+    measured_minutes = run_minutes(dirname)
+    expected_minutes = measured_minutes or cron_utils.DEFAULT_RUN_MINUTES
     start = cron_utils.calc_start_time(delivery_time, expected_minutes) if delivery_time else None
     if start:
         start_time_display = "%02d:%02d" % start
@@ -355,6 +356,9 @@ def user_page(username: str, request: Request, _=Depends(verify)):
         "highlights_max_allowed": config.HIGHLIGHTS_MAX,
         "start_time_display": start_time_display,
         "run_minutes": expected_minutes,
+        "start_note": t(request, "about {n} min of generation; earlier when other newsletters come first") if measured_minutes
+                      else t(request, "{n} min planned until the first newsletter; earlier when other newsletters come first"),
+        "past_runs": run_costs(dirname),
         "delivery_margin": cron_utils.DELIVERY_MARGIN_MINUTES,
         "execution_history": execution_history,
         "latest": latest_newsletter(dirname),

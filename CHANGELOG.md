@@ -2,6 +2,14 @@
 
 All notable changes to Mosaic, following [Semantic Versioning](https://semver.org): a new major version for any change that breaks an existing `.env`, `profile.json` or `feeds.json`, always with upgrade notes. One version number for the whole product: generator and digest (`$ScriptVersion`), web interface (`APP_VERSION`). Changes not yet released are listed under *Unreleased*; the version is set when releasing.
 
+## [Unreleased]
+
+### Added
+- Subscriber page: the total of the feeds and categories selected, and about how long a newsletter takes with them. Both follow the boxes as they are ticked. The time is a range, taken from the last 7 generations made with the same models (those of the other subscribers for a new one): the same feeds publish more on some days. Without enough history, no time is shown.
+
+### Changed
+- Subscriber page: before the first newsletter, the note under the delivery time says that 20 minutes are planned, instead of giving them as the time of a generation.
+
 ## [1.9.3] - 2027-01-02
 
 ### Added

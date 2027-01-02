@@ -76,7 +76,7 @@
           <div class="form-text" id="startTimeInfo">
             {% if start_time_display %}
             {{ _("Generation starts around") }} <strong>{{ start_time_display }}</strong>
-            ({{ _('about {n} min of generation; earlier when other newsletters come first', n=run_minutes) }})
+            ({{ start_note.replace('{n}', run_minutes | string) }})
             {% else %}
             {{ _("No automatic generation scheduled") }}
             {% endif %}
@@ -127,6 +127,11 @@
             <a href="#" onclick="setAllFeeds(false);return false;">{{ _("None") }}</a>
           </span>
         </div>
+        <div aria-live="polite">
+          <div class="fw-semibold small" id="feedTotal"></div>
+          <div class="small" id="timeEstimate" hidden></div>
+        </div>
+        <p class="text-muted small mb-3" id="timeHelp">{{ _("The more feeds are selected, the longer the generation takes.") }}</p>
         {% if unknown_categories %}
         <div class="alert alert-warning small py-2">
           {{ _("These categories no longer exist in the feed list: {names}.", names=unknown_categories | join(", ")) }}
@@ -555,6 +560,7 @@
 {% block scripts %}
 <script>
 const RUN_MINUTES = {{ run_minutes }};
+const PAST_RUNS = {{ past_runs|tojson }};   // [seconds whatever the feeds, seconds for each feed] of the last generations
 const DELIVERY_MARGIN = {{ delivery_margin }};
 const OR_KNOWN_MODELS = ['google/gemini-2.5-flash', 'anthropic/claude-haiku-4.5'];
 
@@ -600,7 +606,7 @@ function updateStartTime(val) {
   const totalMin = Math.max(0, h * 60 + m - DELIVERY_MARGIN - RUN_MINUTES);   // never the day before
   const sh = String(Math.floor(totalMin / 60));
   const sm = String(totalMin % 60).padStart(2, '0');
-  info.innerHTML = {{ _('Generation starts around')|tojson }} + ` <strong>${sh.padStart(2, '0')}:${sm}</strong> (` + {{ _('about {n} min of generation; earlier when other newsletters come first')|tojson }}.replace('{n}', RUN_MINUTES) + ')';
+  info.innerHTML = {{ _('Generation starts around')|tojson }} + ` <strong>${sh.padStart(2, '0')}:${sm}</strong> (` + {{ start_note|tojson }}.replace('{n}', RUN_MINUTES) + ')';
 }
 
 function updateVidSlider(val) {
@@ -631,7 +637,24 @@ function updateBadge(catId, total) {
   // Dim the accordion item when nothing selected
   const item = document.getElementById('item-' + catId);
   if (item) item.classList.toggle('cat-disabled', selected === 0);
+  updateTotal();
 }
+
+// Total of the feeds selected, and the time a newsletter takes with them: what each of the last generations would have
+// taken with this number of feeds, from the shortest to the longest. A range, because the time also depends on how much
+// the feeds publish that day.
+function updateTotal() {
+  const checks = Array.from(document.querySelectorAll('.feed-check')), chosen = checks.filter(c => c.checked);
+  const count = list => new Set(list.map(c => c.dataset.catId)).size;
+  document.getElementById('feedTotal').textContent = {{ _("Feeds: {n} of {total} · Categories: {c} of {categories}")|tojson }}
+    .replace('{n}', chosen.length).replace('{total}', checks.length).replace('{c}', count(chosen)).replace('{categories}', count(checks));
+  const seconds = PAST_RUNS.map(([fixed, perFeed]) => fixed + perFeed * chosen.length), time = document.getElementById('timeEstimate');
+  time.hidden = !seconds.length || !chosen.length;
+  if (time.hidden) return;
+  const low = Math.max(1, Math.floor(Math.min(...seconds) / 60)), high = Math.max(low + 1, Math.ceil(Math.max(...seconds) / 60));
+  time.textContent = {{ _("About {low} to {high} min per newsletter, from the last ones")|tojson }}.replace('{low}', low).replace('{high}', high);
+}
+updateTotal();
 
 function setCatFeeds(catId, total, state) {
   document.querySelectorAll(`.feed-check[data-cat-id="${catId}"]`).forEach(c => c.checked = state);

@@ -185,9 +185,20 @@ def queue_state() -> dict:
         return dict(state_db.QUEUE_DEFAULT)
 
 
-def run_minutes(dirname: str) -> int:
-    """Minutes a generation of this subscriber should take, from the last ones (same estimate as the scheduler)."""
-    return _run_durations().get(dirname, cron_utils.DEFAULT_RUN_MINUTES)
+def run_minutes(dirname: str) -> Optional[int]:
+    """Minutes a generation of this subscriber should take, from the last ones (same estimate as the scheduler), None
+    before the first one."""
+    return _run_durations().get(dirname)
+
+
+def run_costs(dirname: str) -> list:
+    """What the last generations cost, for the time shown while the feeds are chosen (state_db.run_costs)."""
+    try:
+        with state() as conn:
+            return state_db.run_costs(conn, dirname)
+    except Exception as exc:
+        storage._log(f"Past generations unreadable: {exc}")
+        return []
 
 
 def _run_durations() -> dict:
