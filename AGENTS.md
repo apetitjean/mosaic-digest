@@ -129,7 +129,7 @@ For each user, in this order:
 
 ### 2. Post-LLM check
 
-After parsing the summaries JSON, the code computes the missing keys. If any and attempts remain (`SUMMARY_RETRIES`): targeted retry on the missing articles. Required log: `Summaries received: X/Y`.
+After parsing the summaries JSON, the code computes the missing keys. An answer that is not valid JSON is first read again entry by entry (`Read-SummaryAnswer`: bare double quotes inside a summary, final brace forgotten); the summaries it cannot recover are missing ones. Do NOT give the summaries a JSON schema like the scoring: it ends the summary at the first bare quote, and the newsletter gets a text cut in the middle without any error. If any and attempts remain (`SUMMARY_RETRIES`): targeted retry on the missing articles. Required log: `Summaries received: X/Y`.
 
 ### 3. HTML→Markdown regexes use inline `(?si)`
 
@@ -244,7 +244,7 @@ HTML e-mail → <img src="https://mosaic-track.<account>.workers.dev/t/{token}">
 | `Invoke-DigestGeneration.ps1` | Sunday weekly digest (issue #7): `Select-DigestContent` (top stories, rest by category, videos), editorial (`Invoke-DigestEditorial`, optional), `Get-DigestHtml` (size guard) |
 | `lib/Mosaic.Feeds.ps1` | Collection (`Get-FeedItem`), source languages, URL normalisation, items in several categories (`Merge-DuplicateItem`), memory of the articles sent (`Get-`/`Save-UserSeenUrl`). Dot-sourced by the main script; functions only, settings read from the loading script when they run |
 | `lib/Mosaic.Selection.ps1` | What the code decides (invariant 1): articles of the reader (`Get-UserArticle`), category and language chosen at scoring, threshold and padding (`Select-ArticleByScore`), videos (`Select-TopVideo`), top stories (`Select-TopStory`) |
-| `lib/Mosaic.Scoring.ps1` | LLM passes: article index (`Build-ArticleIndex`), scoring (`Invoke-LlmScoring`), summaries of the selected list (`Invoke-LlmSummary`, invariants 1 and 2), highlights (`Invoke-LlmHighlight`), scoring report, model names of the footer (`Get-ModelLabel`, `Get-ModelFooterText`) |
+| `lib/Mosaic.Scoring.ps1` | LLM passes: article index (`Build-ArticleIndex`), scoring (`Invoke-LlmScoring`), summaries of the selected list (`Invoke-LlmSummary`, invariants 1 and 2; `Read-SummaryAnswer` repairs an invalid answer), highlights (`Invoke-LlmHighlight`), scoring report, model names of the footer (`Get-ModelLabel`, `Get-ModelFooterText`) |
 | `lib/Mosaic.Render.ps1` | HTML of the newsletter (`Build-NewsletterHtml`), source counts of the footer and the report (`New-NewsletterSourceStat`, `Get-NewsletterSourceStatText`), Markdown archive (`Save-MarkdownArchive`, invariant 3), tracking pixel, text helpers (`ConvertTo-HtmlEncoded`, `Remove-HtmlTag`, `Format-Elapsed`) |
 | `lib/Mosaic.DailyInfo.ps1` | Optional block at the top of the newsletter (`Build-DailyInfoBlock`): weather (Open-Meteo), moon phase, name day (`Get-NameDay`), tides (`Get-TideData`, invariant 6) |
 | `lib/Mosaic.Delivery.ps1` | Sending and delivery status (`Complete-Delivery`, `Send-Newsletter`, issue #16), digest cache (`Save-DigestCache`) |
